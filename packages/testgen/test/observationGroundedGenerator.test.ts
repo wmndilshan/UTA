@@ -175,6 +175,7 @@ describe("generateObservationGroundedCases", () => {
       maxCases: 20,
     })
     expect(cases.length).toBeGreaterThan(0)
+    expect(cases.every(c => c.source === "observation")).toBe(true)
     expect(cases.some(c => c.testCase.tags.includes("grounded"))).toBe(true)
 
     const withTestId = cases.filter(c =>

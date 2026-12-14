@@ -1,0 +1,30 @@
+{
+  "objectiveCompleted": true,
+  "stopping": "all_objectives_completed",
+  "cases": [
+    "FORM-EMPTY-SUBMIT-1",
+    "NAV-NAV-LOGIN-3",
+    "FORM-FILL-SUBMIT-2",
+    "WF-FORM-3"
+  ],
+  "statuses": [
+    "passed",
+    "passed",
+    "blocked",
+    "failed"
+  ],
+  "defects": {
+    "totalObservations": 3,
+    "uniqueCount": 2,
+    "duplicateRate": 0.333
+  },
+  "schedule": {
+    "queued": 4,
+    "deferred": 0,
+    "reserveMs": 14110,
+    "deferredReasons": []
+  },
+  "summary": "Autonomous session for \"http://127.0.0.1:4173\": goal=Explore and test important functional workflows on the login and features pages; multiScreen=2; generators=4/4 admitted of 11; schedule=4q/0deferred; oracles=1; cases=4 (2 passed, 1 failed); defects=2 unique / 3 observations (2 confirmed); objectiveCompleted=true; stopping=all_objectives_completed.",
+  "screens": 2,
+  "checkpoint": "/home/wmndilshan/Documents/Projects/TestingAgent/universal-testing-agent/.runs/2026-12-14T16-41-25-821Z_autonomous/phase11/autonomous-checkpoint.json"
+}

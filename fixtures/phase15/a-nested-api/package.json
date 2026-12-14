@@ -1,0 +1,9 @@
+{
+  "name": "uta-phase15-nested-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test test/*.test.js"
+  }
+}

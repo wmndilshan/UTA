@@ -1,0 +1,10 @@
+{
+  "name": "uta-fixture-a-node-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "test:unit": "node --test test/*.test.js",
+    "start": "node src/server.js"
+  }
+}

@@ -22,6 +22,7 @@ export type GeneratedCaseSource =
   | "property"
   | "stateful"
   | "selection"
+  | "observation"
 
 export interface ProvenancedTestCase {
   testCase: TestCase

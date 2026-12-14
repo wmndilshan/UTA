@@ -1,0 +1,9 @@
+{
+  "name": "uta-fixture-d-long-service",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test smoke.test.js"
+  }
+}

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="sign_in">Sign in</string>
+  <string name="email_address">Email address</string>
+  <string name="remove_item">Remove item</string>
+</resources>

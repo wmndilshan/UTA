@@ -125,11 +125,11 @@ export class ScreenBridgeAndroidDriver implements DeviceDriver {
       const wifiSerial = wireless.serial ?? `${host}:${port}`
       await this.bridge.select(wifiSerial)
       await this.inner.reconnect(wifiSerial)
-      console.log(`  screenbridge: Wi-Fi ADB ${wifiSerial}`)
+      console.error(`  screenbridge: Wi-Fi ADB ${wifiSerial}`)
     } else if (isWirelessSerial(serial)) {
-      console.log(`  screenbridge: using wireless serial ${serial}`)
+      console.error(`  screenbridge: using wireless serial ${serial}`)
     } else {
-      console.log(`  screenbridge: USB serial ${serial}`)
+      console.error(`  screenbridge: USB serial ${serial}`)
     }
 
     const refreshed = await this.bridge.status()
@@ -140,31 +140,40 @@ export class ScreenBridgeAndroidDriver implements DeviceDriver {
 
     if (this.preview) {
       const previewUrl = await this.bridge.resolvePreviewUrl()
-      this.browser = await chromium.launch({
-        headless: !this.headed,
-        args: ["--disable-web-security"],
-      })
-      this.page = await this.browser.newPage({ viewport: { width: 1100, height: 900 } })
-      await this.page.goto(previewUrl, { waitUntil: "domcontentloaded", timeout: 30_000 })
-      // Best-effort: pick the device in the UI if a select exists.
-      await this.page.evaluate(
-        ({ serial: wanted, token }) => {
-          if (token) {
-            try {
-              sessionStorage.setItem("adb-token", token)
-            } catch {
-              /* ignore */
+      try {
+        this.browser = await chromium.launch({
+          headless: !this.headed,
+          args: ["--disable-web-security"],
+        })
+        this.page = await this.browser.newPage({ viewport: { width: 1100, height: 900 } })
+        await this.page.goto(previewUrl, { waitUntil: "domcontentloaded", timeout: 30_000 })
+        // Best-effort: pick the device in the UI if a select exists.
+        await this.page.evaluate(
+          ({ serial: wanted, token }) => {
+            if (token) {
+              try {
+                sessionStorage.setItem("adb-token", token)
+              } catch {
+                /* ignore */
+              }
             }
-          }
-          const select = document.querySelector<HTMLSelectElement>("#devices")
-          if (select && wanted) {
-            select.value = wanted
-            document.querySelector<HTMLButtonElement>("#use, #select")?.click()
-          }
-        },
-        { serial: this.target.serial ?? serial, token: this.options.screenBridgeToken ?? "" },
-      )
-      console.log(`  screenbridge: browser preview → ${previewUrl}`)
+            const select = document.querySelector<HTMLSelectElement>("#devices")
+            if (select && wanted) {
+              select.value = wanted
+              document.querySelector<HTMLButtonElement>("#use, #select")?.click()
+            }
+          },
+          { serial: this.target.serial ?? serial, token: this.options.screenBridgeToken ?? "" },
+        )
+        console.error(`  screenbridge: browser preview → ${previewUrl}`)
+      } catch (err) {
+        // Preview is observational — never block autonomous execution if Chromium is missing.
+        console.error(`  screenbridge: preview unavailable (${err instanceof Error ? err.message : String(err)}); continuing without headed window`)
+        await this.page?.close().catch(() => undefined)
+        await this.browser?.close().catch(() => undefined)
+        this.page = undefined
+        this.browser = undefined
+      }
     }
   }
 
@@ -317,13 +326,14 @@ export class ScreenBridgeAndroidDriver implements DeviceDriver {
       if (!node?.bounds) {
         return this.inner.perform(action)
       }
-      const { x, y } = centerNorm(node.bounds, this.deviceWidth, this.deviceHeight)
+      // adb-remote (:3210) planInput expects device pixels, not 0..1 normalized values.
+      const { px, py } = centerPixels(node.bounds)
       if (action.type === "longPress") {
-        const r = await this.bridge.input({ action: "longpress", x, y, duration: 800, normalized: true })
+        const r = await this.bridge.input({ action: "longpress", x: px, y: py, duration: 800 })
         return r.ok ? { ok: true, detail: "screenbridge longpress" } : { ok: false, failure: { kind: "driver_error", message: r.error ?? "longpress failed" } }
       }
-      const r = await this.bridge.tapNormalized(x, y)
-      if (r.ok && action.type === "doubleTap") await this.bridge.tapNormalized(x, y)
+      const r = await this.bridge.tapPixels(px, py)
+      if (r.ok && action.type === "doubleTap") await this.bridge.tapPixels(px, py)
       return r.ok ? { ok: true, detail: "screenbridge tap" } : { ok: false, failure: { kind: "driver_error", message: r.error ?? "tap failed" } }
     }
     if (action.type === "scroll" || action.type === "swipe") {
@@ -382,6 +392,13 @@ function centerNorm(bounds: { x: number; y: number; width: number; height: numbe
   return {
     x: Math.min(1, Math.max(0, cx / Math.max(1, dw))),
     y: Math.min(1, Math.max(0, cy / Math.max(1, dh))),
+  }
+}
+
+function centerPixels(bounds: { x: number; y: number; width: number; height: number }) {
+  return {
+    px: Math.round(bounds.x + bounds.width / 2),
+    py: Math.round(bounds.y + bounds.height / 2),
   }
 }
 

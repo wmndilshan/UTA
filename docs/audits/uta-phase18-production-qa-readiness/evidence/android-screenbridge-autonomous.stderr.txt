@@ -1,0 +1,3 @@
+$ node --liftoff-only --import tsx apps/cli/src/main.ts autonomous-test -p android --package com.uta.phase16.fixture --serial 129305554R004031 --screenbridge http://127.0.0.1:3210 --preview --no-bridge-input --objective 'Explore this Android app, generate grounded functional tests, execute them, and find defects' --max-actions 45 --max-cases 5 --max-time 240000 --json
+  screenbridge: USB serial 129305554R004031
+  screenbridge: browser preview → http://127.0.0.1:3210/

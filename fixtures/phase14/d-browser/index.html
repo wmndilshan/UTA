@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Phase14 Browser Fixture</title>
+</head>
+<body>
+  <h1>Checkout</h1>
+  <label>Amount <input id="amount" data-testid="amount" type="number" value="100" /></label>
+  <label>Tax rate <input id="tax" data-testid="tax" type="number" value="0.1" /></label>
+  <button id="calc" data-testid="calc" type="button">Calculate</button>
+  <p>Total: <span id="total" data-testid="total">0</span></p>
+  <script>
+    // Deliberate defect: doubles tax (same class as API fixture)
+    function calcPayment(amount, taxRate) {
+      const tax = amount * taxRate
+      return taxRate > 0 ? amount + tax + tax : amount
+    }
+    document.getElementById("calc").addEventListener("click", () => {
+      const amount = Number(document.getElementById("amount").value)
+      const tax = Number(document.getElementById("tax").value)
+      document.getElementById("total").textContent = String(calcPayment(amount, tax))
+    })
+  </script>
+</body>
+</html>

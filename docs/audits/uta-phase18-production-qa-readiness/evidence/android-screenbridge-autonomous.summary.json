@@ -1,0 +1,68 @@
+{
+  "objectiveCompleted": true,
+  "stopping": "all_objectives_completed",
+  "cases": [
+    "FORM-EMPTY-BTN-COMPUTE-BUGGY-1",
+    "FORM-EMPTY-BTN-SUBMIT-FORM-3",
+    "FORM-EMPTY-BTN-CREATE-5",
+    "FORM-FILL-BTN-COMPUTE-BUGGY-2",
+    "FORM-FILL-BTN-SUBMIT-FORM-4"
+  ],
+  "statuses": [
+    "passed",
+    "passed",
+    "passed",
+    "passed",
+    "passed"
+  ],
+  "generated": [
+    "CRUD-01-CREATE-VERIFY",
+    "CRUD-02-UPDATE-VERIFY",
+    "CRUD-03-DELETE-VERIFY",
+    "SEARCH-01-KEYWORD",
+    "SEARCH-02-CATEGORY-FILTER",
+    "NEG-01-EMPTY-REQUIRED",
+    "NEG-02-NUMERIC-BOUNDARY-REJECTION",
+    "FORM-EMPTY-BTN-COMPUTE-BUGGY-1",
+    "FORM-FILL-BTN-COMPUTE-BUGGY-2",
+    "FORM-EMPTY-BTN-SUBMIT-FORM-3",
+    "FORM-FILL-BTN-SUBMIT-FORM-4",
+    "FORM-EMPTY-BTN-CREATE-5"
+  ],
+  "defects": {
+    "totalObservations": 10,
+    "uniqueCount": 4,
+    "duplicateRate": 0.6
+  },
+  "unique": [
+    {
+      "kind": "validation_bypass",
+      "n": 5,
+      "status": "confirmed"
+    },
+    {
+      "kind": "noop_button",
+      "n": 2,
+      "status": "confirmed"
+    },
+    {
+      "kind": "noop_button",
+      "n": 2,
+      "status": "confirmed"
+    },
+    {
+      "kind": "noop_button",
+      "n": 1,
+      "status": "confirmed"
+    }
+  ],
+  "schedule": {
+    "queued": 5,
+    "deferred": 0,
+    "reserveMs": 17137,
+    "deferredReasons": []
+  },
+  "screens": 8,
+  "features": 4,
+  "summary": "Autonomous session for \"com.uta.phase16.fixture\": goal=Explore this Android app, generate grounded functional tests, execute them, and find defects; multiScreen=8; generators=5/5 admitted of 12; schedule=5q/0deferred; oracles=3; cases=5 (5 passed, 0 failed); defects=4 unique / 10 observations (4 confirmed); objectiveCompleted=true; stopping=all_objectives_completed."
+}

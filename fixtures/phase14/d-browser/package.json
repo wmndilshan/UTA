@@ -1,0 +1,9 @@
+{
+  "name": "uta-fixture-d-browser",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "start": "node server.mjs"
+  }
+}

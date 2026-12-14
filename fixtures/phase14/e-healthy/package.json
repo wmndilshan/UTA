@@ -1,0 +1,9 @@
+{
+  "name": "uta-fixture-e-healthy",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "test:unit": "node --test test/*.test.js"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "uta-fixture-c-git-regression",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}

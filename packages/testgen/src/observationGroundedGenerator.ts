@@ -136,7 +136,7 @@ export function generateObservationGroundedCases(
     seenKeys.add(input.key)
     out.push({
       testCase: TestCase.parse(input),
-      source: "form",
+      source: "observation",
       rationale,
     })
   }

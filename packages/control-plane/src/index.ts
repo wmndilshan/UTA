@@ -41,6 +41,30 @@ export {
   type CollectionProgressReport,
 } from "./autonomousSession"
 export {
+  buildSchedule,
+  canStartNextCase,
+  estimateCaseCost,
+  scoreCaseForObjective,
+  type SchedulePlan,
+  type ScheduledCase,
+  type ScheduledCaseStatus,
+} from "./autonomy/testScheduler"
+export {
+  dedupeDiscoveredDefects,
+  defectFingerprint,
+  uniqueDefectsAsDiscovered,
+  type UniqueDefect,
+  type DefectConfidenceClass,
+} from "./defects/defectDedupe"
+export {
+  loadAutonomousCheckpoint,
+  saveAutonomousCheckpoint,
+  checkpointPathFor,
+  pendingCasesFromCheckpoint,
+  targetMatchesCheckpoint,
+  type AutonomousSessionCheckpoint,
+} from "./autonomy/sessionCheckpoint"
+export {
   discoverMultiScreenApplication,
   type MultiScreenDiscoveryResult,
   type MultiScreenDiscoveryOptions,

@@ -74,6 +74,25 @@ import {
 } from "./goals"
 import type { SkillStore } from "../planning/skills"
 import { runQaToolWorkflow, type ToolOrchestrationReport } from "./toolOrchestration"
+import {
+  buildSchedule,
+  canStartNextCase,
+  scoreCaseForObjective,
+  type SchedulePlan,
+} from "./testScheduler"
+import {
+  checkpointPathFor,
+  loadAutonomousCheckpoint,
+  pendingCasesFromCheckpoint,
+  saveAutonomousCheckpoint,
+  targetMatchesCheckpoint,
+  type AutonomousSessionCheckpoint,
+} from "./sessionCheckpoint"
+import {
+  dedupeDiscoveredDefects,
+  uniqueDefectsAsDiscovered,
+  type UniqueDefect,
+} from "../defects/defectDedupe"
 
 export interface AutonomousBudgets {
   maxActions?: number
@@ -109,6 +128,8 @@ export interface AutonomousSessionOptions {
   /** Phase 15: authorized AUT origin for API/cross-layer testing via QA tools. */
   apiBaseUrl?: string
   includeApiMutations?: boolean
+  /** Resume from a prior autonomous-checkpoint.json (or its directory). */
+  resumeFrom?: string
   onEvent?: (event: AutonomousSessionEvent) => void
 }
 
@@ -163,6 +184,17 @@ export interface AutonomousSessionReport {
   investigations: DefectReport[]
   confirmedDefects: DiscoveredDefect[]
   suspectedDefects: DiscoveredDefect[]
+  /** Phase 18: deduplicated defect identities. */
+  uniqueDefects?: UniqueDefect[]
+  defectDedup?: { totalObservations: number; uniqueCount: number; duplicateRate: number }
+  /** Phase 18: scheduler plan summary. */
+  schedule?: {
+    queued: number
+    deferred: number
+    reserveMs: number
+    deferredReasons: Array<{ key: string; reason: string }>
+  }
+  checkpointPath?: string
   coverage: {
     featureCoverage: Record<string, { total: number; tested: number; percent: number }>
     screenCoverage: { visited: number; known: number; percent: number }
@@ -320,6 +352,10 @@ export async function runAutonomousTestingSession(
   let multiScreenResult: MultiScreenDiscoveryResult | undefined
   const businessOracleResults: BusinessOracleResult[] = []
   let generatorStats: AutonomousSessionReport["generatorStats"]
+  let sessionSchedule: AutonomousSessionReport["schedule"]
+  let sessionCheckpointPath: string | undefined
+  let uniqueDefectReport: AutonomousSessionReport["uniqueDefects"]
+  let defectDedupReport: AutonomousSessionReport["defectDedup"]
 
   // Phase 12: multi-screen discovery before generators (skip for collection-only)
   if (!parsed.prefersCollectionOnly && budgets.maxScreens > 1) {
@@ -350,6 +386,13 @@ export async function runAutonomousTestingSession(
       discovery = multiScreenResult.discovery
       knowledge = multiScreenResult.knowledge
       log("feature", `Multi-screen: ${multiScreenResult.summary}`, multiScreenResult.screens)
+      if (multiScreenResult.screens.length > 0) {
+        subgoals = updateSubgoal(subgoals, "explore-screens", {
+          status: "COMPLETED",
+          progress: `${multiScreenResult.screens.length} screens via multi-screen discovery`,
+          evidence: multiScreenResult.screens.slice(0, 8).map(s => s.title || s.signature),
+        })
+      }
 
       // Return to a cold hub before generators/execution so cases targeting
       // dashboard nav controls are resolvable after deep exploration.
@@ -630,33 +673,160 @@ export async function runAutonomousTestingSession(
       }
     }
 
-    // Prioritize by goal relevance / defect value / tags (selectRegressionTests needs ImpactReport).
-    const candidateCases = [...gated.admitted]
-      .sort((a, b) => scoreCase(b, parsed) - scoreCase(a, parsed))
-      .slice(0, budgets.maxTestCases)
+    // Phase 18: budget-aware schedule — high-value grounded cases first, reserve wrap-up time.
+    let admittedForSchedule = gated.admitted
+    const resumePath = options.resumeFrom
+      ? options.resumeFrom.endsWith(".json")
+        ? options.resumeFrom
+        : checkpointPathFor(options.resumeFrom)
+      : undefined
+    const priorCheckpoint = resumePath ? loadAutonomousCheckpoint(resumePath) : null
+    if (priorCheckpoint) {
+      const identity = {
+        packageName: options.target && "packageName" in options.target ? options.target.packageName : undefined,
+        baseUrl: options.target && "baseUrl" in options.target ? options.target.baseUrl : undefined,
+        serial: options.target && "serial" in options.target ? options.target.serial : undefined,
+        screenBridgeUrl: options.target && "screenBridgeUrl" in options.target ? options.target.screenBridgeUrl : undefined,
+      }
+      const match = targetMatchesCheckpoint(priorCheckpoint, identity)
+      if (!match.ok) {
+        log("info", `Resume checkpoint rejected: ${match.reason}`)
+      } else {
+        const resumed = pendingCasesFromCheckpoint(priorCheckpoint, gated.admitted)
+        admittedForSchedule = resumed.pending
+        log("info", `Resuming: ${resumed.alreadyCompleted.length} completed cases skipped, ${admittedForSchedule.length} pending`)
+        resumeAvailable = true
+        if (priorCheckpoint.subgoals?.length) subgoals = priorCheckpoint.subgoals
+      }
+    }
+
+    const schedulePlan: SchedulePlan = buildSchedule(admittedForSchedule, parsed, {
+      maxRuntimeMs: budgets.maxRuntimeMs,
+      maxActions: budgets.maxActions,
+      maxTestCases: budgets.maxTestCases,
+      elapsedMs: Date.now() - startTime,
+      actionsUsed,
+      reserveFraction: 0.12,
+      reserveMs: 8_000,
+    })
+    sessionSchedule = {
+      queued: schedulePlan.queue.length,
+      deferred: schedulePlan.deferred.length,
+      reserveMs: schedulePlan.reserveMs,
+      deferredReasons: schedulePlan.deferred
+        .filter(d => d.skipReason)
+        .slice(0, 40)
+        .map(d => ({ key: d.testCase.key, reason: d.skipReason! })),
+    }
+    log(
+      "info",
+      `Scheduler: queue=${schedulePlan.queue.length} deferred=${schedulePlan.deferred.length} reserveMs=${schedulePlan.reserveMs}`,
+      sessionSchedule,
+    )
+    if (
+      schedulePlan.deferred.some(d => /maxTestCases/i.test(d.skipReason ?? "")) &&
+      schedulePlan.queue.length >= budgets.maxTestCases
+    ) {
+      // Admitted work remains after the case cap — record explicitly (Phase 18 audit gap).
+      stoppingReason = "budget_exhausted_cases"
+    }
+
+    const candidateCases = schedulePlan.queue.map(item => item.testCase)
+    const caseCheckpointDb = join(artifactDir, "case-checkpoints.sqlite")
+    let llmCallsUsed = 0
 
     generatorStats = {
       generated: generatedCases.length,
       admitted: gated.admitted.length,
-      skipped: gated.skipped.length,
+      skipped: gated.skipped.length + schedulePlan.deferred.length,
       executed: 0,
       passed: 0,
       failed: 0,
       incomplete: 0,
-      skippedReasons: gated.skipped.slice(0, 40),
+      skippedReasons: [
+        ...gated.skipped.slice(0, 20),
+        ...schedulePlan.deferred.slice(0, 20).map(d => ({ key: d.testCase.key, reasons: [d.skipReason ?? "deferred"] })),
+      ],
     }
 
-    log("phase", `Phase 3: Autonomous execution of ${candidateCases.length} prioritized test cases`)
+    const checkpointFile = checkpointPathFor(artifactDir)
+    sessionCheckpointPath = checkpointFile
+    const writeCheckpoint = (extra?: Partial<AutonomousSessionCheckpoint>) => {
+      const completedKeys = executedCases.map(c => c.key)
+      const pendingKeys = candidateCases.map(c => c.key).filter(k => !completedKeys.includes(k))
+      saveAutonomousCheckpoint(checkpointFile, {
+        version: 1,
+        sessionId,
+        appId,
+        platform: driver.platform,
+        objective: parsed.raw,
+        targetIdentity: {
+          packageName: options.target && "packageName" in options.target ? options.target.packageName : undefined,
+          baseUrl: options.target && "baseUrl" in options.target ? options.target.baseUrl : undefined,
+          serial: options.target && "serial" in options.target ? options.target.serial : undefined,
+          screenBridgeUrl: options.target && "screenBridgeUrl" in options.target ? options.target.screenBridgeUrl : undefined,
+        },
+        startedAt,
+        updatedAt: new Date().toISOString(),
+        subgoals,
+        completedCaseKeys: completedKeys,
+        pendingCaseKeys: pendingKeys,
+        caseProgress: [
+          ...executedCases.map(c => {
+            const report = runReports.find(r => r.caseKey === c.key || r.title === c.title)
+            return {
+              key: c.key,
+              status: (report?.status === "passed"
+                ? "passed"
+                : report?.status === "failed"
+                  ? "failed"
+                  : "incomplete") as AutonomousSessionCheckpoint["caseProgress"][number]["status"],
+              summary: report?.summary,
+            }
+          }),
+          ...schedulePlan.deferred.map(d => ({
+            key: d.testCase.key,
+            status: "skipped" as const,
+            skipReason: d.skipReason,
+          })),
+        ],
+        pendingCases: candidateCases.filter(c => !completedKeys.includes(c.key)),
+        budget: {
+          maxRuntimeMs: budgets.maxRuntimeMs,
+          maxActions: budgets.maxActions,
+          maxTestCases: budgets.maxTestCases,
+          actionsUsed,
+          elapsedMs: Date.now() - startTime,
+        },
+        defectFingerprints: [...new Set(allDiscoveredDefects.map(d => `${d.kind}|${d.title}`))],
+        stoppingReason,
+        ...extra,
+      })
+      resumeAvailable = true
+    }
+
+    log("phase", `Phase 3: Autonomous execution of ${candidateCases.length} scheduled test cases`)
     for (const testCase of candidateCases) {
       const elapsedMs = Date.now() - startTime
-      if (elapsedMs >= budgets.maxRuntimeMs) {
-        stoppingReason = "budget_exhausted_time"
-        log("budget", `Runtime budget of ${budgets.maxRuntimeMs}ms reached.`)
+      const scheduledMeta = schedulePlan.queue.find(q => q.testCase.key === testCase.key)
+      const gate = canStartNextCase({
+        elapsedMs,
+        actionsUsed,
+        maxRuntimeMs: budgets.maxRuntimeMs,
+        maxActions: budgets.maxActions,
+        nextEstimatedMs: scheduledMeta?.estimatedDurationMs ?? 15_000,
+        reserveMs: schedulePlan.reserveMs,
+      })
+      if (!gate.ok) {
+        stoppingReason = actionsUsed >= budgets.maxActions ? "budget_exhausted_actions" : "budget_exhausted_time"
+        log("budget", `Stopping before [${testCase.key}]: ${gate.reason}`)
+        writeCheckpoint({ stoppingReason })
         break
       }
-      if (actionsUsed >= budgets.maxActions) {
-        stoppingReason = "budget_exhausted_actions"
-        log("budget", `Action budget of ${budgets.maxActions} actions reached.`)
+      if (llmCallsUsed >= budgets.maxLlmCalls) {
+        stoppingReason = "budget_exhausted_cases"
+        log("budget", `LLM call budget of ${budgets.maxLlmCalls} reached before [${testCase.key}]`)
+        writeCheckpoint({ stoppingReason })
         break
       }
 
@@ -668,6 +838,7 @@ export async function runAutonomousTestingSession(
         ir,
         driver,
         appId,
+        runId: `${sessionId}:${testCase.key}`,
         externalDriver: true,
         mode: options.allowDestructive ? "auto" : "review-destructive",
         allowDestructive: options.allowDestructive,
@@ -675,11 +846,13 @@ export async function runAutonomousTestingSession(
         tiers: options.tiers,
         skills: options.skills,
         maxAttempts: budgets.maxRecoveryAttempts,
+        checkpointPath: caseCheckpointDb,
         onEvent: event => {
           if (event.type === "action") actionsUsed++
         },
       })
       runReports.push(report)
+      llmCallsUsed += report.metrics?.llmCalls ?? 0
       if (generatorStats) {
         generatorStats.executed++
         if (report.status === "passed") generatorStats.passed++
@@ -687,6 +860,7 @@ export async function runAutonomousTestingSession(
         else generatorStats.incomplete++
       }
       log("test-end", `Finished [${testCase.key}]: ${report.status} (${report.summary})`)
+      writeCheckpoint()
 
       // Assertion failures on arithmetic / business-rule cases → confirmed defects
       if (
@@ -911,10 +1085,12 @@ export async function runAutonomousTestingSession(
         },
       ]
 
+  const exploreAlreadyDone = subgoals.some(s => s.id === "explore-screens" && s.status === "COMPLETED")
   if (
     !parsed.prefersCollectionOnly &&
+    !exploreAlreadyDone &&
     actionsUsed < budgets.maxActions &&
-    Date.now() - startTime < budgets.maxRuntimeMs
+    Date.now() - startTime < budgets.maxRuntimeMs - 5_000
   ) {
     log("phase", "Phase 4: Exploring unvisited screens")
     try {
@@ -934,6 +1110,17 @@ export async function runAutonomousTestingSession(
       log("info", `Exploration note: ${String(e)}`)
       subgoals = updateSubgoal(subgoals, "explore-screens", { status: "PARTIAL", blockerReason: String(e) })
     }
+  } else if (!exploreAlreadyDone && subgoals.some(s => s.id === "explore-screens")) {
+    // Honest: exploration skipped to protect budget / already covered by multi-screen.
+    const reason =
+      multiScreenResult && multiScreenResult.screens.length > 0
+        ? "covered by multi-screen discovery"
+        : "skipped to preserve budget for verification/reporting"
+    subgoals = updateSubgoal(subgoals, "explore-screens", {
+      status: multiScreenResult && multiScreenResult.screens.length > 0 ? "COMPLETED" : "SKIPPED",
+      progress: reason,
+      evidence: [reason],
+    })
   }
 
   // 5. Coverage & exports
@@ -991,10 +1178,58 @@ export async function runAutonomousTestingSession(
   if (completion.overallCompleted) stoppingReason = "all_objectives_completed"
   else if (stoppingReason === "all_objectives_completed") stoppingReason = "partial_objectives"
 
-  const confirmedDefects = allDiscoveredDefects.filter(d => d.status === "confirmed")
-  const suspectedDefects = allDiscoveredDefects.filter(d => d.status === "suspected")
+  const deduped = dedupeDiscoveredDefects(allDiscoveredDefects)
+  uniqueDefectReport = deduped.unique
+  defectDedupReport = {
+    totalObservations: deduped.totalObservations,
+    uniqueCount: deduped.uniqueCount,
+    duplicateRate: deduped.duplicateRate,
+  }
+  const uniqueAsDiscovered = uniqueDefectsAsDiscovered(deduped.unique)
+  const confirmedDefects = uniqueAsDiscovered.filter(d => d.status === "confirmed")
+  const suspectedDefects = uniqueAsDiscovered.filter(d => d.status === "suspected")
   const endedAt = new Date().toISOString()
   const durationMs = Date.now() - startTime
+
+  if (sessionCheckpointPath) {
+    try {
+      saveAutonomousCheckpoint(sessionCheckpointPath, {
+        version: 1,
+        sessionId,
+        appId,
+        platform: driver.platform,
+        objective: parsed.raw,
+        targetIdentity: {
+          packageName: options.target && "packageName" in options.target ? options.target.packageName : undefined,
+          baseUrl: options.target && "baseUrl" in options.target ? options.target.baseUrl : undefined,
+          serial: options.target && "serial" in options.target ? options.target.serial : undefined,
+          screenBridgeUrl: options.target && "screenBridgeUrl" in options.target ? options.target.screenBridgeUrl : undefined,
+        },
+        startedAt,
+        updatedAt: endedAt,
+        subgoals,
+        completedCaseKeys: executedCases.map(c => c.key),
+        pendingCaseKeys: [],
+        caseProgress: executedCases.map(c => ({
+          key: c.key,
+          status: (runReports.find(r => r.caseKey === c.key)?.status === "passed" ? "passed" : "failed") as "passed" | "failed",
+        })),
+        pendingCases: [],
+        budget: {
+          maxRuntimeMs: budgets.maxRuntimeMs,
+          maxActions: budgets.maxActions,
+          maxTestCases: budgets.maxTestCases,
+          actionsUsed,
+          elapsedMs: durationMs,
+        },
+        defectFingerprints: deduped.unique.map(u => u.fingerprint),
+        stoppingReason,
+      })
+      resumeAvailable = stoppingReason.startsWith("budget_exhausted") || completion.incompleteSubgoals.length > 0
+    } catch (err) {
+      log("info", `Final checkpoint note: ${String(err)}`)
+    }
+  }
 
   const summaryParts = [
     `goal=${parsed.raw || "(default explore/workflow/defects)"}`,
@@ -1005,9 +1240,10 @@ export async function runAutonomousTestingSession(
     generatorStats
       ? `generators=${generatorStats.executed}/${generatorStats.admitted} admitted of ${generatorStats.generated}`
       : null,
+    sessionSchedule ? `schedule=${sessionSchedule.queued}q/${sessionSchedule.deferred}deferred` : null,
     `oracles=${businessOracleResults.length}`,
     `cases=${executedCases.length} (${passedTests} passed, ${failedTests} failed)`,
-    `defects=${allDiscoveredDefects.length} (${confirmedDefects.length} confirmed)`,
+    `defects=${deduped.uniqueCount} unique / ${deduped.totalObservations} observations (${confirmedDefects.length} confirmed)`,
     `objectiveCompleted=${completion.overallCompleted}`,
     `stopping=${stoppingReason}`,
   ].filter(Boolean)
@@ -1019,7 +1255,10 @@ export async function runAutonomousTestingSession(
     sessionId, summary, subgoals, collectionProgress, stoppingReason,
     multiScreen: multiScreenResult?.summary,
     generatorStats,
+    schedule: sessionSchedule,
+    defectDedup: defectDedupReport,
     businessOracleCount: businessOracleResults.length,
+    checkpointPath: sessionCheckpointPath,
   }, null, 2) + "\n")
 
   return {
@@ -1043,10 +1282,14 @@ export async function runAutonomousTestingSession(
     generatedTestSources,
     executedCases,
     runReports,
-    defects: allDiscoveredDefects,
+    defects: uniqueAsDiscovered,
     investigations,
     confirmedDefects,
     suspectedDefects,
+    uniqueDefects: uniqueDefectReport,
+    defectDedup: defectDedupReport,
+    schedule: sessionSchedule,
+    checkpointPath: sessionCheckpointPath,
     coverage: {
       featureCoverage,
       screenCoverage,
@@ -1088,30 +1331,7 @@ export async function runAutonomousTestingSession(
   }
 }
 
-function scoreCase(tc: TestCase, parsed: ParsedObjective): number {
-  let score = 50
-  // Prefer observation-grounded / resource-id cases over speculative auth workflows.
-  if (tc.tags.includes("grounded") || tc.tags.includes("observation")) score += 55
-  if (tc.tags.includes("arithmetic") || tc.tags.includes("defect-sensitive")) score += 45
-  if (tc.tags.includes("forms") || tc.tags.includes("navigation")) score += 35
-  if (tc.tags.includes("auth")) score += 5 // deprioritized vs grounded functional cases
-  if (tc.tags.includes("create") || tc.tags.includes("crud")) score += 30
-  if (tc.tags.includes("search")) score += 25
-  if (tc.tags.includes("sorting") || tc.tags.includes("metamorphic")) score += 20
-  if (tc.tags.includes("property") || tc.tags.includes("boundary")) score += 15
-  if (tc.tags.includes("stateful")) score += 15
-  if (tc.tags.includes("negative")) score += 10
-  if (parsed.kinds.includes("find_defects") && (tc.tags.includes("negative") || tc.tags.includes("metamorphic") || tc.tags.includes("arithmetic"))) score += 20
-  if (parsed.kinds.includes("verify_business_rule") && (tc.tags.includes("persistence") || tc.tags.includes("arithmetic"))) score += 20
-  // Penalize weak role-only targets (historical Phase 16 auth failure pattern)
-  const weakRoleOnly = tc.steps.every(s => {
-    const t = (s.do as { target?: Record<string, unknown> })?.target
-    if (!t || typeof t !== "object") return false
-    return Boolean(t.role) && !t.testId && !t.resourceId && !t.name && !t.text
-  })
-  if (weakRoleOnly) score -= 40
-  return score
-}
+void scoreCaseForObjective
 
 // Silence unused import in case Observation is only used via types in some builds.
 void (null as unknown as Observation)

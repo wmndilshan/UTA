@@ -104,10 +104,11 @@ export function targetFrom(flags: TargetFlags, env: NodeJS.ProcessEnv = process.
         screenBridgeUrl: screenBridgeUrl || undefined,
         screenBridgeToken: flags.screenbridgeToken ?? env.UTA_SCREENBRIDGE_TOKEN ?? env.ADB_CONTROL_TOKEN,
         preview,
+        // Bridge HTTP input is opt-in: adb-remote expects pixel coords; prefer local adb by default.
         bridgeInput:
           flags.bridgeInput !== undefined
             ? flags.bridgeInput
-            : env.UTA_BRIDGE_INPUT === "1" || Boolean(screenBridgeUrl),
+            : env.UTA_BRIDGE_INPUT === "1",
         wifi: flags.wifi ?? env.UTA_ANDROID_WIFI,
       })
     }

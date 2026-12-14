@@ -183,8 +183,9 @@ targetOptions(program.command("autonomous-test").alias("test-app").description("
   .option("--allow-destructive", "allow destructive steps without asking")
   .option("--workspace <dir>", "authorized workspace for Phase 13 QA tools (git/command/memory)")
   .option("--skip-qa-tools", "disable Phase 13 workspace tool orchestration")
+  .option("--resume-from <path>", "resume from autonomous-checkpoint.json or its artifact directory")
   .option("--json", "output report as JSON")
-  .action(async (flags: TargetFlags & { objective?: string; maxActions: string; maxCases: string; maxTime: string; allowDestructive?: boolean; json?: boolean; workspace?: string; skipQaTools?: boolean }) => {
+  .action(async (flags: TargetFlags & { objective?: string; maxActions: string; maxCases: string; maxTime: string; allowDestructive?: boolean; json?: boolean; workspace?: string; skipQaTools?: boolean; resumeFrom?: string }) => {
     const target = targetFrom(flags)
     const { dir } = newRunDir(RUNS_DIR, "autonomous")
     const driver = createDriver(target, new FileArtifactStore(dir))
@@ -203,6 +204,7 @@ targetOptions(program.command("autonomous-test").alias("test-app").description("
         artifactDir: join(dir, "phase11"),
         workspaceRoot: flags.workspace ? resolve(flags.workspace) : undefined,
         enableQaTools: flags.workspace ? !flags.skipQaTools : false,
+        resumeFrom: flags.resumeFrom ? resolve(flags.resumeFrom) : undefined,
         budgets: {
           maxActions: Number(flags.maxActions),
           maxTestCases: Number(flags.maxCases),
@@ -221,6 +223,13 @@ targetOptions(program.command("autonomous-test").alias("test-app").description("
         if (report.collectionProgress) {
           console.log(`  Collection: ${report.collectionProgress.detailVerified}/${report.collectionProgress.targetCount} detail_verified (${report.collectionProgress.status})`)
         }
+        if (report.schedule) {
+          console.log(`  Schedule: ${report.schedule.queued} queued, ${report.schedule.deferred} deferred (reserve ${report.schedule.reserveMs}ms)`)
+        }
+        if (report.defectDedup) {
+          console.log(`  Defects: ${report.defectDedup.uniqueCount} unique / ${report.defectDedup.totalObservations} observations (dup rate ${report.defectDedup.duplicateRate})`)
+        }
+        if (report.checkpointPath) console.log(`  Checkpoint: ${report.checkpointPath}`)
         console.log(`  Objective completed: ${report.objectiveCompleted}`)
         console.log(`  Report: ${join(dir, "autonomous-report.json")}`)
       }

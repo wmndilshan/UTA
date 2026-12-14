@@ -1,0 +1,4453 @@
+{
+  "sessionId": "b548439a-6968-48ea-a556-1377ca122edd",
+  "appId": "http://127.0.0.1:4173",
+  "platform": "web",
+  "startedAt": "2026-12-14T16:41:31.776Z",
+  "endedAt": "2026-12-14T16:41:44.220Z",
+  "durationMs": 12444,
+  "stoppingReason": "all_objectives_completed",
+  "goal": "Explore and test important functional workflows on the login and features pages",
+  "goalKinds": [
+    "explore",
+    "test_workflow"
+  ],
+  "subgoals": [
+    {
+      "id": "explore-screens",
+      "title": "Explore unvisited screens within budget",
+      "kind": "explore",
+      "status": "COMPLETED",
+      "preconditions": [],
+      "progress": "2 screens via multi-screen discovery",
+      "completionPredicate": "explore phase completed or skipped by budget",
+      "evidence": [
+        "Fixture Shop",
+        "Sign in"
+      ]
+    },
+    {
+      "id": "execute-workflows",
+      "title": "Execute prioritized workflow / advanced generator cases",
+      "kind": "test_workflow",
+      "status": "COMPLETED",
+      "preconditions": [],
+      "progress": "4 executed",
+      "completionPredicate": "cases executed or none applicable",
+      "evidence": [
+        "FORM-EMPTY-SUBMIT-1",
+        "NAV-NAV-LOGIN-3",
+        "FORM-FILL-SUBMIT-2",
+        "WF-FORM-3"
+      ]
+    }
+  ],
+  "completedSubgoals": [
+    "explore-screens",
+    "execute-workflows"
+  ],
+  "incompleteSubgoals": [],
+  "objectiveCompleted": true,
+  "features": [
+    {
+      "id": "feat-auth-1",
+      "name": "User Authentication",
+      "category": "auth",
+      "screen": "Fixture Shop",
+      "confidence": 0.9,
+      "verified": true,
+      "provenance": "observed",
+      "elementIds": [
+        "e1"
+      ],
+      "description": "Authentication login/logout or account access controls"
+    },
+    {
+      "id": "feat-page-2",
+      "name": "List Pagination",
+      "category": "pagination",
+      "screen": "Fixture Shop",
+      "confidence": 0.9,
+      "verified": true,
+      "provenance": "observed",
+      "elementIds": [
+        "e3"
+      ],
+      "description": "Multi-page navigation controls for large data sets"
+    },
+    {
+      "id": "feat-crud-3",
+      "name": "Entity Lifecycle (CRUD)",
+      "category": "crud",
+      "screen": "Fixture Shop",
+      "confidence": 0.85,
+      "verified": true,
+      "provenance": "observed",
+      "elementIds": [
+        "e8"
+      ],
+      "description": "Actions to create, edit, update, or remove domain entities"
+    },
+    {
+      "id": "feat-auth-4",
+      "name": "User Authentication",
+      "category": "auth",
+      "screen": "Sign in \u00b7 Fixture Shop",
+      "confidence": 0.9,
+      "verified": true,
+      "provenance": "observed",
+      "elementIds": [
+        "e5",
+        "e8"
+      ],
+      "description": "Authentication login/logout or account access controls"
+    },
+    {
+      "id": "feat-form-5",
+      "name": "Data Entry Form",
+      "category": "forms",
+      "screen": "Sign in \u00b7 Fixture Shop",
+      "confidence": 0.9,
+      "verified": true,
+      "provenance": "observed",
+      "elementIds": [
+        "e3",
+        "e5",
+        "e6"
+      ],
+      "description": "Data entry form with interactive input fields and submission action"
+    }
+  ],
+  "screens": [
+    {
+      "signature": "f70edb4459b37f38",
+      "title": "Fixture Shop",
+      "via": "launch",
+      "location": "http://127.0.0.1:4173/",
+      "nodeCount": 10,
+      "issues": []
+    },
+    {
+      "signature": "a9a329682aec4815",
+      "title": "Sign in",
+      "via": "Sign in",
+      "location": "http://127.0.0.1:4173/login.html",
+      "nodeCount": 12,
+      "issues": []
+    }
+  ],
+  "generatedCases": [
+    {
+      "key": "CRUD-01-CREATE-VERIFY",
+      "title": "Create new entity \"ITEM-6306\" and verify storage persistence",
+      "platforms": [
+        "web"
+      ],
+      "tags": [
+        "crud",
+        "create",
+        "persistence",
+        "business-workflow"
+      ],
+      "preconditions": [],
+      "setup": {
+        "launch": false,
+        "restart": false,
+        "reset": false
+      },
+      "steps": [
+        {
+          "action": "Tap \"Save Product\" or submit button",
+          "do": {
+            "type": "tap",
+            "target": {
+              "role": "button",
+              "text": "Save"
+            }
+          },
+          "expect": [
+            {
+              "kind": "noCrash"
+            },
+            {
+              "kind": "recordPersisted",
+              "query": {
+                "role": "row"
+              },
+              "expectedValues": {}
+            }
+          ]
+        }
+      ],
+      "invariants": [
+        {
+          "kind": "noCrash"
+        },
+        {
+          "kind": "no500Errors"
+        }
+      ],
+      "source": "explore"
+    },
+    {
+      "key": "CRUD-02-UPDATE-VERIFY",
+      "title": "Update entity \"ITEM-6306\" and verify field change persistence",
+      "platforms": [
+        "web"
+      ],
+      "tags": [
+        "crud",
+        "update",
+        "persistence",
+        "business-workflow"
+      ],
+      "preconditions": [],
+      "setup": {
+        "launch": false,
+        "restart": false,
+        "reset": false
+      },
+      "steps": [
+        {
+          "action": "Locate created record \"ITEM-6306\" and initiate edit",
+          "do": {
+            "type": "tap",
+            "target": {
+              "role": "button",
+              "text": "Edit"
+            }
+          }
+        },
+        {
+          "action": "Update price to \"89.99\"",
+          "do": {
+            "type": "typeText",
+            "target": {
+              "role": "spinbutton"
+            },
+            "text": "89.99",
+            "clear": true,
+            "submit": false
+          }
+        },
+        {
+          "action": "Save updated changes",
+          "do": {
+            "type": "tap",
+            "target": {
+              "role": "button",
+              "text": "Save"
+            }
+          },
+          "expect": [
+            {
+              "kind": "recordPersisted",
+              "query": {
+                "role": "row"
+              },
+              "expectedValues": {
+                "price": "89.99"
+              }
+            }
+          ]
+        }
+      ],
+      "invariants": [
+        {
+          "kind": "noCrash"
+        }
+      ],
+      "source": "explore"
+    },
+    {
+      "key": "CRUD-03-DELETE-VERIFY",
+      "title": "Safely delete test-created entity \"ITEM-6306\" and verify removal",
+      "platforms": [
+        "web"
+      ],
+      "tags": [
+        "crud",
+        "delete",
+        "cleanup",
+        "business-workflow"
+      ],
+      "preconditions": [],
+      "setup": {
+        "launch": false,
+        "restart": false,
+        "reset": false
+      },
+      "steps": [
+        {
+          "action": "Click Delete for test entity \"ITEM-6306\"",
+          "do": {
+            "type": "tap",
+            "target": {
+              "role": "button",
+              "text": "Delete"
+            }
+          }
+        },
+        {
+          "action": "Confirm deletion if prompt appears",
+          "do": {
+            "type": "tap",
+            "target": {
+              "role": "button",
+              "text": "Confirm"
+            }
+          },
+          "expect": [
+            {
+              "kind": "notVisible",
+              "query": {
+                "text": "ITEM-6306"
+              }
+            }
+          ]
+        }
+      ],
+      "invariants": [
+        {
+          "kind": "noCrash"
+        }
+      ],
+      "source": "explore"
+    },
+    {
+      "key": "NEG-01-EMPTY-REQUIRED",
+      "title": "Enforce required validation on empty form submission",
+      "platforms": [
+        "web"
+      ],
+      "tags": [
+        "negative",
+        "validation",
+        "form"
+      ],
+      "preconditions": [],
+      "setup": {
+        "launch": false,
+        "restart": false,
+        "reset": false
+      },
+      "steps": [
+        {
+          "action": "Submit empty form",
+          "do": {
+            "type": "tap",
+            "target": {
+              "role": "button",
+              "text": "Save"
+            }
+          },
+          "expect": [
+            {
+              "kind": "fieldInvalid",
+              "query": {
+                "role": "textbox"
+              }
+            }
+          ]
+        }
+      ],
+      "invariants": [
+        {
+          "kind": "noCrash"
+        }
+      ],
+      "source": "explore"
+    },
+    {
+      "key": "NEG-02-NUMERIC-BOUNDARY-REJECTION",
+      "title": "Reject illegal negative numeric values and prevent validation bypass",
+      "platforms": [
+        "web"
+      ],
+      "tags": [
+        "negative",
+        "boundary",
+        "validation"
+      ],
+      "preconditions": [],
+      "setup": {
+        "launch": false,
+        "restart": false,
+        "reset": false
+      },
+      "steps": [
+        {
+          "action": "Enter negative price \"-50.00\"",
+          "do": {
+            "type": "typeText",
+            "target": {
+              "role": "spinbutton"
+            },
+            "text": "-50.00",
+            "clear": true,
+            "submit": false
+          }
+        },
+        {
+          "action": "Attempt submission of negative price",
+          "do": {
+            "type": "tap",
+            "target": {
+              "role": "button",
+              "text": "Save"
+            }
+          },
+          "expect": [
+            {
+              "kind": "fieldInvalid",
+              "query": {
+                "role": "spinbutton"
+              }
+            },
+            {
+              "kind": "notVisible",
+              "query": {
+                "text": "Saved successfully"
+              }
+            }
+          ]
+        }
+      ],
+      "invariants": [
+        {
+          "kind": "noCrash"
+        }
+      ],
+      "source": "explore"
+    },
+    {
+      "key": "WF-AUTH-1",
+      "title": "User logs in with valid credentials successfully",
+      "platforms": [
+        "web"
+      ],
+      "tags": [
+        "stateful",
+        "authentication",
+        "critical"
+      ],
+      "preconditions": [],
+      "setup": {
+        "launch": true,
+        "restart": false,
+        "reset": false
+      },
+      "steps": [
+        {
+          "action": "Enter valid username/email",
+          "do": {
+            "type": "typeText",
+            "target": {
+              "role": "textbox"
+            },
+            "text": "tester@example.com",
+            "clear": true,
+            "submit": false
+          },
+          "expect": [
+            {
+              "kind": "appInForeground"
+            }
+          ]
+        },
+        {
+          "action": "Enter valid password",
+          "do": {
+            "type": "typeText",
+            "target": {
+              "role": "textbox"
+            },
+            "text": "SecurePassword123!",
+            "clear": true,
+            "submit": false
+          },
+          "expect": [
+            {
+              "kind": "appInForeground"
+            }
+          ]
+        },
+        {
+          "action": "Submit authentication form",
+          "do": {
+            "type": "tap",
+            "target": {
+              "role": "button"
+            }
+          },
+          "expect": [
+            {
+              "kind": "notBlank",
+              "minNodes": 3
+            },
+            {
+              "kind": "appInForeground"
+            }
+          ]
+        }
+      ],
+      "invariants": [
+        {
+          "kind": "noCrash"
+        },
+        {
+          "kind": "no500Errors"
+        }
+      ],
+      "source": "code_intel"
+    },
+    {
+      "key": "WF-AUTH-2",
+      "title": "User cannot log in with invalid credentials",
+      "platforms": [
+        "web"
+      ],
+      "tags": [
+        "stateful",
+        "authentication",
+        "high"
+      ],
+      "preconditions": [],
+      "setup": {
+        "launch": true,
+        "restart": false,
+        "reset": false
+      },
+      "steps": [
+        {
+          "action": "Enter valid email",
+          "do": {
+            "type": "typeText",
+            "target": {
+              "role": "textbox"
+            },
+            "text": "tester@example.com",
+            "clear": true,
+            "submit": false
+          },
+          "expect": [
+            {
+              "kind": "appInForeground"
+            }
+          ]
+        },
+        {
+          "action": "Enter incorrect password",
+          "do": {
+            "type": "typeText",
+            "target": {
+              "role": "textbox"
+            },
+            "text": "WrongPassword",
+            "clear": true,
+            "submit": false
+          },
+          "expect": [
+            {
+              "kind": "appInForeground"
+            }
+          ]
+        },
+        {
+          "action": "Submit authentication form",
+          "do": {
+            "type": "tap",
+            "target": {
+              "role": "button"
+            }
+          },
+          "expect": [
+            {
+              "kind": "notBlank",
+              "minNodes": 3
+            },
+            {
+              "kind": "appInForeground"
+            }
+          ]
+        }
+      ],
+      "invariants": [
+        {
+          "kind": "noCrash"
+        },
+        {
+          "kind": "no500Errors"
+        }
+      ],
+      "source": "code_intel"
+    },
+    {
+      "key": "WF-FORM-3",
+      "title": "Required login fields enforce validation when submitted empty",
+      "platforms": [
+        "web"
+      ],
+      "tags": [
+        "stateful",
+        "form_validation",
+        "medium"
+      ],
+      "preconditions": [],
+      "setup": {
+        "launch": true,
+        "restart": false,
+        "reset": false
+      },
+      "steps": [
+        {
+          "action": "Leave credentials empty and click submit",
+          "do": {
+            "type": "tap",
+            "target": {
+              "role": "button"
+            }
+          },
+          "expect": [
+            {
+              "kind": "notBlank",
+              "minNodes": 3
+            },
+            {
+              "kind": "appInForeground"
+            }
+          ]
+        }
+      ],
+      "invariants": [
+        {
+          "kind": "noCrash"
+        }
+      ],
+      "source": "code_intel"
+    },
+    {
+      "key": "FORM-EMPTY-SUBMIT-1",
+      "title": "Submit form without filling required fields (Sign in)",
+      "platforms": [
+        "web"
+      ],
+      "tags": [
+        "forms",
+        "validation",
+        "negative",
+        "grounded",
+        "observation",
+        "generated"
+      ],
+      "preconditions": [],
+      "setup": {
+        "launch": true,
+        "restart": false,
+        "reset": false
+      },
+      "steps": [
+        {
+          "action": "Open target screen via Sign in",
+          "do": {
+            "type": "tap",
+            "target": {
+              "testId": "nav-login"
+            }
+          },
+          "expect": [
+            {
+              "kind": "appInForeground"
+            }
+          ]
+        },
+        {
+          "action": "Tap Sign in with empty fields",
+          "do": {
+            "type": "tap",
+            "target": {
+              "testId": "submit"
+            }
+          },
+          "expect": [
+            {
+              "kind": "appInForeground"
+            },
+            {
+              "kind": "noCrash"
+            }
+          ]
+        }
+      ],
+      "invariants": [
+        {
+          "kind": "noCrash"
+        }
+      ],
+      "source": "heuristic"
+    },
+    {
+      "key": "FORM-FILL-SUBMIT-2",
+      "title": "Fill visible fields and submit (Sign in)",
+      "platforms": [
+        "web"
+      ],
+      "tags": [
+        "forms",
+        "positive",
+        "grounded",
+        "observation",
+        "generated"
+      ],
+      "preconditions": [],
+      "setup": {
+        "launch": true,
+        "restart": false,
+        "reset": false
+      },
+      "steps": [
+        {
+          "action": "Open target screen via Sign in",
+          "do": {
+            "type": "tap",
+            "target": {
+              "testId": "nav-login"
+            }
+          },
+          "expect": [
+            {
+              "kind": "appInForeground"
+            }
+          ]
+        },
+        {
+          "action": "Enter Autonomous Tester into Email",
+          "do": {
+            "type": "typeText",
+            "target": {
+              "testId": "email"
+            },
+            "text": "Autonomous Tester",
+            "clear": true,
+            "submit": false
+          },
+          "expect": [
+            {
+              "kind": "appInForeground"
+            }
+          ]
+        },
+        {
+          "action": "Enter Autonomous Tester into Password",
+          "do": {
+            "type": "typeText",
+            "target": {
+              "testId": "password"
+            },
+            "text": "Autonomous Tester",
+            "clear": true,
+            "submit": false
+          },
+          "expect": [
+            {
+              "kind": "appInForeground"
+            }
+          ]
+        },
+        {
+          "action": "Tap Sign in",
+          "do": {
+            "type": "tap",
+            "target": {
+              "testId": "submit"
+            }
+          },
+          "expect": [
+            {
+              "kind": "appInForeground"
+            },
+            {
+              "kind": "noCrash"
+            }
+          ]
+        }
+      ],
+      "invariants": [
+        {
+          "kind": "noCrash"
+        },
+        {
+          "kind": "appInForeground"
+        }
+      ],
+      "source": "heuristic"
+    },
+    {
+      "key": "NAV-NAV-LOGIN-3",
+      "title": "Navigate to Sign in via grounded control",
+      "platforms": [
+        "web"
+      ],
+      "tags": [
+        "navigation",
+        "grounded",
+        "observation",
+        "generated"
+      ],
+      "preconditions": [],
+      "setup": {
+        "launch": true,
+        "restart": false,
+        "reset": false
+      },
+      "steps": [
+        {
+          "action": "Tap navigation control Sign in",
+          "do": {
+            "type": "tap",
+            "target": {
+              "testId": "nav-login"
+            }
+          },
+          "expect": [
+            {
+              "kind": "appInForeground"
+            },
+            {
+              "kind": "textContains",
+              "text": "Sign in"
+            }
+          ]
+        }
+      ],
+      "invariants": [
+        {
+          "kind": "noCrash"
+        },
+        {
+          "kind": "appInForeground"
+        }
+      ],
+      "source": "heuristic"
+    }
+  ],
+  "generatedTestSources": [
+    {
+      "key": "CRUD-01-CREATE-VERIFY",
+      "source": "workflow",
+      "rationale": "Business workflow generator"
+    },
+    {
+      "key": "CRUD-02-UPDATE-VERIFY",
+      "source": "workflow",
+      "rationale": "Business workflow generator"
+    },
+    {
+      "key": "CRUD-03-DELETE-VERIFY",
+      "source": "workflow",
+      "rationale": "Business workflow generator"
+    },
+    {
+      "key": "NEG-01-EMPTY-REQUIRED",
+      "source": "workflow",
+      "rationale": "Business workflow generator"
+    },
+    {
+      "key": "NEG-02-NUMERIC-BOUNDARY-REJECTION",
+      "source": "workflow",
+      "rationale": "Business workflow generator"
+    },
+    {
+      "key": "WF-AUTH-1",
+      "source": "stateful",
+      "rationale": "Stateful suite derived from knowledge workflows"
+    },
+    {
+      "key": "WF-AUTH-2",
+      "source": "stateful",
+      "rationale": "Stateful suite derived from knowledge workflows"
+    },
+    {
+      "key": "WF-FORM-3",
+      "source": "stateful",
+      "rationale": "Stateful suite derived from knowledge workflows"
+    },
+    {
+      "key": "FORM-EMPTY-SUBMIT-1",
+      "source": "form",
+      "rationale": "Grounded empty-submit via submit"
+    },
+    {
+      "key": "FORM-FILL-SUBMIT-2",
+      "source": "form",
+      "rationale": "Grounded form fill preserving field testIds"
+    },
+    {
+      "key": "NAV-NAV-LOGIN-3",
+      "source": "form",
+      "rationale": "Grounded nav target testId/resourceId=nav-login"
+    }
+  ],
+  "executedCases": [
+    {
+      "key": "FORM-EMPTY-SUBMIT-1",
+      "title": "Submit form without filling required fields (Sign in)",
+      "platforms": [
+        "web"
+      ],
+      "tags": [
+        "forms",
+        "validation",
+        "negative",
+        "grounded",
+        "observation",
+        "generated"
+      ],
+      "preconditions": [],
+      "setup": {
+        "launch": true,
+        "restart": false,
+        "reset": false
+      },
+      "steps": [
+        {
+          "action": "Open target screen via Sign in",
+          "do": {
+            "type": "tap",
+            "target": {
+              "testId": "nav-login"
+            }
+          },
+          "expect": [
+            {
+              "kind": "appInForeground"
+            }
+          ]
+        },
+        {
+          "action": "Tap Sign in with empty fields",
+          "do": {
+            "type": "tap",
+            "target": {
+              "testId": "submit"
+            }
+          },
+          "expect": [
+            {
+              "kind": "appInForeground"
+            },
+            {
+              "kind": "noCrash"
+            }
+          ]
+        }
+      ],
+      "invariants": [
+        {
+          "kind": "noCrash"
+        }
+      ],
+      "source": "heuristic"
+    },
+    {
+      "key": "NAV-NAV-LOGIN-3",
+      "title": "Navigate to Sign in via grounded control",
+      "platforms": [
+        "web"
+      ],
+      "tags": [
+        "navigation",
+        "grounded",
+        "observation",
+        "generated"
+      ],
+      "preconditions": [],
+      "setup": {
+        "launch": true,
+        "restart": false,
+        "reset": false
+      },
+      "steps": [
+        {
+          "action": "Tap navigation control Sign in",
+          "do": {
+            "type": "tap",
+            "target": {
+              "testId": "nav-login"
+            }
+          },
+          "expect": [
+            {
+              "kind": "appInForeground"
+            },
+            {
+              "kind": "textContains",
+              "text": "Sign in"
+            }
+          ]
+        }
+      ],
+      "invariants": [
+        {
+          "kind": "noCrash"
+        },
+        {
+          "kind": "appInForeground"
+        }
+      ],
+      "source": "heuristic"
+    },
+    {
+      "key": "FORM-FILL-SUBMIT-2",
+      "title": "Fill visible fields and submit (Sign in)",
+      "platforms": [
+        "web"
+      ],
+      "tags": [
+        "forms",
+        "positive",
+        "grounded",
+        "observation",
+        "generated"
+      ],
+      "preconditions": [],
+      "setup": {
+        "launch": true,
+        "restart": false,
+        "reset": false
+      },
+      "steps": [
+        {
+          "action": "Open target screen via Sign in",
+          "do": {
+            "type": "tap",
+            "target": {
+              "testId": "nav-login"
+            }
+          },
+          "expect": [
+            {
+              "kind": "appInForeground"
+            }
+          ]
+        },
+        {
+          "action": "Enter Autonomous Tester into Email",
+          "do": {
+            "type": "typeText",
+            "target": {
+              "testId": "email"
+            },
+            "text": "Autonomous Tester",
+            "clear": true,
+            "submit": false
+          },
+          "expect": [
+            {
+              "kind": "appInForeground"
+            }
+          ]
+        },
+        {
+          "action": "Enter Autonomous Tester into Password",
+          "do": {
+            "type": "typeText",
+            "target": {
+              "testId": "password"
+            },
+            "text": "Autonomous Tester",
+            "clear": true,
+            "submit": false
+          },
+          "expect": [
+            {
+              "kind": "appInForeground"
+            }
+          ]
+        },
+        {
+          "action": "Tap Sign in",
+          "do": {
+            "type": "tap",
+            "target": {
+              "testId": "submit"
+            }
+          },
+          "expect": [
+            {
+              "kind": "appInForeground"
+            },
+            {
+              "kind": "noCrash"
+            }
+          ]
+        }
+      ],
+      "invariants": [
+        {
+          "kind": "noCrash"
+        },
+        {
+          "kind": "appInForeground"
+        }
+      ],
+      "source": "heuristic"
+    },
+    {
+      "key": "WF-FORM-3",
+      "title": "Required login fields enforce validation when submitted empty",
+      "platforms": [
+        "web"
+      ],
+      "tags": [
+        "stateful",
+        "form_validation",
+        "medium"
+      ],
+      "preconditions": [],
+      "setup": {
+        "launch": true,
+        "restart": false,
+        "reset": false
+      },
+      "steps": [
+        {
+          "action": "Leave credentials empty and click submit",
+          "do": {
+            "type": "tap",
+            "target": {
+              "role": "button"
+            }
+          },
+          "expect": [
+            {
+              "kind": "notBlank",
+              "minNodes": 3
+            },
+            {
+              "kind": "appInForeground"
+            }
+          ]
+        }
+      ],
+      "invariants": [
+        {
+          "kind": "noCrash"
+        }
+      ],
+      "source": "code_intel"
+    }
+  ],
+  "runReports": [
+    {
+      "runId": "1be4a024-e3e4-4001-8352-db20365f799b",
+      "caseKey": "FORM-EMPTY-SUBMIT-1",
+      "title": "Submit form without filling required fields (Sign in)",
+      "platform": "web",
+      "appId": "http://127.0.0.1:4173",
+      "mode": "review-destructive",
+      "status": "passed",
+      "summary": "2/2 steps passed",
+      "steps": [
+        {
+          "index": 0,
+          "description": "Open target screen via Sign in",
+          "status": "passed",
+          "assertions": [
+            {
+              "assertion": {
+                "kind": "appInForeground"
+              },
+              "status": "pass",
+              "detail": "http://127.0.0.1:4173 in foreground",
+              "by": "deterministic",
+              "provenance": "test_spec"
+            },
+            {
+              "assertion": {
+                "kind": "noCrash"
+              },
+              "status": "pass",
+              "detail": "no crash or ANR",
+              "by": "deterministic",
+              "provenance": "test_spec"
+            }
+          ],
+          "approvals": [
+            {
+              "decision": "approved",
+              "source": "policy",
+              "risk": "reversible",
+              "at": "2026-12-14T16:41:34.809Z"
+            }
+          ],
+          "attempts": 1,
+          "recoveries": [],
+          "startedAt": "2026-12-14T16:41:34.802Z",
+          "preObservation": {
+            "snapshotId": "6b885115",
+            "platform": "web",
+            "capturedAt": "2026-12-14T16:41:34.785Z",
+            "app": {
+              "appId": "http://127.0.0.1:4173",
+              "foreground": true,
+              "location": "http://127.0.0.1:4173/",
+              "title": "Fixture Shop"
+            },
+            "root": {
+              "id": "e10",
+              "role": "document",
+              "enabled": true,
+              "children": [
+                {
+                  "id": "e4",
+                  "role": "navigation",
+                  "enabled": true,
+                  "children": [
+                    {
+                      "id": "e1",
+                      "role": "link",
+                      "enabled": true,
+                      "children": [],
+                      "name": "Sign in",
+                      "testId": "nav-login",
+                      "nativeClass": "a",
+                      "href": "http://127.0.0.1:4173/login.html",
+                      "bounds": {
+                        "x": 8,
+                        "y": 8,
+                        "width": 46,
+                        "height": 17
+                      },
+                      "clickable": true
+                    },
+                    {
+                      "id": "e2",
+                      "role": "link",
+                      "enabled": true,
+                      "children": [],
+                      "name": "About",
+                      "nativeClass": "a",
+                      "href": "http://127.0.0.1:4173/about.html",
+                      "bounds": {
+                        "x": 57,
+                        "y": 8,
+                        "width": 40,
+                        "height": 17
+                      },
+                      "clickable": true
+                    },
+                    {
+                      "id": "e3",
+                      "role": "link",
+                      "enabled": true,
+                      "children": [],
+                      "name": "Broken page",
+                      "nativeClass": "a",
+                      "href": "http://127.0.0.1:4173/broken.html",
+                      "bounds": {
+                        "x": 101,
+                        "y": 8,
+                        "width": 81,
+                        "height": 17
+                      },
+                      "clickable": true
+                    }
+                  ],
+                  "nativeClass": "nav",
+                  "bounds": {
+                    "x": 8,
+                    "y": 8,
+                    "width": 1264,
+                    "height": 18
+                  }
+                },
+                {
+                  "id": "e9",
+                  "role": "main",
+                  "enabled": true,
+                  "children": [
+                    {
+                      "id": "e5",
+                      "role": "heading",
+                      "enabled": true,
+                      "children": [],
+                      "name": "Fixture Shop",
+                      "nativeClass": "h1",
+                      "bounds": {
+                        "x": 8,
+                        "y": 47,
+                        "width": 1264,
+                        "height": 37
+                      }
+                    },
+                    {
+                      "id": "e6",
+                      "role": "text",
+                      "enabled": true,
+                      "children": [],
+                      "text": "Welcome to the universal testing agent fixture.",
+                      "nativeClass": "p",
+                      "bounds": {
+                        "x": 8,
+                        "y": 106,
+                        "width": 1264,
+                        "height": 18
+                      }
+                    },
+                    {
+                      "id": "e7",
+                      "role": "button",
+                      "enabled": true,
+                      "children": [],
+                      "name": "Click me",
+                      "testId": "counter",
+                      "nativeClass": "button",
+                      "bounds": {
+                        "x": 8,
+                        "y": 140,
+                        "width": 67,
+                        "height": 21
+                      },
+                      "clickable": true
+                    },
+                    {
+                      "id": "e8",
+                      "role": "button",
+                      "enabled": true,
+                      "children": [],
+                      "name": "Delete account",
+                      "testId": "delete-account",
+                      "nativeClass": "button",
+                      "bounds": {
+                        "x": 79,
+                        "y": 140,
+                        "width": 105,
+                        "height": 21
+                      },
+                      "clickable": true
+                    }
+                  ],
+                  "nativeClass": "main",
+                  "bounds": {
+                    "x": 8,
+                    "y": 47,
+                    "width": 1264,
+                    "height": 113
+                  }
+                }
+              ],
+              "nativeClass": "body",
+              "bounds": {
+                "x": 8,
+                "y": 8,
+                "width": 1264,
+                "height": 153
+              }
+            },
+            "signature": "f70edb4459b37f38",
+            "nodeCount": 10,
+            "truncated": false,
+            "signals": {
+              "consoleErrors": [],
+              "networkErrors": [],
+              "crashes": [],
+              "anrs": [],
+              "dialogs": [],
+              "downloads": [],
+              "blockedNavigations": [],
+              "networkActivity": [
+                {
+                  "url": "http://127.0.0.1:4173/",
+                  "method": "GET",
+                  "status": 200,
+                  "responseBody": "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>Fixture Shop</title></head>\n<body>\n  <nav>\n    <a href=\"/login.html\" data-testid=\"nav-login\">Sign in</a>\n    <a href=\"/about.html\">About</a>\n    <a href=\"/broken.html\">Broken page</a>\n  </nav>\n  <main>\n    <h1>Fixture Shop</h1>\n    <p>Welcome to the universal testing agent fixture.</p>\n    <button id=\"counter\" data-testid=\"counter\" onclick=\"this.textContent = 'Clicked ' + (++window.n || (window.n = 1)) + ' times'\">Click me</button>\n    <button data-testid=\"delete-account\" onclick=\"document.querySelector('#status').textContent = 'Account deleted'\">Delete account</button>\n    <p id=\"status\"></p>\n  </main>\n</body></html>\n",
+                  "headers": {
+                    "connection": "keep-alive",
+                    "date": "Mon, 14 Dec 2026 16:41:34 GMT",
+                    "keep-alive": "timeout=5",
+                    "transfer-encoding": "chunked",
+                    "content-type": "text/html; charset=utf-8"
+                  },
+                  "timingMs": 9.204,
+                  "isGraphQL": false,
+                  "timestamp": "2026-12-14T16:41:34.278Z"
+                }
+              ],
+              "webSocketEvents": []
+            }
+          },
+          "risk": "reversible",
+          "action": {
+            "type": "tap",
+            "target": {
+              "snapshotId": "6b885115",
+              "elementId": "e1"
+            }
+          },
+          "actionSummary": "tap link \"Sign in\"",
+          "plannedBy": "case",
+          "result": {
+            "ok": true,
+            "detail": "tap",
+            "durationMs": 572
+          },
+          "screenshot": {
+            "id": "6e3013fc",
+            "kind": "screenshot",
+            "path": "/home/wmndilshan/Documents/Projects/TestingAgent/universal-testing-agent/.runs/2026-12-14T16-41-25-821Z_autonomous/artifacts/screen-e07a42b0.png",
+            "sha256": "aee9b42783871964d5c85a9d500955d4e1cf9525e6f9ce684ada080a9a52aa1f"
+          },
+          "postObservation": {
+            "snapshotId": "e07a42b0",
+            "platform": "web",
+            "capturedAt": "2026-12-14T16:41:35.473Z",
+            "app": {
+              "appId": "http://127.0.0.1:4173",
+              "foreground": true,
+              "location": "http://127.0.0.1:4173/login.html",
+              "title": "Sign in \u00b7 Fixture Shop"
+            },
+            "root": {
+              "id": "e12",
+              "role": "document",
+              "enabled": true,
+              "children": [
+                {
+                  "id": "e11",
+                  "role": "main",
+                  "enabled": true,
+                  "children": [
+                    {
+                      "id": "e1",
+                      "role": "heading",
+                      "enabled": true,
+                      "children": [],
+                      "name": "Sign in",
+                      "nativeClass": "h1",
+                      "bounds": {
+                        "x": 8,
+                        "y": 21,
+                        "width": 1264,
+                        "height": 37
+                      }
+                    },
+                    {
+                      "id": "e9",
+                      "role": "form",
+                      "enabled": true,
+                      "children": [
+                        {
+                          "id": "e2",
+                          "role": "text",
+                          "enabled": true,
+                          "children": [],
+                          "text": "Email",
+                          "nativeClass": "label",
+                          "bounds": {
+                            "x": 8,
+                            "y": 82,
+                            "width": 38,
+                            "height": 17
+                          }
+                        },
+                        {
+                          "id": "e3",
+                          "role": "textbox",
+                          "enabled": true,
+                          "children": [],
+                          "name": "Email",
+                          "testId": "email",
+                          "nativeClass": "input:email",
+                          "placeholder": "you@example.com",
+                          "required": true,
+                          "bounds": {
+                            "x": 50,
+                            "y": 81,
+                            "width": 205,
+                            "height": 21
+                          }
+                        },
+                        {
+                          "id": "e4",
+                          "role": "text",
+                          "enabled": true,
+                          "children": [],
+                          "text": "Password",
+                          "nativeClass": "label",
+                          "bounds": {
+                            "x": 259,
+                            "y": 82,
+                            "width": 61,
+                            "height": 17
+                          }
+                        },
+                        {
+                          "id": "e5",
+                          "role": "textbox",
+                          "enabled": true,
+                          "children": [],
+                          "name": "Password",
+                          "testId": "password",
+                          "nativeClass": "input:password",
+                          "required": true,
+                          "bounds": {
+                            "x": 325,
+                            "y": 81,
+                            "width": 205,
+                            "height": 21
+                          }
+                        },
+                        {
+                          "id": "e7",
+                          "role": "text",
+                          "enabled": true,
+                          "children": [
+                            {
+                              "id": "e6",
+                              "role": "checkbox",
+                              "enabled": true,
+                              "children": [],
+                              "name": "Remember me",
+                              "nativeClass": "input:checkbox",
+                              "value": "on",
+                              "required": false,
+                              "bounds": {
+                                "x": 538,
+                                "y": 83,
+                                "width": 13,
+                                "height": 13
+                              },
+                              "checked": false,
+                              "clickable": true
+                            }
+                          ],
+                          "text": "Remember me",
+                          "nativeClass": "label",
+                          "bounds": {
+                            "x": 534,
+                            "y": 82,
+                            "width": 118,
+                            "height": 17
+                          }
+                        },
+                        {
+                          "id": "e8",
+                          "role": "button",
+                          "enabled": true,
+                          "children": [],
+                          "name": "Sign in",
+                          "testId": "submit",
+                          "nativeClass": "button",
+                          "bounds": {
+                            "x": 655,
+                            "y": 81,
+                            "width": 57,
+                            "height": 21
+                          },
+                          "clickable": true
+                        }
+                      ],
+                      "nativeClass": "form",
+                      "bounds": {
+                        "x": 8,
+                        "y": 80,
+                        "width": 1264,
+                        "height": 22
+                      }
+                    },
+                    {
+                      "id": "e10",
+                      "role": "status",
+                      "enabled": true,
+                      "children": [],
+                      "nativeClass": "p",
+                      "bounds": {
+                        "x": 8,
+                        "y": 118,
+                        "width": 1264,
+                        "height": 0
+                      }
+                    }
+                  ],
+                  "nativeClass": "main",
+                  "bounds": {
+                    "x": 8,
+                    "y": 21,
+                    "width": 1264,
+                    "height": 80
+                  }
+                }
+              ],
+              "nativeClass": "body",
+              "bounds": {
+                "x": 8,
+                "y": 21,
+                "width": 1264,
+                "height": 80
+              }
+            },
+            "signature": "a9a329682aec4815",
+            "nodeCount": 12,
+            "truncated": false,
+            "signals": {
+              "consoleErrors": [],
+              "networkErrors": [],
+              "crashes": [],
+              "anrs": [],
+              "dialogs": [],
+              "downloads": [],
+              "blockedNavigations": [],
+              "networkActivity": [
+                {
+                  "url": "http://127.0.0.1:4173/login.html",
+                  "method": "GET",
+                  "status": 200,
+                  "responseBody": "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>Sign in \u00b7 Fixture Shop</title></head>\n<body>\n  <main>\n    <h1>Sign in</h1>\n    <form id=\"login\" onsubmit=\"event.preventDefault(); signIn()\">\n      <label for=\"email\">Email</label>\n      <input id=\"email\" name=\"email\" type=\"email\" data-testid=\"email\" placeholder=\"you@example.com\" required>\n      <label for=\"password\">Password</label>\n      <input id=\"password\" name=\"password\" type=\"password\" data-testid=\"password\" required>\n      <label><input type=\"checkbox\" id=\"remember\"> Remember me</label>\n      <button type=\"submit\" data-testid=\"submit\">Sign in</button>\n    </form>\n    <p id=\"message\" role=\"status\"></p>\n  </main>\n  <script>\n    function signIn() {\n      const email = document.getElementById('email').value\n      const password = document.getElementById('password').value\n      const message = document.getElementById('message')\n      if (password !== 'secret') { message.textContent = 'Invalid email or password'; return }\n      document.querySelector('main').innerHTML = '<h1>Dashboard</h1><p>Welcome, ' + email.split('@')[0] + '</p><a href=\"/index.html\">Home</a>'\n      history.pushState({}, '', '/dashboard')\n    }\n  </script>\n</body></html>\n",
+                  "headers": {
+                    "connection": "keep-alive",
+                    "date": "Mon, 14 Dec 2026 16:41:34 GMT",
+                    "keep-alive": "timeout=5",
+                    "transfer-encoding": "chunked",
+                    "content-type": "text/html; charset=utf-8"
+                  },
+                  "timingMs": 19.023,
+                  "isGraphQL": false,
+                  "timestamp": "2026-12-14T16:41:35.027Z"
+                }
+              ],
+              "webSocketEvents": []
+            },
+            "screenshot": {
+              "id": "6e3013fc",
+              "kind": "screenshot",
+              "path": "/home/wmndilshan/Documents/Projects/TestingAgent/universal-testing-agent/.runs/2026-12-14T16-41-25-821Z_autonomous/artifacts/screen-e07a42b0.png",
+              "sha256": "aee9b42783871964d5c85a9d500955d4e1cf9525e6f9ce684ada080a9a52aa1f"
+            }
+          },
+          "endedAt": "2026-12-14T16:41:35.652Z"
+        },
+        {
+          "index": 1,
+          "description": "Tap Sign in with empty fields",
+          "status": "passed",
+          "assertions": [
+            {
+              "assertion": {
+                "kind": "appInForeground"
+              },
+              "status": "pass",
+              "detail": "http://127.0.0.1:4173 in foreground",
+              "by": "deterministic",
+              "provenance": "test_spec"
+            },
+            {
+              "assertion": {
+                "kind": "noCrash"
+              },
+              "status": "pass",
+              "detail": "no crash or ANR",
+              "by": "deterministic",
+              "provenance": "test_spec"
+            },
+            {
+              "assertion": {
+                "kind": "noCrash"
+              },
+              "status": "pass",
+              "detail": "no crash or ANR",
+              "by": "deterministic",
+              "provenance": "test_spec"
+            }
+          ],
+          "approvals": [
+            {
+              "decision": "approved",
+              "source": "policy",
+              "risk": "reversible",
+              "at": "2026-12-14T16:41:35.660Z"
+            }
+          ],
+          "attempts": 1,
+          "recoveries": [],
+          "startedAt": "2026-12-14T16:41:35.655Z",
+          "preObservation": {
+            "snapshotId": "e07a42b0",
+            "platform": "web",
+            "capturedAt": "2026-12-14T16:41:35.473Z",
+            "app": {
+              "appId": "http://127.0.0.1:4173",
+              "foreground": true,
+              "location": "http://127.0.0.1:4173/login.html",
+              "title": "Sign in \u00b7 Fixture Shop"
+            },
+            "root": {
+              "id": "e12",
+              "role": "document",
+              "enabled": true,
+              "children": [
+                {
+                  "id": "e11",
+                  "role": "main",
+                  "enabled": true,
+                  "children": [
+                    {
+                      "id": "e1",
+                      "role": "heading",
+                      "enabled": true,
+                      "children": [],
+                      "name": "Sign in",
+                      "nativeClass": "h1",
+                      "bounds": {
+                        "x": 8,
+                        "y": 21,
+                        "width": 1264,
+                        "height": 37
+                      }
+                    },
+                    {
+                      "id": "e9",
+                      "role": "form",
+                      "enabled": true,
+                      "children": [
+                        {
+                          "id": "e2",
+                          "role": "text",
+                          "enabled": true,
+                          "children": [],
+                          "text": "Email",
+                          "nativeClass": "label",
+                          "bounds": {
+                            "x": 8,
+                            "y": 82,
+                            "width": 38,
+                            "height": 17
+                          }
+                        },
+                        {
+                          "id": "e3",
+                          "role": "textbox",
+                          "enabled": true,
+                          "children": [],
+                          "name": "Email",
+                          "testId": "email",
+                          "nativeClass": "input:email",
+                          "placeholder": "you@example.com",
+                          "required": true,
+                          "bounds": {
+                            "x": 50,
+                            "y": 81,
+                            "width": 205,
+                            "height": 21
+                          }
+                        },
+                        {
+                          "id": "e4",
+                          "role": "text",
+                          "enabled": true,
+                          "children": [],
+                          "text": "Password",
+                          "nativeClass": "label",
+                          "bounds": {
+                            "x": 259,
+                            "y": 82,
+                            "width": 61,
+                            "height": 17
+                          }
+                        },
+                        {
+                          "id": "e5",
+                          "role": "textbox",
+                          "enabled": true,
+                          "children": [],
+                          "name": "Password",
+                          "testId": "password",
+                          "nativeClass": "input:password",
+                          "required": true,
+                          "bounds": {
+                            "x": 325,
+                            "y": 81,
+                            "width": 205,
+                            "height": 21
+                          }
+                        },
+                        {
+                          "id": "e7",
+                          "role": "text",
+                          "enabled": true,
+                          "children": [
+                            {
+                              "id": "e6",
+                              "role": "checkbox",
+                              "enabled": true,
+                              "children": [],
+                              "name": "Remember me",
+                              "nativeClass": "input:checkbox",
+                              "value": "on",
+                              "required": false,
+                              "bounds": {
+                                "x": 538,
+                                "y": 83,
+                                "width": 13,
+                                "height": 13
+                              },
+                              "checked": false,
+                              "clickable": true
+                            }
+                          ],
+                          "text": "Remember me",
+                          "nativeClass": "label",
+                          "bounds": {
+                            "x": 534,
+                            "y": 82,
+                            "width": 118,
+                            "height": 17
+                          }
+                        },
+                        {
+                          "id": "e8",
+                          "role": "button",
+                          "enabled": true,
+                          "children": [],
+                          "name": "Sign in",
+                          "testId": "submit",
+                          "nativeClass": "button",
+                          "bounds": {
+                            "x": 655,
+                            "y": 81,
+                            "width": 57,
+                            "height": 21
+                          },
+                          "clickable": true
+                        }
+                      ],
+                      "nativeClass": "form",
+                      "bounds": {
+                        "x": 8,
+                        "y": 80,
+                        "width": 1264,
+                        "height": 22
+                      }
+                    },
+                    {
+                      "id": "e10",
+                      "role": "status",
+                      "enabled": true,
+                      "children": [],
+                      "nativeClass": "p",
+                      "bounds": {
+                        "x": 8,
+                        "y": 118,
+                        "width": 1264,
+                        "height": 0
+                      }
+                    }
+                  ],
+                  "nativeClass": "main",
+                  "bounds": {
+                    "x": 8,
+                    "y": 21,
+                    "width": 1264,
+                    "height": 80
+                  }
+                }
+              ],
+              "nativeClass": "body",
+              "bounds": {
+                "x": 8,
+                "y": 21,
+                "width": 1264,
+                "height": 80
+              }
+            },
+            "signature": "a9a329682aec4815",
+            "nodeCount": 12,
+            "truncated": false,
+            "signals": {
+              "consoleErrors": [],
+              "networkErrors": [],
+              "crashes": [],
+              "anrs": [],
+              "dialogs": [],
+              "downloads": [],
+              "blockedNavigations": [],
+              "networkActivity": [
+                {
+                  "url": "http://127.0.0.1:4173/login.html",
+                  "method": "GET",
+                  "status": 200,
+                  "responseBody": "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>Sign in \u00b7 Fixture Shop</title></head>\n<body>\n  <main>\n    <h1>Sign in</h1>\n    <form id=\"login\" onsubmit=\"event.preventDefault(); signIn()\">\n      <label for=\"email\">Email</label>\n      <input id=\"email\" name=\"email\" type=\"email\" data-testid=\"email\" placeholder=\"you@example.com\" required>\n      <label for=\"password\">Password</label>\n      <input id=\"password\" name=\"password\" type=\"password\" data-testid=\"password\" required>\n      <label><input type=\"checkbox\" id=\"remember\"> Remember me</label>\n      <button type=\"submit\" data-testid=\"submit\">Sign in</button>\n    </form>\n    <p id=\"message\" role=\"status\"></p>\n  </main>\n  <script>\n    function signIn() {\n      const email = document.getElementById('email').value\n      const password = document.getElementById('password').value\n      const message = document.getElementById('message')\n      if (password !== 'secret') { message.textContent = 'Invalid email or password'; return }\n      document.querySelector('main').innerHTML = '<h1>Dashboard</h1><p>Welcome, ' + email.split('@')[0] + '</p><a href=\"/index.html\">Home</a>'\n      history.pushState({}, '', '/dashboard')\n    }\n  </script>\n</body></html>\n",
+                  "headers": {
+                    "connection": "keep-alive",
+                    "date": "Mon, 14 Dec 2026 16:41:34 GMT",
+                    "keep-alive": "timeout=5",
+                    "transfer-encoding": "chunked",
+                    "content-type": "text/html; charset=utf-8"
+                  },
+                  "timingMs": 19.023,
+                  "isGraphQL": false,
+                  "timestamp": "2026-12-14T16:41:35.027Z"
+                }
+              ],
+              "webSocketEvents": []
+            },
+            "screenshot": {
+              "id": "6e3013fc",
+              "kind": "screenshot",
+              "path": "/home/wmndilshan/Documents/Projects/TestingAgent/universal-testing-agent/.runs/2026-12-14T16-41-25-821Z_autonomous/artifacts/screen-e07a42b0.png",
+              "sha256": "aee9b42783871964d5c85a9d500955d4e1cf9525e6f9ce684ada080a9a52aa1f"
+            }
+          },
+          "risk": "reversible",
+          "action": {
+            "type": "tap",
+            "target": {
+              "snapshotId": "e07a42b0",
+              "elementId": "e8"
+            }
+          },
+          "actionSummary": "tap button \"Sign in\"",
+          "plannedBy": "case",
+          "result": {
+            "ok": true,
+            "detail": "tap",
+            "durationMs": 403
+          },
+          "screenshot": {
+            "id": "081f51ee",
+            "kind": "screenshot",
+            "path": "/home/wmndilshan/Documents/Projects/TestingAgent/universal-testing-agent/.runs/2026-12-14T16-41-25-821Z_autonomous/artifacts/screen-80b9b8f6.png",
+            "sha256": "976ee327595c159b6a005c876bd2e70d87124c914d58d7b1c5f49c2175451914"
+          },
+          "postObservation": {
+            "snapshotId": "80b9b8f6",
+            "platform": "web",
+            "capturedAt": "2026-12-14T16:41:36.201Z",
+            "app": {
+              "appId": "http://127.0.0.1:4173",
+              "foreground": true,
+              "location": "http://127.0.0.1:4173/login.html",
+              "title": "Sign in \u00b7 Fixture Shop"
+            },
+            "root": {
+              "id": "e12",
+              "role": "document",
+              "enabled": true,
+              "children": [
+                {
+                  "id": "e11",
+                  "role": "main",
+                  "enabled": true,
+                  "children": [
+                    {
+                      "id": "e1",
+                      "role": "heading",
+                      "enabled": true,
+                      "children": [],
+                      "name": "Sign in",
+                      "nativeClass": "h1",
+                      "bounds": {
+                        "x": 8,
+                        "y": 21,
+                        "width": 1264,
+                        "height": 37
+                      }
+                    },
+                    {
+                      "id": "e9",
+                      "role": "form",
+                      "enabled": true,
+                      "children": [
+                        {
+                          "id": "e2",
+                          "role": "text",
+                          "enabled": true,
+                          "children": [],
+                          "text": "Email",
+                          "nativeClass": "label",
+                          "bounds": {
+                            "x": 8,
+                            "y": 82,
+                            "width": 38,
+                            "height": 17
+                          }
+                        },
+                        {
+                          "id": "e3",
+                          "role": "textbox",
+                          "enabled": true,
+                          "children": [],
+                          "name": "Email",
+                          "testId": "email",
+                          "nativeClass": "input:email",
+                          "placeholder": "you@example.com",
+                          "required": true,
+                          "bounds": {
+                            "x": 50,
+                            "y": 81,
+                            "width": 205,
+                            "height": 21
+                          },
+                          "focused": true
+                        },
+                        {
+                          "id": "e4",
+                          "role": "text",
+                          "enabled": true,
+                          "children": [],
+                          "text": "Password",
+                          "nativeClass": "label",
+                          "bounds": {
+                            "x": 259,
+                            "y": 82,
+                            "width": 61,
+                            "height": 17
+                          }
+                        },
+                        {
+                          "id": "e5",
+                          "role": "textbox",
+                          "enabled": true,
+                          "children": [],
+                          "name": "Password",
+                          "testId": "password",
+                          "nativeClass": "input:password",
+                          "required": true,
+                          "bounds": {
+                            "x": 325,
+                            "y": 81,
+                            "width": 205,
+                            "height": 21
+                          }
+                        },
+                        {
+                          "id": "e7",
+                          "role": "text",
+                          "enabled": true,
+                          "children": [
+                            {
+                              "id": "e6",
+                              "role": "checkbox",
+                              "enabled": true,
+                              "children": [],
+                              "name": "Remember me",
+                              "nativeClass": "input:checkbox",
+                              "value": "on",
+                              "required": false,
+                              "bounds": {
+                                "x": 538,
+                                "y": 83,
+                                "width": 13,
+                                "height": 13
+                              },
+                              "checked": false,
+                              "clickable": true
+                            }
+                          ],
+                          "text": "Remember me",
+                          "nativeClass": "label",
+                          "bounds": {
+                            "x": 534,
+                            "y": 82,
+                            "width": 118,
+                            "height": 17
+                          }
+                        },
+                        {
+                          "id": "e8",
+                          "role": "button",
+                          "enabled": true,
+                          "children": [],
+                          "name": "Sign in",
+                          "testId": "submit",
+                          "nativeClass": "button",
+                          "bounds": {
+                            "x": 655,
+                            "y": 81,
+                            "width": 57,
+                            "height": 21
+                          },
+                          "clickable": true
+                        }
+                      ],
+                      "nativeClass": "form",
+                      "bounds": {
+                        "x": 8,
+                        "y": 80,
+                        "width": 1264,
+                        "height": 22
+                      }
+                    },
+                    {
+                      "id": "e10",
+                      "role": "status",
+                      "enabled": true,
+                      "children": [],
+                      "nativeClass": "p",
+                      "bounds": {
+                        "x": 8,
+                        "y": 118,
+                        "width": 1264,
+                        "height": 0
+                      }
+                    }
+                  ],
+                  "nativeClass": "main",
+                  "bounds": {
+                    "x": 8,
+                    "y": 21,
+                    "width": 1264,
+                    "height": 80
+                  }
+                }
+              ],
+              "nativeClass": "body",
+              "bounds": {
+                "x": 8,
+                "y": 21,
+                "width": 1264,
+                "height": 80
+              }
+            },
+            "signature": "a9a329682aec4815",
+            "nodeCount": 12,
+            "truncated": false,
+            "signals": {
+              "consoleErrors": [],
+              "networkErrors": [],
+              "crashes": [],
+              "anrs": [],
+              "dialogs": [],
+              "downloads": [],
+              "blockedNavigations": [],
+              "networkActivity": [],
+              "webSocketEvents": []
+            },
+            "screenshot": {
+              "id": "081f51ee",
+              "kind": "screenshot",
+              "path": "/home/wmndilshan/Documents/Projects/TestingAgent/universal-testing-agent/.runs/2026-12-14T16-41-25-821Z_autonomous/artifacts/screen-80b9b8f6.png",
+              "sha256": "976ee327595c159b6a005c876bd2e70d87124c914d58d7b1c5f49c2175451914"
+            }
+          },
+          "endedAt": "2026-12-14T16:41:36.325Z"
+        }
+      ],
+      "artifacts": [],
+      "startedAt": "2026-12-14T16:41:34.197Z",
+      "endedAt": "2026-12-14T16:41:36.341Z",
+      "metrics": {
+        "llmCalls": 0,
+        "skillReplays": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "estimatedCostUsd": 0,
+        "durationMs": 2144
+      }
+    },
+    {
+      "runId": "f0b662fe-6d18-446e-9e57-aed479dac60c",
+      "caseKey": "NAV-NAV-LOGIN-3",
+      "title": "Navigate to Sign in via grounded control",
+      "platform": "web",
+      "appId": "http://127.0.0.1:4173",
+      "mode": "review-destructive",
+      "status": "passed",
+      "summary": "1/1 steps passed",
+      "steps": [
+        {
+          "index": 0,
+          "description": "Tap navigation control Sign in",
+          "status": "passed",
+          "assertions": [
+            {
+              "assertion": {
+                "kind": "appInForeground"
+              },
+              "status": "pass",
+              "detail": "http://127.0.0.1:4173 in foreground",
+              "by": "deterministic",
+              "provenance": "test_spec"
+            },
+            {
+              "assertion": {
+                "kind": "textContains",
+                "text": "Sign in"
+              },
+              "status": "pass",
+              "detail": "text contains \"Sign in\"",
+              "by": "deterministic",
+              "provenance": "test_spec"
+            },
+            {
+              "assertion": {
+                "kind": "noCrash"
+              },
+              "status": "pass",
+              "detail": "no crash or ANR",
+              "by": "deterministic",
+              "provenance": "test_spec"
+            },
+            {
+              "assertion": {
+                "kind": "appInForeground"
+              },
+              "status": "pass",
+              "detail": "http://127.0.0.1:4173 in foreground",
+              "by": "deterministic",
+              "provenance": "test_spec"
+            }
+          ],
+          "approvals": [
+            {
+              "decision": "approved",
+              "source": "policy",
+              "risk": "reversible",
+              "at": "2026-12-14T16:41:36.917Z"
+            }
+          ],
+          "attempts": 1,
+          "recoveries": [],
+          "startedAt": "2026-12-14T16:41:36.914Z",
+          "preObservation": {
+            "snapshotId": "6e378d2c",
+            "platform": "web",
+            "capturedAt": "2026-12-14T16:41:36.898Z",
+            "app": {
+              "appId": "http://127.0.0.1:4173",
+              "foreground": true,
+              "location": "http://127.0.0.1:4173/",
+              "title": "Fixture Shop"
+            },
+            "root": {
+              "id": "e10",
+              "role": "document",
+              "enabled": true,
+              "children": [
+                {
+                  "id": "e4",
+                  "role": "navigation",
+                  "enabled": true,
+                  "children": [
+                    {
+                      "id": "e1",
+                      "role": "link",
+                      "enabled": true,
+                      "children": [],
+                      "name": "Sign in",
+                      "testId": "nav-login",
+                      "nativeClass": "a",
+                      "href": "http://127.0.0.1:4173/login.html",
+                      "bounds": {
+                        "x": 8,
+                        "y": 8,
+                        "width": 46,
+                        "height": 17
+                      },
+                      "clickable": true
+                    },
+                    {
+                      "id": "e2",
+                      "role": "link",
+                      "enabled": true,
+                      "children": [],
+                      "name": "About",
+                      "nativeClass": "a",
+                      "href": "http://127.0.0.1:4173/about.html",
+                      "bounds": {
+                        "x": 57,
+                        "y": 8,
+                        "width": 40,
+                        "height": 17
+                      },
+                      "clickable": true
+                    },
+                    {
+                      "id": "e3",
+                      "role": "link",
+                      "enabled": true,
+                      "children": [],
+                      "name": "Broken page",
+                      "nativeClass": "a",
+                      "href": "http://127.0.0.1:4173/broken.html",
+                      "bounds": {
+                        "x": 101,
+                        "y": 8,
+                        "width": 81,
+                        "height": 17
+                      },
+                      "clickable": true
+                    }
+                  ],
+                  "nativeClass": "nav",
+                  "bounds": {
+                    "x": 8,
+                    "y": 8,
+                    "width": 1264,
+                    "height": 18
+                  }
+                },
+                {
+                  "id": "e9",
+                  "role": "main",
+                  "enabled": true,
+                  "children": [
+                    {
+                      "id": "e5",
+                      "role": "heading",
+                      "enabled": true,
+                      "children": [],
+                      "name": "Fixture Shop",
+                      "nativeClass": "h1",
+                      "bounds": {
+                        "x": 8,
+                        "y": 47,
+                        "width": 1264,
+                        "height": 37
+                      }
+                    },
+                    {
+                      "id": "e6",
+                      "role": "text",
+                      "enabled": true,
+                      "children": [],
+                      "text": "Welcome to the universal testing agent fixture.",
+                      "nativeClass": "p",
+                      "bounds": {
+                        "x": 8,
+                        "y": 106,
+                        "width": 1264,
+                        "height": 18
+                      }
+                    },
+                    {
+                      "id": "e7",
+                      "role": "button",
+                      "enabled": true,
+                      "children": [],
+                      "name": "Click me",
+                      "testId": "counter",
+                      "nativeClass": "button",
+                      "bounds": {
+                        "x": 8,
+                        "y": 140,
+                        "width": 67,
+                        "height": 21
+                      },
+                      "clickable": true
+                    },
+                    {
+                      "id": "e8",
+                      "role": "button",
+                      "enabled": true,
+                      "children": [],
+                      "name": "Delete account",
+                      "testId": "delete-account",
+                      "nativeClass": "button",
+                      "bounds": {
+                        "x": 79,
+                        "y": 140,
+                        "width": 105,
+                        "height": 21
+                      },
+                      "clickable": true
+                    }
+                  ],
+                  "nativeClass": "main",
+                  "bounds": {
+                    "x": 8,
+                    "y": 47,
+                    "width": 1264,
+                    "height": 113
+                  }
+                }
+              ],
+              "nativeClass": "body",
+              "bounds": {
+                "x": 8,
+                "y": 8,
+                "width": 1264,
+                "height": 153
+              }
+            },
+            "signature": "f70edb4459b37f38",
+            "nodeCount": 10,
+            "truncated": false,
+            "signals": {
+              "consoleErrors": [],
+              "networkErrors": [],
+              "crashes": [],
+              "anrs": [],
+              "dialogs": [],
+              "downloads": [],
+              "blockedNavigations": [],
+              "networkActivity": [
+                {
+                  "url": "http://127.0.0.1:4173/",
+                  "method": "GET",
+                  "status": 200,
+                  "responseBody": "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>Fixture Shop</title></head>\n<body>\n  <nav>\n    <a href=\"/login.html\" data-testid=\"nav-login\">Sign in</a>\n    <a href=\"/about.html\">About</a>\n    <a href=\"/broken.html\">Broken page</a>\n  </nav>\n  <main>\n    <h1>Fixture Shop</h1>\n    <p>Welcome to the universal testing agent fixture.</p>\n    <button id=\"counter\" data-testid=\"counter\" onclick=\"this.textContent = 'Clicked ' + (++window.n || (window.n = 1)) + ' times'\">Click me</button>\n    <button data-testid=\"delete-account\" onclick=\"document.querySelector('#status').textContent = 'Account deleted'\">Delete account</button>\n    <p id=\"status\"></p>\n  </main>\n</body></html>\n",
+                  "headers": {
+                    "connection": "keep-alive",
+                    "date": "Mon, 14 Dec 2026 16:41:36 GMT",
+                    "keep-alive": "timeout=5",
+                    "transfer-encoding": "chunked",
+                    "content-type": "text/html; charset=utf-8"
+                  },
+                  "timingMs": 7.219,
+                  "isGraphQL": false,
+                  "timestamp": "2026-12-14T16:41:36.386Z"
+                }
+              ],
+              "webSocketEvents": []
+            }
+          },
+          "risk": "reversible",
+          "action": {
+            "type": "tap",
+            "target": {
+              "snapshotId": "6e378d2c",
+              "elementId": "e1"
+            }
+          },
+          "actionSummary": "tap link \"Sign in\"",
+          "plannedBy": "case",
+          "result": {
+            "ok": true,
+            "detail": "tap",
+            "durationMs": 562
+          },
+          "screenshot": {
+            "id": "638e20a1",
+            "kind": "screenshot",
+            "path": "/home/wmndilshan/Documents/Projects/TestingAgent/universal-testing-agent/.runs/2026-12-14T16-41-25-821Z_autonomous/artifacts/screen-91edf3b6.png",
+            "sha256": "aee9b42783871964d5c85a9d500955d4e1cf9525e6f9ce684ada080a9a52aa1f"
+          },
+          "postObservation": {
+            "snapshotId": "91edf3b6",
+            "platform": "web",
+            "capturedAt": "2026-12-14T16:41:37.554Z",
+            "app": {
+              "appId": "http://127.0.0.1:4173",
+              "foreground": true,
+              "location": "http://127.0.0.1:4173/login.html",
+              "title": "Sign in \u00b7 Fixture Shop"
+            },
+            "root": {
+              "id": "e12",
+              "role": "document",
+              "enabled": true,
+              "children": [
+                {
+                  "id": "e11",
+                  "role": "main",
+                  "enabled": true,
+                  "children": [
+                    {
+                      "id": "e1",
+                      "role": "heading",
+                      "enabled": true,
+                      "children": [],
+                      "name": "Sign in",
+                      "nativeClass": "h1",
+                      "bounds": {
+                        "x": 8,
+                        "y": 21,
+                        "width": 1264,
+                        "height": 37
+                      }
+                    },
+                    {
+                      "id": "e9",
+                      "role": "form",
+                      "enabled": true,
+                      "children": [
+                        {
+                          "id": "e2",
+                          "role": "text",
+                          "enabled": true,
+                          "children": [],
+                          "text": "Email",
+                          "nativeClass": "label",
+                          "bounds": {
+                            "x": 8,
+                            "y": 82,
+                            "width": 38,
+                            "height": 17
+                          }
+                        },
+                        {
+                          "id": "e3",
+                          "role": "textbox",
+                          "enabled": true,
+                          "children": [],
+                          "name": "Email",
+                          "testId": "email",
+                          "nativeClass": "input:email",
+                          "placeholder": "you@example.com",
+                          "required": true,
+                          "bounds": {
+                            "x": 50,
+                            "y": 81,
+                            "width": 205,
+                            "height": 21
+                          }
+                        },
+                        {
+                          "id": "e4",
+                          "role": "text",
+                          "enabled": true,
+                          "children": [],
+                          "text": "Password",
+                          "nativeClass": "label",
+                          "bounds": {
+                            "x": 259,
+                            "y": 82,
+                            "width": 61,
+                            "height": 17
+                          }
+                        },
+                        {
+                          "id": "e5",
+                          "role": "textbox",
+                          "enabled": true,
+                          "children": [],
+                          "name": "Password",
+                          "testId": "password",
+                          "nativeClass": "input:password",
+                          "required": true,
+                          "bounds": {
+                            "x": 325,
+                            "y": 81,
+                            "width": 205,
+                            "height": 21
+                          }
+                        },
+                        {
+                          "id": "e7",
+                          "role": "text",
+                          "enabled": true,
+                          "children": [
+                            {
+                              "id": "e6",
+                              "role": "checkbox",
+                              "enabled": true,
+                              "children": [],
+                              "name": "Remember me",
+                              "nativeClass": "input:checkbox",
+                              "value": "on",
+                              "required": false,
+                              "bounds": {
+                                "x": 538,
+                                "y": 83,
+                                "width": 13,
+                                "height": 13
+                              },
+                              "checked": false,
+                              "clickable": true
+                            }
+                          ],
+                          "text": "Remember me",
+                          "nativeClass": "label",
+                          "bounds": {
+                            "x": 534,
+                            "y": 82,
+                            "width": 118,
+                            "height": 17
+                          }
+                        },
+                        {
+                          "id": "e8",
+                          "role": "button",
+                          "enabled": true,
+                          "children": [],
+                          "name": "Sign in",
+                          "testId": "submit",
+                          "nativeClass": "button",
+                          "bounds": {
+                            "x": 655,
+                            "y": 81,
+                            "width": 57,
+                            "height": 21
+                          },
+                          "clickable": true
+                        }
+                      ],
+                      "nativeClass": "form",
+                      "bounds": {
+                        "x": 8,
+                        "y": 80,
+                        "width": 1264,
+                        "height": 22
+                      }
+                    },
+                    {
+                      "id": "e10",
+                      "role": "status",
+                      "enabled": true,
+                      "children": [],
+                      "nativeClass": "p",
+                      "bounds": {
+                        "x": 8,
+                        "y": 118,
+                        "width": 1264,
+                        "height": 0
+                      }
+                    }
+                  ],
+                  "nativeClass": "main",
+                  "bounds": {
+                    "x": 8,
+                    "y": 21,
+                    "width": 1264,
+                    "height": 80
+                  }
+                }
+              ],
+              "nativeClass": "body",
+              "bounds": {
+                "x": 8,
+                "y": 21,
+                "width": 1264,
+                "height": 80
+              }
+            },
+            "signature": "a9a329682aec4815",
+            "nodeCount": 12,
+            "truncated": false,
+            "signals": {
+              "consoleErrors": [],
+              "networkErrors": [],
+              "crashes": [],
+              "anrs": [],
+              "dialogs": [],
+              "downloads": [],
+              "blockedNavigations": [],
+              "networkActivity": [
+                {
+                  "url": "http://127.0.0.1:4173/login.html",
+                  "method": "GET",
+                  "status": 200,
+                  "responseBody": "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>Sign in \u00b7 Fixture Shop</title></head>\n<body>\n  <main>\n    <h1>Sign in</h1>\n    <form id=\"login\" onsubmit=\"event.preventDefault(); signIn()\">\n      <label for=\"email\">Email</label>\n      <input id=\"email\" name=\"email\" type=\"email\" data-testid=\"email\" placeholder=\"you@example.com\" required>\n      <label for=\"password\">Password</label>\n      <input id=\"password\" name=\"password\" type=\"password\" data-testid=\"password\" required>\n      <label><input type=\"checkbox\" id=\"remember\"> Remember me</label>\n      <button type=\"submit\" data-testid=\"submit\">Sign in</button>\n    </form>\n    <p id=\"message\" role=\"status\"></p>\n  </main>\n  <script>\n    function signIn() {\n      const email = document.getElementById('email').value\n      const password = document.getElementById('password').value\n      const message = document.getElementById('message')\n      if (password !== 'secret') { message.textContent = 'Invalid email or password'; return }\n      document.querySelector('main').innerHTML = '<h1>Dashboard</h1><p>Welcome, ' + email.split('@')[0] + '</p><a href=\"/index.html\">Home</a>'\n      history.pushState({}, '', '/dashboard')\n    }\n  </script>\n</body></html>\n",
+                  "headers": {
+                    "connection": "keep-alive",
+                    "date": "Mon, 14 Dec 2026 16:41:37 GMT",
+                    "keep-alive": "timeout=5",
+                    "transfer-encoding": "chunked",
+                    "content-type": "text/html; charset=utf-8"
+                  },
+                  "timingMs": 7.911,
+                  "isGraphQL": false,
+                  "timestamp": "2026-12-14T16:41:37.045Z"
+                }
+              ],
+              "webSocketEvents": []
+            },
+            "screenshot": {
+              "id": "638e20a1",
+              "kind": "screenshot",
+              "path": "/home/wmndilshan/Documents/Projects/TestingAgent/universal-testing-agent/.runs/2026-12-14T16-41-25-821Z_autonomous/artifacts/screen-91edf3b6.png",
+              "sha256": "aee9b42783871964d5c85a9d500955d4e1cf9525e6f9ce684ada080a9a52aa1f"
+            }
+          },
+          "endedAt": "2026-12-14T16:41:37.632Z"
+        }
+      ],
+      "artifacts": [],
+      "startedAt": "2026-12-14T16:41:36.347Z",
+      "endedAt": "2026-12-14T16:41:37.638Z",
+      "metrics": {
+        "llmCalls": 0,
+        "skillReplays": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "estimatedCostUsd": 0,
+        "durationMs": 1291
+      }
+    },
+    {
+      "runId": "8141868c-7161-470a-b7b2-7c3fcf05d1c9",
+      "caseKey": "FORM-FILL-SUBMIT-2",
+      "title": "Fill visible fields and submit (Sign in)",
+      "platform": "web",
+      "appId": "http://127.0.0.1:4173",
+      "mode": "review-destructive",
+      "status": "blocked",
+      "summary": "2/4 steps passed \u2014 stopped after step 3 blocked",
+      "steps": [
+        {
+          "index": 0,
+          "description": "Open target screen via Sign in",
+          "status": "passed",
+          "assertions": [
+            {
+              "assertion": {
+                "kind": "appInForeground"
+              },
+              "status": "pass",
+              "detail": "http://127.0.0.1:4173 in foreground",
+              "by": "deterministic",
+              "provenance": "test_spec"
+            },
+            {
+              "assertion": {
+                "kind": "noCrash"
+              },
+              "status": "pass",
+              "detail": "no crash or ANR",
+              "by": "deterministic",
+              "provenance": "test_spec"
+            },
+            {
+              "assertion": {
+                "kind": "appInForeground"
+              },
+              "status": "pass",
+              "detail": "http://127.0.0.1:4173 in foreground",
+              "by": "deterministic",
+              "provenance": "test_spec"
+            }
+          ],
+          "approvals": [
+            {
+              "decision": "approved",
+              "source": "policy",
+              "risk": "reversible",
+              "at": "2026-12-14T16:41:38.238Z"
+            }
+          ],
+          "attempts": 1,
+          "recoveries": [],
+          "startedAt": "2026-12-14T16:41:38.236Z",
+          "preObservation": {
+            "snapshotId": "14e549e5",
+            "platform": "web",
+            "capturedAt": "2026-12-14T16:41:38.224Z",
+            "app": {
+              "appId": "http://127.0.0.1:4173",
+              "foreground": true,
+              "location": "http://127.0.0.1:4173/",
+              "title": "Fixture Shop"
+            },
+            "root": {
+              "id": "e10",
+              "role": "document",
+              "enabled": true,
+              "children": [
+                {
+                  "id": "e4",
+                  "role": "navigation",
+                  "enabled": true,
+                  "children": [
+                    {
+                      "id": "e1",
+                      "role": "link",
+                      "enabled": true,
+                      "children": [],
+                      "name": "Sign in",
+                      "testId": "nav-login",
+                      "nativeClass": "a",
+                      "href": "http://127.0.0.1:4173/login.html",
+                      "bounds": {
+                        "x": 8,
+                        "y": 8,
+                        "width": 46,
+                        "height": 17
+                      },
+                      "clickable": true
+                    },
+                    {
+                      "id": "e2",
+                      "role": "link",
+                      "enabled": true,
+                      "children": [],
+                      "name": "About",
+                      "nativeClass": "a",
+                      "href": "http://127.0.0.1:4173/about.html",
+                      "bounds": {
+                        "x": 57,
+                        "y": 8,
+                        "width": 40,
+                        "height": 17
+                      },
+                      "clickable": true
+                    },
+                    {
+                      "id": "e3",
+                      "role": "link",
+                      "enabled": true,
+                      "children": [],
+                      "name": "Broken page",
+                      "nativeClass": "a",
+                      "href": "http://127.0.0.1:4173/broken.html",
+                      "bounds": {
+                        "x": 101,
+                        "y": 8,
+                        "width": 81,
+                        "height": 17
+                      },
+                      "clickable": true
+                    }
+                  ],
+                  "nativeClass": "nav",
+                  "bounds": {
+                    "x": 8,
+                    "y": 8,
+                    "width": 1264,
+                    "height": 18
+                  }
+                },
+                {
+                  "id": "e9",
+                  "role": "main",
+                  "enabled": true,
+                  "children": [
+                    {
+                      "id": "e5",
+                      "role": "heading",
+                      "enabled": true,
+                      "children": [],
+                      "name": "Fixture Shop",
+                      "nativeClass": "h1",
+                      "bounds": {
+                        "x": 8,
+                        "y": 47,
+                        "width": 1264,
+                        "height": 37
+                      }
+                    },
+                    {
+                      "id": "e6",
+                      "role": "text",
+                      "enabled": true,
+                      "children": [],
+                      "text": "Welcome to the universal testing agent fixture.",
+                      "nativeClass": "p",
+                      "bounds": {
+                        "x": 8,
+                        "y": 106,
+                        "width": 1264,
+                        "height": 18
+                      }
+                    },
+                    {
+                      "id": "e7",
+                      "role": "button",
+                      "enabled": true,
+                      "children": [],
+                      "name": "Click me",
+                      "testId": "counter",
+                      "nativeClass": "button",
+                      "bounds": {
+                        "x": 8,
+                        "y": 140,
+                        "width": 67,
+                        "height": 21
+                      },
+                      "clickable": true
+                    },
+                    {
+                      "id": "e8",
+                      "role": "button",
+                      "enabled": true,
+                      "children": [],
+                      "name": "Delete account",
+                      "testId": "delete-account",
+                      "nativeClass": "button",
+                      "bounds": {
+                        "x": 79,
+                        "y": 140,
+                        "width": 105,
+                        "height": 21
+                      },
+                      "clickable": true
+                    }
+                  ],
+                  "nativeClass": "main",
+                  "bounds": {
+                    "x": 8,
+                    "y": 47,
+                    "width": 1264,
+                    "height": 113
+                  }
+                }
+              ],
+              "nativeClass": "body",
+              "bounds": {
+                "x": 8,
+                "y": 8,
+                "width": 1264,
+                "height": 153
+              }
+            },
+            "signature": "f70edb4459b37f38",
+            "nodeCount": 10,
+            "truncated": false,
+            "signals": {
+              "consoleErrors": [],
+              "networkErrors": [],
+              "crashes": [],
+              "anrs": [],
+              "dialogs": [],
+              "downloads": [],
+              "blockedNavigations": [],
+              "networkActivity": [
+                {
+                  "url": "http://127.0.0.1:4173/",
+                  "method": "GET",
+                  "status": 200,
+                  "responseBody": "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>Fixture Shop</title></head>\n<body>\n  <nav>\n    <a href=\"/login.html\" data-testid=\"nav-login\">Sign in</a>\n    <a href=\"/about.html\">About</a>\n    <a href=\"/broken.html\">Broken page</a>\n  </nav>\n  <main>\n    <h1>Fixture Shop</h1>\n    <p>Welcome to the universal testing agent fixture.</p>\n    <button id=\"counter\" data-testid=\"counter\" onclick=\"this.textContent = 'Clicked ' + (++window.n || (window.n = 1)) + ' times'\">Click me</button>\n    <button data-testid=\"delete-account\" onclick=\"document.querySelector('#status').textContent = 'Account deleted'\">Delete account</button>\n    <p id=\"status\"></p>\n  </main>\n</body></html>\n",
+                  "headers": {
+                    "connection": "keep-alive",
+                    "date": "Mon, 14 Dec 2026 16:41:37 GMT",
+                    "keep-alive": "timeout=5",
+                    "transfer-encoding": "chunked",
+                    "content-type": "text/html; charset=utf-8"
+                  },
+                  "timingMs": 22.327,
+                  "isGraphQL": false,
+                  "timestamp": "2026-12-14T16:41:37.725Z"
+                }
+              ],
+              "webSocketEvents": []
+            }
+          },
+          "risk": "reversible",
+          "action": {
+            "type": "tap",
+            "target": {
+              "snapshotId": "14e549e5",
+              "elementId": "e1"
+            }
+          },
+          "actionSummary": "tap link \"Sign in\"",
+          "plannedBy": "case",
+          "result": {
+            "ok": true,
+            "detail": "tap",
+            "durationMs": 562
+          },
+          "screenshot": {
+            "id": "b58776b7",
+            "kind": "screenshot",
+            "path": "/home/wmndilshan/Documents/Projects/TestingAgent/universal-testing-agent/.runs/2026-12-14T16-41-25-821Z_autonomous/artifacts/screen-15e1462e.png",
+            "sha256": "aee9b42783871964d5c85a9d500955d4e1cf9525e6f9ce684ada080a9a52aa1f"
+          },
+          "postObservation": {
+            "snapshotId": "15e1462e",
+            "platform": "web",
+            "capturedAt": "2026-12-14T16:41:38.897Z",
+            "app": {
+              "appId": "http://127.0.0.1:4173",
+              "foreground": true,
+              "location": "http://127.0.0.1:4173/login.html",
+              "title": "Sign in \u00b7 Fixture Shop"
+            },
+            "root": {
+              "id": "e12",
+              "role": "document",
+              "enabled": true,
+              "children": [
+                {
+                  "id": "e11",
+                  "role": "main",
+                  "enabled": true,
+                  "children": [
+                    {
+                      "id": "e1",
+                      "role": "heading",
+                      "enabled": true,
+                      "children": [],
+                      "name": "Sign in",
+                      "nativeClass": "h1",
+                      "bounds": {
+                        "x": 8,
+                        "y": 21,
+                        "width": 1264,
+                        "height": 37
+                      }
+                    },
+                    {
+                      "id": "e9",
+                      "role": "form",
+                      "enabled": true,
+                      "children": [
+                        {
+                          "id": "e2",
+                          "role": "text",
+                          "enabled": true,
+                          "children": [],
+                          "text": "Email",
+                          "nativeClass": "label",
+                          "bounds": {
+                            "x": 8,
+                            "y": 82,
+                            "width": 38,
+                            "height": 17
+                          }
+                        },
+                        {
+                          "id": "e3",
+                          "role": "textbox",
+                          "enabled": true,
+                          "children": [],
+                          "name": "Email",
+                          "testId": "email",
+                          "nativeClass": "input:email",
+                          "placeholder": "you@example.com",
+                          "required": true,
+                          "bounds": {
+                            "x": 50,
+                            "y": 81,
+                            "width": 205,
+                            "height": 21
+                          }
+                        },
+                        {
+                          "id": "e4",
+                          "role": "text",
+                          "enabled": true,
+                          "children": [],
+                          "text": "Password",
+                          "nativeClass": "label",
+                          "bounds": {
+                            "x": 259,
+                            "y": 82,
+                            "width": 61,
+                            "height": 17
+                          }
+                        },
+                        {
+                          "id": "e5",
+                          "role": "textbox",
+                          "enabled": true,
+                          "children": [],
+                          "name": "Password",
+                          "testId": "password",
+                          "nativeClass": "input:password",
+                          "required": true,
+                          "bounds": {
+                            "x": 325,
+                            "y": 81,
+                            "width": 205,
+                            "height": 21
+                          }
+                        },
+                        {
+                          "id": "e7",
+                          "role": "text",
+                          "enabled": true,
+                          "children": [
+                            {
+                              "id": "e6",
+                              "role": "checkbox",
+                              "enabled": true,
+                              "children": [],
+                              "name": "Remember me",
+                              "nativeClass": "input:checkbox",
+                              "value": "on",
+                              "required": false,
+                              "bounds": {
+                                "x": 538,
+                                "y": 83,
+                                "width": 13,
+                                "height": 13
+                              },
+                              "checked": false,
+                              "clickable": true
+                            }
+                          ],
+                          "text": "Remember me",
+                          "nativeClass": "label",
+                          "bounds": {
+                            "x": 534,
+                            "y": 82,
+                            "width": 118,
+                            "height": 17
+                          }
+                        },
+                        {
+                          "id": "e8",
+                          "role": "button",
+                          "enabled": true,
+                          "children": [],
+                          "name": "Sign in",
+                          "testId": "submit",
+                          "nativeClass": "button",
+                          "bounds": {
+                            "x": 655,
+                            "y": 81,
+                            "width": 57,
+                            "height": 21
+                          },
+                          "clickable": true
+                        }
+                      ],
+                      "nativeClass": "form",
+                      "bounds": {
+                        "x": 8,
+                        "y": 80,
+                        "width": 1264,
+                        "height": 22
+                      }
+                    },
+                    {
+                      "id": "e10",
+                      "role": "status",
+                      "enabled": true,
+                      "children": [],
+                      "nativeClass": "p",
+                      "bounds": {
+                        "x": 8,
+                        "y": 118,
+                        "width": 1264,
+                        "height": 0
+                      }
+                    }
+                  ],
+                  "nativeClass": "main",
+                  "bounds": {
+                    "x": 8,
+                    "y": 21,
+                    "width": 1264,
+                    "height": 80
+                  }
+                }
+              ],
+              "nativeClass": "body",
+              "bounds": {
+                "x": 8,
+                "y": 21,
+                "width": 1264,
+                "height": 80
+              }
+            },
+            "signature": "a9a329682aec4815",
+            "nodeCount": 12,
+            "truncated": false,
+            "signals": {
+              "consoleErrors": [],
+              "networkErrors": [],
+              "crashes": [],
+              "anrs": [],
+              "dialogs": [],
+              "downloads": [],
+              "blockedNavigations": [],
+              "networkActivity": [
+                {
+                  "url": "http://127.0.0.1:4173/login.html",
+                  "method": "GET",
+                  "status": 200,
+                  "responseBody": "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>Sign in \u00b7 Fixture Shop</title></head>\n<body>\n  <main>\n    <h1>Sign in</h1>\n    <form id=\"login\" onsubmit=\"event.preventDefault(); signIn()\">\n      <label for=\"email\">Email</label>\n      <input id=\"email\" name=\"email\" type=\"email\" data-testid=\"email\" placeholder=\"you@example.com\" required>\n      <label for=\"password\">Password</label>\n      <input id=\"password\" name=\"password\" type=\"password\" data-testid=\"password\" required>\n      <label><input type=\"checkbox\" id=\"remember\"> Remember me</label>\n      <button type=\"submit\" data-testid=\"submit\">Sign in</button>\n    </form>\n    <p id=\"message\" role=\"status\"></p>\n  </main>\n  <script>\n    function signIn() {\n      const email = document.getElementById('email').value\n      const password = document.getElementById('password').value\n      const message = document.getElementById('message')\n      if (password !== 'secret') { message.textContent = 'Invalid email or password'; return }\n      document.querySelector('main').innerHTML = '<h1>Dashboard</h1><p>Welcome, ' + email.split('@')[0] + '</p><a href=\"/index.html\">Home</a>'\n      history.pushState({}, '', '/dashboard')\n    }\n  </script>\n</body></html>\n",
+                  "headers": {
+                    "connection": "keep-alive",
+                    "date": "Mon, 14 Dec 2026 16:41:38 GMT",
+                    "keep-alive": "timeout=5",
+                    "transfer-encoding": "chunked",
+                    "content-type": "text/html; charset=utf-8"
+                  },
+                  "timingMs": 7.776,
+                  "isGraphQL": false,
+                  "timestamp": "2026-12-14T16:41:38.362Z"
+                }
+              ],
+              "webSocketEvents": []
+            },
+            "screenshot": {
+              "id": "b58776b7",
+              "kind": "screenshot",
+              "path": "/home/wmndilshan/Documents/Projects/TestingAgent/universal-testing-agent/.runs/2026-12-14T16-41-25-821Z_autonomous/artifacts/screen-15e1462e.png",
+              "sha256": "aee9b42783871964d5c85a9d500955d4e1cf9525e6f9ce684ada080a9a52aa1f"
+            }
+          },
+          "endedAt": "2026-12-14T16:41:38.977Z"
+        },
+        {
+          "index": 1,
+          "description": "Enter Autonomous Tester into Email",
+          "status": "passed",
+          "assertions": [
+            {
+              "assertion": {
+                "kind": "appInForeground"
+              },
+              "status": "pass",
+              "detail": "http://127.0.0.1:4173 in foreground",
+              "by": "deterministic",
+              "provenance": "test_spec"
+            },
+            {
+              "assertion": {
+                "kind": "noCrash"
+              },
+              "status": "pass",
+              "detail": "no crash or ANR",
+              "by": "deterministic",
+              "provenance": "test_spec"
+            },
+            {
+              "assertion": {
+                "kind": "appInForeground"
+              },
+              "status": "pass",
+              "detail": "http://127.0.0.1:4173 in foreground",
+              "by": "deterministic",
+              "provenance": "test_spec"
+            }
+          ],
+          "approvals": [
+            {
+              "decision": "approved",
+              "source": "policy",
+              "risk": "reversible",
+              "at": "2026-12-14T16:41:38.983Z"
+            }
+          ],
+          "attempts": 1,
+          "recoveries": [],
+          "startedAt": "2026-12-14T16:41:38.980Z",
+          "preObservation": {
+            "snapshotId": "15e1462e",
+            "platform": "web",
+            "capturedAt": "2026-12-14T16:41:38.897Z",
+            "app": {
+              "appId": "http://127.0.0.1:4173",
+              "foreground": true,
+              "location": "http://127.0.0.1:4173/login.html",
+              "title": "Sign in \u00b7 Fixture Shop"
+            },
+            "root": {
+              "id": "e12",
+              "role": "document",
+              "enabled": true,
+              "children": [
+                {
+                  "id": "e11",
+                  "role": "main",
+                  "enabled": true,
+                  "children": [
+                    {
+                      "id": "e1",
+                      "role": "heading",
+                      "enabled": true,
+                      "children": [],
+                      "name": "Sign in",
+                      "nativeClass": "h1",
+                      "bounds": {
+                        "x": 8,
+                        "y": 21,
+                        "width": 1264,
+                        "height": 37
+                      }
+                    },
+                    {
+                      "id": "e9",
+                      "role": "form",
+                      "enabled": true,
+                      "children": [
+                        {
+                          "id": "e2",
+                          "role": "text",
+                          "enabled": true,
+                          "children": [],
+                          "text": "Email",
+                          "nativeClass": "label",
+                          "bounds": {
+                            "x": 8,
+                            "y": 82,
+                            "width": 38,
+                            "height": 17
+                          }
+                        },
+                        {
+                          "id": "e3",
+                          "role": "textbox",
+                          "enabled": true,
+                          "children": [],
+                          "name": "Email",
+                          "testId": "email",
+                          "nativeClass": "input:email",
+                          "placeholder": "you@example.com",
+                          "required": true,
+                          "bounds": {
+                            "x": 50,
+                            "y": 81,
+                            "width": 205,
+                            "height": 21
+                          }
+                        },
+                        {
+                          "id": "e4",
+                          "role": "text",
+                          "enabled": true,
+                          "children": [],
+                          "text": "Password",
+                          "nativeClass": "label",
+                          "bounds": {
+                            "x": 259,
+                            "y": 82,
+                            "width": 61,
+                            "height": 17
+                          }
+                        },
+                        {
+                          "id": "e5",
+                          "role": "textbox",
+                          "enabled": true,
+                          "children": [],
+                          "name": "Password",
+                          "testId": "password",
+                          "nativeClass": "input:password",
+                          "required": true,
+                          "bounds": {
+                            "x": 325,
+                            "y": 81,
+                            "width": 205,
+                            "height": 21
+                          }
+                        },
+                        {
+                          "id": "e7",
+                          "role": "text",
+                          "enabled": true,
+                          "children": [
+                            {
+                              "id": "e6",
+                              "role": "checkbox",
+                              "enabled": true,
+                              "children": [],
+                              "name": "Remember me",
+                              "nativeClass": "input:checkbox",
+                              "value": "on",
+                              "required": false,
+                              "bounds": {
+                                "x": 538,
+                                "y": 83,
+                                "width": 13,
+                                "height": 13
+                              },
+                              "checked": false,
+                              "clickable": true
+                            }
+                          ],
+                          "text": "Remember me",
+                          "nativeClass": "label",
+                          "bounds": {
+                            "x": 534,
+                            "y": 82,
+                            "width": 118,
+                            "height": 17
+                          }
+                        },
+                        {
+                          "id": "e8",
+                          "role": "button",
+                          "enabled": true,
+                          "children": [],
+                          "name": "Sign in",
+                          "testId": "submit",
+                          "nativeClass": "button",
+                          "bounds": {
+                            "x": 655,
+                            "y": 81,
+                            "width": 57,
+                            "height": 21
+                          },
+                          "clickable": true
+                        }
+                      ],
+                      "nativeClass": "form",
+                      "bounds": {
+                        "x": 8,
+                        "y": 80,
+                        "width": 1264,
+                        "height": 22
+                      }
+                    },
+                    {
+                      "id": "e10",
+                      "role": "status",
+                      "enabled": true,
+                      "children": [],
+                      "nativeClass": "p",
+                      "bounds": {
+                        "x": 8,
+                        "y": 118,
+                        "width": 1264,
+                        "height": 0
+                      }
+                    }
+                  ],
+                  "nativeClass": "main",
+                  "bounds": {
+                    "x": 8,
+                    "y": 21,
+                    "width": 1264,
+                    "height": 80
+                  }
+                }
+              ],
+              "nativeClass": "body",
+              "bounds": {
+                "x": 8,
+                "y": 21,
+                "width": 1264,
+                "height": 80
+              }
+            },
+            "signature": "a9a329682aec4815",
+            "nodeCount": 12,
+            "truncated": false,
+            "signals": {
+              "consoleErrors": [],
+              "networkErrors": [],
+              "crashes": [],
+              "anrs": [],
+              "dialogs": [],
+              "downloads": [],
+              "blockedNavigations": [],
+              "networkActivity": [
+                {
+                  "url": "http://127.0.0.1:4173/login.html",
+                  "method": "GET",
+                  "status": 200,
+                  "responseBody": "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>Sign in \u00b7 Fixture Shop</title></head>\n<body>\n  <main>\n    <h1>Sign in</h1>\n    <form id=\"login\" onsubmit=\"event.preventDefault(); signIn()\">\n      <label for=\"email\">Email</label>\n      <input id=\"email\" name=\"email\" type=\"email\" data-testid=\"email\" placeholder=\"you@example.com\" required>\n      <label for=\"password\">Password</label>\n      <input id=\"password\" name=\"password\" type=\"password\" data-testid=\"password\" required>\n      <label><input type=\"checkbox\" id=\"remember\"> Remember me</label>\n      <button type=\"submit\" data-testid=\"submit\">Sign in</button>\n    </form>\n    <p id=\"message\" role=\"status\"></p>\n  </main>\n  <script>\n    function signIn() {\n      const email = document.getElementById('email').value\n      const password = document.getElementById('password').value\n      const message = document.getElementById('message')\n      if (password !== 'secret') { message.textContent = 'Invalid email or password'; return }\n      document.querySelector('main').innerHTML = '<h1>Dashboard</h1><p>Welcome, ' + email.split('@')[0] + '</p><a href=\"/index.html\">Home</a>'\n      history.pushState({}, '', '/dashboard')\n    }\n  </script>\n</body></html>\n",
+                  "headers": {
+                    "connection": "keep-alive",
+                    "date": "Mon, 14 Dec 2026 16:41:38 GMT",
+                    "keep-alive": "timeout=5",
+                    "transfer-encoding": "chunked",
+                    "content-type": "text/html; charset=utf-8"
+                  },
+                  "timingMs": 7.776,
+                  "isGraphQL": false,
+                  "timestamp": "2026-12-14T16:41:38.362Z"
+                }
+              ],
+              "webSocketEvents": []
+            },
+            "screenshot": {
+              "id": "b58776b7",
+              "kind": "screenshot",
+              "path": "/home/wmndilshan/Documents/Projects/TestingAgent/universal-testing-agent/.runs/2026-12-14T16-41-25-821Z_autonomous/artifacts/screen-15e1462e.png",
+              "sha256": "aee9b42783871964d5c85a9d500955d4e1cf9525e6f9ce684ada080a9a52aa1f"
+            }
+          },
+          "risk": "reversible",
+          "action": {
+            "type": "typeText",
+            "target": {
+              "snapshotId": "15e1462e",
+              "elementId": "e3"
+            },
+            "text": "Autonomous Tester",
+            "clear": true,
+            "submit": false
+          },
+          "actionSummary": "typeText \"Autonomous Tester\" into textbox \"Email\"",
+          "plannedBy": "case",
+          "result": {
+            "ok": true,
+            "detail": "typeText",
+            "durationMs": 44
+          },
+          "screenshot": {
+            "id": "417b3dfa",
+            "kind": "screenshot",
+            "path": "/home/wmndilshan/Documents/Projects/TestingAgent/universal-testing-agent/.runs/2026-12-14T16-41-25-821Z_autonomous/artifacts/screen-3cc1e249.png",
+            "sha256": "a1f39587fb487f3fd657960d60728c68741c0f4a9cc6c0afdab0812da3e4fea1"
+          },
+          "postObservation": {
+            "snapshotId": "3cc1e249",
+            "platform": "web",
+            "capturedAt": "2026-12-14T16:41:39.121Z",
+            "app": {
+              "appId": "http://127.0.0.1:4173",
+              "foreground": true,
+              "location": "http://127.0.0.1:4173/login.html",
+              "title": "Sign in \u00b7 Fixture Shop"
+            },
+            "root": {
+              "id": "e12",
+              "role": "document",
+              "enabled": true,
+              "children": [
+                {
+                  "id": "e11",
+                  "role": "main",
+                  "enabled": true,
+                  "children": [
+                    {
+                      "id": "e1",
+                      "role": "heading",
+                      "enabled": true,
+                      "children": [],
+                      "name": "Sign in",
+                      "nativeClass": "h1",
+                      "bounds": {
+                        "x": 8,
+                        "y": 21,
+                        "width": 1264,
+                        "height": 37
+                      }
+                    },
+                    {
+                      "id": "e9",
+                      "role": "form",
+                      "enabled": true,
+                      "children": [
+                        {
+                          "id": "e2",
+                          "role": "text",
+                          "enabled": true,
+                          "children": [],
+                          "text": "Email",
+                          "nativeClass": "label",
+                          "bounds": {
+                            "x": 8,
+                            "y": 82,
+                            "width": 38,
+                            "height": 17
+                          }
+                        },
+                        {
+                          "id": "e3",
+                          "role": "textbox",
+                          "enabled": true,
+                          "children": [],
+                          "name": "Email",
+                          "testId": "email",
+                          "nativeClass": "input:email",
+                          "value": "Autonomous Tester",
+                          "placeholder": "you@example.com",
+                          "required": true,
+                          "bounds": {
+                            "x": 50,
+                            "y": 81,
+                            "width": 205,
+                            "height": 21
+                          },
+                          "focused": true
+                        },
+                        {
+                          "id": "e4",
+                          "role": "text",
+                          "enabled": true,
+                          "children": [],
+                          "text": "Password",
+                          "nativeClass": "label",
+                          "bounds": {
+                            "x": 259,
+                            "y": 82,
+                            "width": 61,
+                            "height": 17
+                          }
+                        },
+                        {
+                          "id": "e5",
+                          "role": "textbox",
+                          "enabled": true,
+                          "children": [],
+                          "name": "Password",
+                          "testId": "password",
+                          "nativeClass": "input:password",
+                          "required": true,
+                          "bounds": {
+                            "x": 325,
+                            "y": 81,
+                            "width": 205,
+                            "height": 21
+                          }
+                        },
+                        {
+                          "id": "e7",
+                          "role": "text",
+                          "enabled": true,
+                          "children": [
+                            {
+                              "id": "e6",
+                              "role": "checkbox",
+                              "enabled": true,
+                              "children": [],
+                              "name": "Remember me",
+                              "nativeClass": "input:checkbox",
+                              "value": "on",
+                              "required": false,
+                              "bounds": {
+                                "x": 538,
+                                "y": 83,
+                                "width": 13,
+                                "height": 13
+                              },
+                              "checked": false,
+                              "clickable": true
+                            }
+                          ],
+                          "text": "Remember me",
+                          "nativeClass": "label",
+                          "bounds": {
+                            "x": 534,
+                            "y": 82,
+                            "width": 118,
+                            "height": 17
+                          }
+                        },
+                        {
+                          "id": "e8",
+                          "role": "button",
+                          "enabled": true,
+                          "children": [],
+                          "name": "Sign in",
+                          "testId": "submit",
+                          "nativeClass": "button",
+                          "bounds": {
+                            "x": 655,
+                            "y": 81,
+                            "width": 57,
+                            "height": 21
+                          },
+                          "clickable": true
+                        }
+                      ],
+                      "nativeClass": "form",
+                      "bounds": {
+                        "x": 8,
+                        "y": 80,
+                        "width": 1264,
+                        "height": 22
+                      }
+                    },
+                    {
+                      "id": "e10",
+                      "role": "status",
+                      "enabled": true,
+                      "children": [],
+                      "nativeClass": "p",
+                      "bounds": {
+                        "x": 8,
+                        "y": 118,
+                        "width": 1264,
+                        "height": 0
+                      }
+                    }
+                  ],
+                  "nativeClass": "main",
+                  "bounds": {
+                    "x": 8,
+                    "y": 21,
+                    "width": 1264,
+                    "height": 80
+                  }
+                }
+              ],
+              "nativeClass": "body",
+              "bounds": {
+                "x": 8,
+                "y": 21,
+                "width": 1264,
+                "height": 80
+              }
+            },
+            "signature": "a9a329682aec4815",
+            "nodeCount": 12,
+            "truncated": false,
+            "signals": {
+              "consoleErrors": [],
+              "networkErrors": [],
+              "crashes": [],
+              "anrs": [],
+              "dialogs": [],
+              "downloads": [],
+              "blockedNavigations": [],
+              "networkActivity": [],
+              "webSocketEvents": []
+            },
+            "screenshot": {
+              "id": "417b3dfa",
+              "kind": "screenshot",
+              "path": "/home/wmndilshan/Documents/Projects/TestingAgent/universal-testing-agent/.runs/2026-12-14T16-41-25-821Z_autonomous/artifacts/screen-3cc1e249.png",
+              "sha256": "a1f39587fb487f3fd657960d60728c68741c0f4a9cc6c0afdab0812da3e4fea1"
+            }
+          },
+          "endedAt": "2026-12-14T16:41:39.180Z"
+        },
+        {
+          "index": 2,
+          "description": "Enter Autonomous Tester into Password",
+          "status": "blocked",
+          "assertions": [],
+          "approvals": [],
+          "attempts": 0,
+          "recoveries": [],
+          "startedAt": "2026-12-14T16:41:39.182Z",
+          "preObservation": {
+            "snapshotId": "3cc1e249",
+            "platform": "web",
+            "capturedAt": "2026-12-14T16:41:39.121Z",
+            "app": {
+              "appId": "http://127.0.0.1:4173",
+              "foreground": true,
+              "location": "http://127.0.0.1:4173/login.html",
+              "title": "Sign in \u00b7 Fixture Shop"
+            },
+            "root": {
+              "id": "e12",
+              "role": "document",
+              "enabled": true,
+              "children": [
+                {
+                  "id": "e11",
+                  "role": "main",
+                  "enabled": true,
+                  "children": [
+                    {
+                      "id": "e1",
+                      "role": "heading",
+                      "enabled": true,
+                      "children": [],
+                      "name": "Sign in",
+                      "nativeClass": "h1",
+                      "bounds": {
+                        "x": 8,
+                        "y": 21,
+                        "width": 1264,
+                        "height": 37
+                      }
+                    },
+                    {
+                      "id": "e9",
+                      "role": "form",
+                      "enabled": true,
+                      "children": [
+                        {
+                          "id": "e2",
+                          "role": "text",
+                          "enabled": true,
+                          "children": [],
+                          "text": "Email",
+                          "nativeClass": "label",
+                          "bounds": {
+                            "x": 8,
+                            "y": 82,
+                            "width": 38,
+                            "height": 17
+                          }
+                        },
+                        {
+                          "id": "e3",
+                          "role": "textbox",
+                          "enabled": true,
+                          "children": [],
+                          "name": "Email",
+                          "testId": "email",
+                          "nativeClass": "input:email",
+                          "value": "Autonomous Tester",
+                          "placeholder": "you@example.com",
+                          "required": true,
+                          "bounds": {
+                            "x": 50,
+                            "y": 81,
+                            "width": 205,
+                            "height": 21
+                          },
+                          "focused": true
+                        },
+                        {
+                          "id": "e4",
+                          "role": "text",
+                          "enabled": true,
+                          "children": [],
+                          "text": "Password",
+                          "nativeClass": "label",
+                          "bounds": {
+                            "x": 259,
+                            "y": 82,
+                            "width": 61,
+                            "height": 17
+                          }
+                        },
+                        {
+                          "id": "e5",
+                          "role": "textbox",
+                          "enabled": true,
+                          "children": [],
+                          "name": "Password",
+                          "testId": "password",
+                          "nativeClass": "input:password",
+                          "required": true,
+                          "bounds": {
+                            "x": 325,
+                            "y": 81,
+                            "width": 205,
+                            "height": 21
+                          }
+                        },
+                        {
+                          "id": "e7",
+                          "role": "text",
+                          "enabled": true,
+                          "children": [
+                            {
+                              "id": "e6",
+                              "role": "checkbox",
+                              "enabled": true,
+                              "children": [],
+                              "name": "Remember me",
+                              "nativeClass": "input:checkbox",
+                              "value": "on",
+                              "required": false,
+                              "bounds": {
+                                "x": 538,
+                                "y": 83,
+                                "width": 13,
+                                "height": 13
+                              },
+                              "checked": false,
+                              "clickable": true
+                            }
+                          ],
+                          "text": "Remember me",
+                          "nativeClass": "label",
+                          "bounds": {
+                            "x": 534,
+                            "y": 82,
+                            "width": 118,
+                            "height": 17
+                          }
+                        },
+                        {
+                          "id": "e8",
+                          "role": "button",
+                          "enabled": true,
+                          "children": [],
+                          "name": "Sign in",
+                          "testId": "submit",
+                          "nativeClass": "button",
+                          "bounds": {
+                            "x": 655,
+                            "y": 81,
+                            "width": 57,
+                            "height": 21
+                          },
+                          "clickable": true
+                        }
+                      ],
+                      "nativeClass": "form",
+                      "bounds": {
+                        "x": 8,
+                        "y": 80,
+                        "width": 1264,
+                        "height": 22
+                      }
+                    },
+                    {
+                      "id": "e10",
+                      "role": "status",
+                      "enabled": true,
+                      "children": [],
+                      "nativeClass": "p",
+                      "bounds": {
+                        "x": 8,
+                        "y": 118,
+                        "width": 1264,
+                        "height": 0
+                      }
+                    }
+                  ],
+                  "nativeClass": "main",
+                  "bounds": {
+                    "x": 8,
+                    "y": 21,
+                    "width": 1264,
+                    "height": 80
+                  }
+                }
+              ],
+              "nativeClass": "body",
+              "bounds": {
+                "x": 8,
+                "y": 21,
+                "width": 1264,
+                "height": 80
+              }
+            },
+            "signature": "a9a329682aec4815",
+            "nodeCount": 12,
+            "truncated": false,
+            "signals": {
+              "consoleErrors": [],
+              "networkErrors": [],
+              "crashes": [],
+              "anrs": [],
+              "dialogs": [],
+              "downloads": [],
+              "blockedNavigations": [],
+              "networkActivity": [],
+              "webSocketEvents": []
+            },
+            "screenshot": {
+              "id": "417b3dfa",
+              "kind": "screenshot",
+              "path": "/home/wmndilshan/Documents/Projects/TestingAgent/universal-testing-agent/.runs/2026-12-14T16-41-25-821Z_autonomous/artifacts/screen-3cc1e249.png",
+              "sha256": "a1f39587fb487f3fd657960d60728c68741c0f4a9cc6c0afdab0812da3e4fea1"
+            }
+          },
+          "risk": "reversible",
+          "action": {
+            "type": "typeText",
+            "target": {
+              "snapshotId": "3cc1e249",
+              "elementId": "e5"
+            },
+            "text": "[REDACTED]",
+            "clear": true,
+            "submit": false
+          },
+          "actionSummary": "human enters sensitive value into Password",
+          "plannedBy": "case",
+          "error": "sensitive field requires a human to enter the value in the visible browser; rerun interactively",
+          "endedAt": "2026-12-14T16:41:39.186Z"
+        },
+        {
+          "index": 3,
+          "description": "Tap Sign in",
+          "status": "skipped",
+          "assertions": [],
+          "approvals": [],
+          "attempts": 0,
+          "recoveries": [],
+          "startedAt": "2026-12-14T16:41:39.192Z"
+        }
+      ],
+      "artifacts": [],
+      "startedAt": "2026-12-14T16:41:37.639Z",
+      "endedAt": "2026-12-14T16:41:39.192Z",
+      "metrics": {
+        "llmCalls": 0,
+        "skillReplays": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "estimatedCostUsd": 0,
+        "durationMs": 1553
+      }
+    },
+    {
+      "runId": "9e8e7d3a-2a0d-4dd1-aa4a-84890165c7e5",
+      "caseKey": "WF-FORM-3",
+      "title": "Required login fields enforce validation when submitted empty",
+      "platform": "web",
+      "appId": "http://127.0.0.1:4173",
+      "mode": "review-destructive",
+      "status": "failed",
+      "summary": "0/1 steps passed \u2014 stopped after step 1 failed",
+      "steps": [
+        {
+          "index": 0,
+          "description": "Leave credentials empty and click submit",
+          "status": "failed",
+          "assertions": [],
+          "approvals": [],
+          "attempts": 0,
+          "recoveries": [],
+          "startedAt": "2026-12-14T16:41:39.743Z",
+          "error": "case: 2 elements match role=button: [e7] button \"Click me\", [e8] button \"Delete account\"",
+          "endedAt": "2026-12-14T16:41:41.393Z"
+        }
+      ],
+      "artifacts": [],
+      "startedAt": "2026-12-14T16:41:39.193Z",
+      "endedAt": "2026-12-14T16:41:41.399Z",
+      "metrics": {
+        "llmCalls": 0,
+        "skillReplays": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "estimatedCostUsd": 0,
+        "durationMs": 2206
+      }
+    }
+  ],
+  "defects": [
+    {
+      "id": "defect-val-bypass-1797266496345",
+      "kind": "validation_bypass",
+      "status": "confirmed",
+      "title": "Form validation bypass: invalid or missing data accepted without error (2 observations)",
+      "severity": "high",
+      "confidence": 0.92,
+      "description": "Form accepted invalid or empty input without triggering fieldInvalid indicators or validation messages.",
+      "evidence": {
+        "action": "tap",
+        "location": "http://127.0.0.1:4173/login.html",
+        "context": "case=FORM-EMPTY-SUBMIT-1; step=0; action=tap link \"Sign in\"; deduped_observations=2; fingerprint=validation_bypass|http://127.0.0.1:4173/login.html|form validation bypass: invalid or missing data accepted wit|form accepted invalid or empty input without trigg"
+      }
+    },
+    {
+      "id": "defect-noop-1797266496346",
+      "kind": "noop_button",
+      "status": "confirmed",
+      "title": "No-op interactive button: \"Sign in\" produced zero UI or state change",
+      "severity": "medium",
+      "confidence": 0.95,
+      "description": "Tapping \"Sign in\" produced 0 DOM mutations (similarity 1), no navigation, and no feedback.",
+      "evidence": {
+        "action": "tap",
+        "location": "http://127.0.0.1:4173/login.html",
+        "preSignature": "a9a329682aec4815",
+        "postSignature": "a9a329682aec4815",
+        "targetLabel": "Sign in",
+        "context": "case=FORM-EMPTY-SUBMIT-1; step=1; action=tap button \"Sign in\"; fingerprint=noop_button|http://127.0.0.1:4173/login.html|sign in|tapping \"sign in\" produced 0 dom mutations (simila"
+      }
+    }
+  ],
+  "investigations": [
+    {
+      "id": "DEFECT-MXNI2JVC",
+      "title": "[UNKNOWN] Leave credentials empty and click submit failed in Required login fields enforce validation when submitted empty",
+      "category": "unknown",
+      "severity": "major",
+      "confidence": "confirmed",
+      "preconditions": [
+        "Target app: http://127.0.0.1:4173",
+        "Platform: web"
+      ],
+      "reproductionSteps": [
+        "Step 1: Leave credentials empty and click submit"
+      ],
+      "expectedBehavior": "Step executes successfully",
+      "actualBehavior": "case: 2 elements match role=button: [e7] button \"Click me\", [e8] button \"Delete account\"",
+      "reproductionAttempts": 2,
+      "successfulReproductions": 2,
+      "signals": {
+        "crashes": [],
+        "consoleErrors": [],
+        "networkErrors": []
+      },
+      "regressionCase": {
+        "key": "REG-DEFECT-MXNI2JVC",
+        "title": "Regression: Required login fields enforce validation when submitted empty (Step 1)",
+        "platforms": [
+          "web"
+        ],
+        "tags": [
+          "regression",
+          "defect",
+          "unknown"
+        ],
+        "preconditions": [],
+        "setup": {
+          "launch": true,
+          "restart": false,
+          "reset": false
+        },
+        "steps": [
+          {
+            "action": "Leave credentials empty and click submit",
+            "do": {
+              "type": "tap",
+              "target": {
+                "role": "button"
+              }
+            },
+            "expect": [
+              {
+                "kind": "notBlank",
+                "minNodes": 3
+              },
+              {
+                "kind": "appInForeground"
+              }
+            ]
+          }
+        ],
+        "invariants": [
+          {
+            "kind": "noCrash"
+          }
+        ],
+        "source": "explore"
+      },
+      "createdAt": "2026-12-14T16:41:44.215Z"
+    }
+  ],
+  "confirmedDefects": [
+    {
+      "id": "defect-val-bypass-1797266496345",
+      "kind": "validation_bypass",
+      "status": "confirmed",
+      "title": "Form validation bypass: invalid or missing data accepted without error (2 observations)",
+      "severity": "high",
+      "confidence": 0.92,
+      "description": "Form accepted invalid or empty input without triggering fieldInvalid indicators or validation messages.",
+      "evidence": {
+        "action": "tap",
+        "location": "http://127.0.0.1:4173/login.html",
+        "context": "case=FORM-EMPTY-SUBMIT-1; step=0; action=tap link \"Sign in\"; deduped_observations=2; fingerprint=validation_bypass|http://127.0.0.1:4173/login.html|form validation bypass: invalid or missing data accepted wit|form accepted invalid or empty input without trigg"
+      }
+    },
+    {
+      "id": "defect-noop-1797266496346",
+      "kind": "noop_button",
+      "status": "confirmed",
+      "title": "No-op interactive button: \"Sign in\" produced zero UI or state change",
+      "severity": "medium",
+      "confidence": 0.95,
+      "description": "Tapping \"Sign in\" produced 0 DOM mutations (similarity 1), no navigation, and no feedback.",
+      "evidence": {
+        "action": "tap",
+        "location": "http://127.0.0.1:4173/login.html",
+        "preSignature": "a9a329682aec4815",
+        "postSignature": "a9a329682aec4815",
+        "targetLabel": "Sign in",
+        "context": "case=FORM-EMPTY-SUBMIT-1; step=1; action=tap button \"Sign in\"; fingerprint=noop_button|http://127.0.0.1:4173/login.html|sign in|tapping \"sign in\" produced 0 dom mutations (simila"
+      }
+    }
+  ],
+  "suspectedDefects": [],
+  "uniqueDefects": [
+    {
+      "fingerprint": "validation_bypass|http://127.0.0.1:4173/login.html|form validation bypass: invalid or missing data accepted wit|form accepted invalid or empty input without trigg",
+      "kind": "validation_bypass",
+      "status": "confirmed",
+      "confidenceClass": "CONFIRMED",
+      "title": "Form validation bypass: invalid or missing data accepted without error",
+      "severity": "high",
+      "confidence": 0.92,
+      "description": "Form accepted invalid or empty input without triggering fieldInvalid indicators or validation messages.",
+      "primary": {
+        "id": "defect-val-bypass-1797266496345",
+        "kind": "validation_bypass",
+        "status": "confirmed",
+        "title": "Form validation bypass: invalid or missing data accepted without error",
+        "severity": "high",
+        "confidence": 0.92,
+        "description": "Form accepted invalid or empty input without triggering fieldInvalid indicators or validation messages.",
+        "evidence": {
+          "action": "tap",
+          "location": "http://127.0.0.1:4173/login.html",
+          "context": "case=FORM-EMPTY-SUBMIT-1; step=0; action=tap link \"Sign in\""
+        }
+      },
+      "observations": [
+        {
+          "id": "defect-val-bypass-1797266496345",
+          "title": "Form validation bypass: invalid or missing data accepted without error",
+          "context": "case=FORM-EMPTY-SUBMIT-1; step=0; action=tap link \"Sign in\"",
+          "location": "http://127.0.0.1:4173/login.html",
+          "caseKey": "FORM-EMPTY-SUBMIT-1"
+        },
+        {
+          "id": "defect-val-bypass-1797266496346",
+          "title": "Form validation bypass: invalid or missing data accepted without error",
+          "context": "case=FORM-EMPTY-SUBMIT-1; step=1; action=tap button \"Sign in\"",
+          "location": "http://127.0.0.1:4173/login.html",
+          "caseKey": "FORM-EMPTY-SUBMIT-1"
+        }
+      ],
+      "observationCount": 2
+    },
+    {
+      "fingerprint": "noop_button|http://127.0.0.1:4173/login.html|sign in|tapping \"sign in\" produced 0 dom mutations (simila",
+      "kind": "noop_button",
+      "status": "confirmed",
+      "confidenceClass": "CONFIRMED",
+      "title": "No-op interactive button: \"Sign in\" produced zero UI or state change",
+      "severity": "medium",
+      "confidence": 0.95,
+      "description": "Tapping \"Sign in\" produced 0 DOM mutations (similarity 1), no navigation, and no feedback.",
+      "primary": {
+        "id": "defect-noop-1797266496346",
+        "kind": "noop_button",
+        "status": "confirmed",
+        "title": "No-op interactive button: \"Sign in\" produced zero UI or state change",
+        "severity": "medium",
+        "confidence": 0.95,
+        "description": "Tapping \"Sign in\" produced 0 DOM mutations (similarity 1), no navigation, and no feedback.",
+        "evidence": {
+          "action": "tap",
+          "location": "http://127.0.0.1:4173/login.html",
+          "preSignature": "a9a329682aec4815",
+          "postSignature": "a9a329682aec4815",
+          "targetLabel": "Sign in",
+          "context": "case=FORM-EMPTY-SUBMIT-1; step=1; action=tap button \"Sign in\""
+        }
+      },
+      "observations": [
+        {
+          "id": "defect-noop-1797266496346",
+          "title": "No-op interactive button: \"Sign in\" produced zero UI or state change",
+          "context": "case=FORM-EMPTY-SUBMIT-1; step=1; action=tap button \"Sign in\"",
+          "location": "http://127.0.0.1:4173/login.html",
+          "caseKey": "FORM-EMPTY-SUBMIT-1"
+        }
+      ],
+      "observationCount": 1
+    }
+  ],
+  "defectDedup": {
+    "totalObservations": 3,
+    "uniqueCount": 2,
+    "duplicateRate": 0.333
+  },
+  "schedule": {
+    "queued": 4,
+    "deferred": 0,
+    "reserveMs": 14110,
+    "deferredReasons": []
+  },
+  "checkpointPath": "/home/wmndilshan/Documents/Projects/TestingAgent/universal-testing-agent/.runs/2026-12-14T16-41-25-821Z_autonomous/phase11/autonomous-checkpoint.json",
+  "coverage": {
+    "featureCoverage": {
+      "auth": {
+        "total": 2,
+        "tested": 0,
+        "percent": 0
+      },
+      "pagination": {
+        "total": 1,
+        "tested": 0,
+        "percent": 0
+      },
+      "crud": {
+        "total": 1,
+        "tested": 0,
+        "percent": 0
+      },
+      "forms": {
+        "total": 1,
+        "tested": 1,
+        "percent": 100
+      }
+    },
+    "screenCoverage": {
+      "visited": 2,
+      "known": 3,
+      "percent": 67
+    },
+    "overallPercent": 75,
+    "featuresDiscovered": 5,
+    "workflowsGenerated": 11,
+    "workflowsExecuted": 4,
+    "assertionsEvaluated": 15
+  },
+  "functionalCoverage": {
+    "summary": {
+      "featureCoveragePercent": 0,
+      "screenCoveragePercent": 0,
+      "workflowCompletionRate": 50,
+      "riskWeightedCoveragePercent": 0,
+      "denominatorDescription": "0 of 5 discovered features tested across 0 of 1 screens"
+    },
+    "features": {
+      "discoveredCount": 5,
+      "testedCount": 0,
+      "untestedCount": 5,
+      "list": [
+        {
+          "id": "feat-auth-1",
+          "name": "User Authentication",
+          "category": "auth",
+          "isTested": false,
+          "executedCasesCount": 0,
+          "riskLevel": "critical"
+        },
+        {
+          "id": "feat-page-2",
+          "name": "List Pagination",
+          "category": "pagination",
+          "isTested": false,
+          "executedCasesCount": 0,
+          "riskLevel": "medium"
+        },
+        {
+          "id": "feat-crud-3",
+          "name": "Entity Lifecycle (CRUD)",
+          "category": "crud",
+          "isTested": false,
+          "executedCasesCount": 0,
+          "riskLevel": "medium"
+        },
+        {
+          "id": "feat-auth-4",
+          "name": "User Authentication",
+          "category": "auth",
+          "isTested": false,
+          "executedCasesCount": 0,
+          "riskLevel": "critical"
+        },
+        {
+          "id": "feat-form-5",
+          "name": "Data Entry Form",
+          "category": "forms",
+          "isTested": false,
+          "executedCasesCount": 0,
+          "riskLevel": "high"
+        }
+      ]
+    },
+    "screens": {
+      "discoveredCount": 1,
+      "visitedCount": 0,
+      "unvisitedCount": 0,
+      "visitedScreens": [],
+      "unvisitedScreens": []
+    },
+    "workflows": {
+      "totalWorkflows": 4,
+      "executedWorkflows": 4,
+      "completedWorkflows": 2,
+      "failedWorkflows": 2
+    },
+    "coverageGaps": {
+      "unreachedFeatures": [
+        {
+          "featureId": "feat-auth-1",
+          "name": "User Authentication",
+          "reason": "Navigation path or prerequisite form inputs not satisfied during autonomous pass"
+        },
+        {
+          "featureId": "feat-page-2",
+          "name": "List Pagination",
+          "reason": "Navigation path or prerequisite form inputs not satisfied during autonomous pass"
+        },
+        {
+          "featureId": "feat-crud-3",
+          "name": "Entity Lifecycle (CRUD)",
+          "reason": "Navigation path or prerequisite form inputs not satisfied during autonomous pass"
+        },
+        {
+          "featureId": "feat-auth-4",
+          "name": "User Authentication",
+          "reason": "Navigation path or prerequisite form inputs not satisfied during autonomous pass"
+        },
+        {
+          "featureId": "feat-form-5",
+          "name": "Data Entry Form",
+          "reason": "Navigation path or prerequisite form inputs not satisfied during autonomous pass"
+        }
+      ],
+      "unverifiedStateTransitions": [],
+      "budgetExhaustedFeatures": [],
+      "requiresHumanAuthentication": true
+    }
+  },
+  "exportedPlaywrightTests": [
+    {
+      "testKey": "FORM-EMPTY-SUBMIT-1",
+      "script": "/**\n * AUTOMATICALLY GENERATED REGRESSION TEST SUITE\n * Generated by: Universal Testing Agent (UTA)\n * Test Key    : FORM-EMPTY-SUBMIT-1\n * Title       : Submit form without filling required fields (Sign in)\n * Tags        : forms, validation, negative, grounded, observation, generated\n * Source      : heuristic\n * Date        : 2026-12-14T16:41:44.217Z\n */\n\nimport { test, expect } from 'playwright/test';\n\ntest.describe('FORM-EMPTY-SUBMIT-1: Submit form without filling required fields (Sign in)', () => {\n  test.setTimeout(30000);\n\n  test('executes autonomous business workflow', async ({ page }) => {\n    // 1. Initial Setup & Navigation\n    await page.goto('http://127.0.0.1:4173');\n    await page.waitForLoadState('domcontentloaded');\n\n    // Step 1: Open target screen via Sign in\n    await page.getByTestId('nav-login').click();\n    // Unmapped assertion: appInForeground\n\n    // Step 2: Tap Sign in with empty fields\n    await page.getByTestId('submit').click();\n    // Unmapped assertion: appInForeground\n\n  });\n});\n"
+    },
+    {
+      "testKey": "NAV-NAV-LOGIN-3",
+      "script": "/**\n * AUTOMATICALLY GENERATED REGRESSION TEST SUITE\n * Generated by: Universal Testing Agent (UTA)\n * Test Key    : NAV-NAV-LOGIN-3\n * Title       : Navigate to Sign in via grounded control\n * Tags        : navigation, grounded, observation, generated\n * Source      : heuristic\n * Date        : 2026-12-14T16:41:44.218Z\n */\n\nimport { test, expect } from 'playwright/test';\n\ntest.describe('NAV-NAV-LOGIN-3: Navigate to Sign in via grounded control', () => {\n  test.setTimeout(30000);\n\n  test('executes autonomous business workflow', async ({ page }) => {\n    // 1. Initial Setup & Navigation\n    await page.goto('http://127.0.0.1:4173');\n    await page.waitForLoadState('domcontentloaded');\n\n    // Step 1: Tap navigation control Sign in\n    await page.getByTestId('nav-login').click();\n    // Unmapped assertion: appInForeground\n    await expect(page.locator('body')).toContainText('Sign in');\n\n  });\n});\n"
+    },
+    {
+      "testKey": "FORM-FILL-SUBMIT-2",
+      "script": "/**\n * AUTOMATICALLY GENERATED REGRESSION TEST SUITE\n * Generated by: Universal Testing Agent (UTA)\n * Test Key    : FORM-FILL-SUBMIT-2\n * Title       : Fill visible fields and submit (Sign in)\n * Tags        : forms, positive, grounded, observation, generated\n * Source      : heuristic\n * Date        : 2026-12-14T16:41:44.218Z\n */\n\nimport { test, expect } from 'playwright/test';\n\ntest.describe('FORM-FILL-SUBMIT-2: Fill visible fields and submit (Sign in)', () => {\n  test.setTimeout(30000);\n\n  test('executes autonomous business workflow', async ({ page }) => {\n    // 1. Initial Setup & Navigation\n    await page.goto('http://127.0.0.1:4173');\n    await page.waitForLoadState('domcontentloaded');\n\n    // Step 1: Open target screen via Sign in\n    await page.getByTestId('nav-login').click();\n    // Unmapped assertion: appInForeground\n\n    // Step 2: Enter Autonomous Tester into Email\n    await page.getByTestId('email').fill('Autonomous Tester');\n    // Unmapped assertion: appInForeground\n\n    // Step 3: Enter Autonomous Tester into Password\n    await page.getByTestId('password').fill('Autonomous Tester');\n    // Unmapped assertion: appInForeground\n\n    // Step 4: Tap Sign in\n    await page.getByTestId('submit').click();\n    // Unmapped assertion: appInForeground\n\n  });\n});\n"
+    },
+    {
+      "testKey": "WF-FORM-3",
+      "script": "/**\n * AUTOMATICALLY GENERATED REGRESSION TEST SUITE\n * Generated by: Universal Testing Agent (UTA)\n * Test Key    : WF-FORM-3\n * Title       : Required login fields enforce validation when submitted empty\n * Tags        : stateful, form_validation, medium\n * Source      : code_intel\n * Date        : 2026-12-14T16:41:44.218Z\n */\n\nimport { test, expect } from 'playwright/test';\n\ntest.describe('WF-FORM-3: Required login fields enforce validation when submitted empty', () => {\n  test.setTimeout(30000);\n\n  test('executes autonomous business workflow', async ({ page }) => {\n    // 1. Initial Setup & Navigation\n    await page.goto('http://127.0.0.1:4173');\n    await page.waitForLoadState('domcontentloaded');\n\n    // Step 1: Leave credentials empty and click submit\n    await page.getByRole('button').click();\n    // Unmapped assertion: notBlank\n    // Unmapped assertion: appInForeground\n\n  });\n});\n"
+    }
+  ],
+  "resumeAvailable": false,
+  "multiScreen": {
+    "screenCount": 2,
+    "entityCount": 0,
+    "relationshipCount": 0,
+    "summary": "screens=2 features=5 entities=0 relationships=0 actions=1",
+    "screens": [
+      {
+        "title": "Fixture Shop",
+        "via": "launch",
+        "location": "http://127.0.0.1:4173/",
+        "featureCount": 5
+      },
+      {
+        "title": "Sign in",
+        "via": "Sign in",
+        "location": "http://127.0.0.1:4173/login.html",
+        "featureCount": 2
+      }
+    ]
+  },
+  "generatorStats": {
+    "generated": 11,
+    "admitted": 4,
+    "skipped": 7,
+    "executed": 4,
+    "passed": 2,
+    "failed": 1,
+    "incomplete": 1,
+    "skippedReasons": [
+      {
+        "key": "CRUD-01-CREATE-VERIFY",
+        "reasons": [
+          "Element resolution weak: Tap \"Save Product\" or submit button",
+          "Case skipped: ungrounded targets do not resolve on current observation"
+        ]
+      },
+      {
+        "key": "CRUD-02-UPDATE-VERIFY",
+        "reasons": [
+          "Element resolution weak: Locate created record \"ITEM-6306\" and initiate edit; Update price to \"89.99\"; Save updated changes",
+          "Case skipped: ungrounded targets do not resolve on current observation"
+        ]
+      },
+      {
+        "key": "CRUD-03-DELETE-VERIFY",
+        "reasons": [
+          "Destructive case blocked: allowDestructive=false",
+          "Element resolution weak: Click Delete for test entity \"ITEM-6306\"; Confirm deletion if prompt appears",
+          "Case skipped: ungrounded targets do not resolve on current observation"
+        ]
+      },
+      {
+        "key": "NEG-01-EMPTY-REQUIRED",
+        "reasons": [
+          "Element resolution weak: Submit empty form",
+          "Case skipped: ungrounded targets do not resolve on current observation"
+        ]
+      },
+      {
+        "key": "NEG-02-NUMERIC-BOUNDARY-REJECTION",
+        "reasons": [
+          "Element resolution weak: Enter negative price \"-50.00\"; Attempt submission of negative price",
+          "Case skipped: ungrounded targets do not resolve on current observation"
+        ]
+      },
+      {
+        "key": "WF-AUTH-1",
+        "reasons": [
+          "Element resolution weak: Enter valid username/email; Enter valid password",
+          "Case skipped: ungrounded targets do not resolve on current observation"
+        ]
+      },
+      {
+        "key": "WF-AUTH-2",
+        "reasons": [
+          "Element resolution weak: Enter valid email; Enter incorrect password",
+          "Case skipped: ungrounded targets do not resolve on current observation"
+        ]
+      }
+    ]
+  },
+  "businessOracles": [
+    {
+      "id": "oracle-req-insuf-1797266496343",
+      "kind": "required_field_validation",
+      "certainty": "insufficient_evidence",
+      "passed": null,
+      "title": "Insufficient evidence for required-field validation",
+      "detail": "No clear success or validation failure markers",
+      "evidence": []
+    }
+  ],
+  "budgetUsage": {
+    "actions": 8,
+    "screens": 2,
+    "testCases": 4,
+    "runtimeMs": 12444,
+    "llmCalls": 0,
+    "estimatedCostUsd": 0
+  },
+  "summary": "Autonomous session for \"http://127.0.0.1:4173\": goal=Explore and test important functional workflows on the login and features pages; multiScreen=2; generators=4/4 admitted of 11; schedule=4q/0deferred; oracles=1; cases=4 (2 passed, 1 failed); defects=2 unique / 3 observations (2 confirmed); objectiveCompleted=true; stopping=all_objectives_completed."
+}

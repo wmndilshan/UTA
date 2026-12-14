@@ -1,0 +1,23 @@
+{
+  "objectiveCompleted": true,
+  "stopping": "all_objectives_completed",
+  "cases": [
+    "FORM-EMPTY-BTN-COMPUTE-BUGGY-1",
+    "FORM-EMPTY-BTN-SUBMIT-FORM-3",
+    "FORM-FILL-BTN-COMPUTE-BUGGY-2",
+    "FORM-FILL-BTN-SUBMIT-FORM-4"
+  ],
+  "statuses": [
+    "passed",
+    "passed",
+    "passed",
+    "passed"
+  ],
+  "defects": {
+    "totalObservations": 7,
+    "uniqueCount": 3,
+    "duplicateRate": 0.571
+  },
+  "screens": 8,
+  "summary": "Autonomous session for \"com.uta.phase16.fixture\": goal=Explore this Android app, generate grounded functional tests, execute them, and find defects; multiScreen=8; generators=4/4 admitted of 11; schedule=4q/0deferred; oracles=2; cases=4 (4 passed, 0 failed); defects=3 unique / 7 observations (3 confirmed); objectiveCompleted=true; stopping=all_objectives_completed."
+}
