@@ -3,6 +3,7 @@ import { AdbClient, AndroidDriver } from "@uta/adapter-android"
 import { IdbDriver } from "@uta/adapter-ios"
 import { WebDriver } from "@uta/adapter-web"
 import { AppTarget, type ArtifactStore, type DeviceDriver, type Platform } from "@uta/core"
+import { ScreenBridgeAndroidDriver } from "./androidPreview"
 
 /**
  * Composition root: the only module that knows concrete adapters (≈ iOS
@@ -10,9 +11,22 @@ import { AppTarget, type ArtifactStore, type DeviceDriver, type Platform } from 
  */
 export function createDriver(target: AppTarget, artifacts: ArtifactStore, options: { trace?: boolean } = {}): DeviceDriver {
   switch (target.platform) {
-    case "web": return new WebDriver(target, artifacts, { trace: options.trace })
-    case "android": return new AndroidDriver(target, artifacts)
-    case "ios": return new IdbDriver(target)
+    case "web":
+      return new WebDriver(target, artifacts, { trace: options.trace })
+    case "android":
+      if (target.screenBridgeUrl) {
+        return new ScreenBridgeAndroidDriver(target, artifacts, {
+          screenBridgeUrl: target.screenBridgeUrl,
+          screenBridgeToken: target.screenBridgeToken,
+          preview: target.preview,
+          bridgeInput: target.bridgeInput,
+          wifi: target.wifi,
+          headed: target.preview,
+        })
+      }
+      return new AndroidDriver(target, artifacts)
+    case "ios":
+      return new IdbDriver(target)
   }
 }
 
@@ -36,6 +50,11 @@ export interface TargetFlags {
   saveStorageState?: string
   video?: boolean
   uploadsDir?: string
+  screenbridge?: string
+  screenbridgeToken?: string
+  preview?: boolean
+  bridgeInput?: boolean
+  wifi?: string
 }
 
 /** Builds an AppTarget from CLI flags, falling back to UTA_* environment variables. */
@@ -58,14 +77,40 @@ export function targetFrom(flags: TargetFlags, env: NodeJS.ProcessEnv = process.
         recordVideo: flags.video ?? false,
         uploadsDir: resolve(flags.uploadsDir ?? env.UTA_UPLOADS_DIR ?? "uploads"),
       })
-    case "android":
+    case "android": {
+      const wantsBridge =
+        Boolean(flags.screenbridge) ||
+        Boolean(flags.wifi) ||
+        flags.preview === true ||
+        flags.bridgeInput === true ||
+        env.UTA_ANDROID_PREVIEW === "1" ||
+        env.UTA_BRIDGE_INPUT === "1" ||
+        Boolean(env.UTA_SCREENBRIDGE_URL || env.SCREENBRIDGE_URL)
+      const screenBridgeUrl =
+        flags.screenbridge ??
+        env.UTA_SCREENBRIDGE_URL ??
+        env.SCREENBRIDGE_URL ??
+        (wantsBridge ? "http://127.0.0.1:3210" : undefined)
+      const preview =
+        flags.preview !== undefined
+          ? flags.preview
+          : env.UTA_ANDROID_PREVIEW === "1" || Boolean(screenBridgeUrl)
       return AppTarget.parse({
         platform,
         packageName: flags.package ?? env.UTA_ANDROID_PACKAGE,
         activity: flags.activity ?? env.UTA_ANDROID_ACTIVITY,
         apkPath: flags.apk ? resolve(flags.apk) : undefined,
         serial: flags.serial ?? env.ANDROID_SERIAL,
+        screenBridgeUrl: screenBridgeUrl || undefined,
+        screenBridgeToken: flags.screenbridgeToken ?? env.UTA_SCREENBRIDGE_TOKEN ?? env.ADB_CONTROL_TOKEN,
+        preview,
+        bridgeInput:
+          flags.bridgeInput !== undefined
+            ? flags.bridgeInput
+            : env.UTA_BRIDGE_INPUT === "1" || Boolean(screenBridgeUrl),
+        wifi: flags.wifi ?? env.UTA_ANDROID_WIFI,
       })
+    }
     case "ios":
       return AppTarget.parse({ platform, bundleId: flags.bundle ?? env.UTA_IOS_BUNDLE, udid: flags.udid })
     default:

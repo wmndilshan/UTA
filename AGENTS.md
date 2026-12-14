@@ -68,6 +68,10 @@ Unverified expectations → `INCOMPLETE`, never `PASSED`. Destructive risk canno
 - Prefer a real device (`adb devices`)
 - `waitFor` works for `text` / `target`; `urlContains` / `loadState` are web-only
 - Notification shade is collapsed after wake/launch so tiles do not steal taps
+- ScreenBridge (`../ScreenBridge`, prefer `:3210` adb-control): wire via `--screenbridge` / `UTA_SCREENBRIDGE_URL`
+- Browser preview + action flashes live in `apps/cli/src/androidPreview.ts` (composition root only)
+- HTTP client + flavor detection live in `packages/adapter-android/src/screenBridge.ts`
+- Wi-Fi: `--wifi host[:port]` (signaling HTTP or local `adb tcpip`+`connect` for adb-remote)
 
 ## Skills
 

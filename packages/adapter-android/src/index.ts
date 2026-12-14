@@ -15,3 +15,12 @@ export { classifyAdbError, isDeviceEnvironmentFailure, type AdbFailureKind } fro
 export { probeAndroidDevice, type AndroidDeviceCapabilities, type DeviceCapabilityStatus } from "./deviceCapabilities"
 export { extractCrashEvents, associateCrashWithAction, type AndroidCrashEvent, type AndroidRuntimeClass } from "./mobileCrash"
 export { parseUiAutomatorDump, parseBounds, roleForClass, extractXml } from "./uiautomator"
+export {
+  ScreenBridgeClient,
+  isWirelessSerial,
+  type ScreenBridgeClientOptions,
+  type ScreenBridgeStatus,
+  type ScreenBridgeDevice,
+  type ScreenBridgeInputResult,
+  type ScreenBridgeFlavor,
+} from "./screenBridge"

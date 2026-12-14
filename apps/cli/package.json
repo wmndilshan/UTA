@@ -16,6 +16,7 @@
     "@uta/gateway": "workspace:*",
     "commander": "^13.1.0",
     "dotenv": "^16.4.7",
+    "playwright": "^1.50.1",
     "@uta/tools": "workspace:*"
   },
   "exports": {

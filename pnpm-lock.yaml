@@ -65,6 +65,9 @@ importers:
       dotenv:
         specifier: ^16.4.7
         version: 16.6.1
+      playwright:
+        specifier: ^1.50.1
+        version: 1.64.1
 
   apps/mcp:
     dependencies:

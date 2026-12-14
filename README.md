@@ -65,7 +65,7 @@ pnpm uta run fixtures/cases/web-login.yaml -p web --url http://127.0.0.1:4173 --
 pnpm uta run fixtures/cases/web-features.yaml -p web --url http://127.0.0.1:4173 --channel chrome --uploads-dir fixtures/uploads
 ```
 
-### Android
+### Android (USB)
 
 ```bash
 adb devices
@@ -75,6 +75,34 @@ pnpm uta run fixtures/cases/android-settings.yaml \
   --package com.android.settings \
   --serial <device-serial>
 ```
+
+### Android + ScreenBridge (browser preview / Wi-Fi)
+
+UTA can drive the phone through [ScreenBridge](../ScreenBridge) so you see a live browser preview, set-of-marks visual grounding, and action flashes while the agent runs. Prefer the ADB control server on **:3210** for taps and screencap frames.
+
+```bash
+# In ../ScreenBridge
+npm run adb-control   # http://127.0.0.1:3210
+
+# USB + headed browser preview + bridge input + visual grounding
+UTA_FORCE_GROUNDING=1 pnpm uta run fixtures/cases/android-settings.yaml \
+  -p android \
+  --package com.android.settings \
+  --serial <device-serial> \
+  --screenbridge http://127.0.0.1:3210 \
+  --preview
+
+# USB → Wi-Fi (phone IP), then keep testing wirelessly
+pnpm uta autonomous-test -p android \
+  --package com.example.app \
+  --serial <usb-serial> \
+  --screenbridge http://127.0.0.1:3210 \
+  --wifi 192.168.1.40 \
+  --preview \
+  --objective "Explore this Android app with the browser preview open"
+```
+
+Flags: `--screenbridge`, `--preview` / `--no-preview`, `--bridge-input`, `--wifi host[:port]`, `--screenbridge-token`. Env: `UTA_SCREENBRIDGE_URL`, `UTA_ANDROID_PREVIEW=1`, `UTA_BRIDGE_INPUT=1`, `UTA_ANDROID_WIFI`, `ADB_CONTROL_TOKEN`.
 
 ### Autonomous testing
 

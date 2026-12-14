@@ -83,6 +83,13 @@ export class AndroidDriver implements DeviceDriver {
     return this.adb
   }
 
+  /** Re-point the driver at another adb serial (e.g. after USB→Wi-Fi). */
+  async reconnect(serial: string): Promise<void> {
+    this.adb = await AdbClient.connect(serial)
+    const size = (await this.client.shell(["wm", "size"])).match(/(\d+)x(\d+)\s*$/m)
+    if (size) this.screen = { width: Number(size[1]), height: Number(size[2]) }
+  }
+
   async start(): Promise<void> {
     this.adb = await AdbClient.connect(this.target.serial)
     const size = (await this.client.shell(["wm", "size"])).match(/(\d+)x(\d+)\s*$/m)

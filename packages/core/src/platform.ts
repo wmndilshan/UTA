@@ -34,7 +34,16 @@ export const AppTarget = z.discriminatedUnion("platform", [
     packageName: z.string().min(1),
     activity: z.string().optional(),
     apkPath: z.string().optional(),
-    serial: z.string().optional().describe("adb device serial; defaults to the only connected device"),
+    serial: z.string().optional().describe("adb device serial or host:port for Wi-Fi ADB"),
+    /** ScreenBridge / Relay base URL (e.g. http://127.0.0.1:3210). Enables browser preview + Wi-Fi control. */
+    screenBridgeUrl: z.string().url().optional(),
+    screenBridgeToken: z.string().optional(),
+    /** Open a headed Chromium window on the ScreenBridge control page. */
+    preview: z.boolean().default(false),
+    /** Route coordinate taps through ScreenBridge HTTP input when possible. */
+    bridgeInput: z.boolean().default(false),
+    /** Switch USB→Wi-Fi via ScreenBridge (`host` or `host:port`). */
+    wifi: z.string().optional(),
   }),
   z.object({
     platform: z.literal("ios"),
