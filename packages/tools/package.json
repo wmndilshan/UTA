@@ -1,0 +1,14 @@
+{
+  "name": "@uta/tools",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@uta/core": "workspace:*",
+    "@uta/code-intel": "workspace:*",
+    "zod": "^3.25.76"
+  }
+}

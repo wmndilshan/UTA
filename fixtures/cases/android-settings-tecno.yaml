@@ -1,0 +1,37 @@
+# Safe on a personal TECNO HiOS phone: only opens Settings pages and goes back. No toggles.
+key: ANDROID-SETTINGS-TECNO-001
+title: Navigate TECNO Settings pages and back
+platforms: [android]
+tags: [smoke, android, tecno]
+setup:
+  launch: true
+  restart: true
+steps:
+  - do: { type: waitFor, text: "Display & Brightness", timeoutMs: 8000 }
+    action: Wait for Settings home
+  - action: Tap "Display & Brightness"
+    expected: '"Brightness" is shown'
+  - action: Go back
+    expected: '"My Phone" is shown'
+  - action: Tap "My Phone"
+    expect:
+      - kind: textContains
+        text: TECNO
+  - action: Go back
+    expect:
+      - kind: textContains
+        text: Display & Brightness
+      - kind: appInForeground
+  - do: { type: tap, target: { text: "Wi" } }
+    action: Tap Wi-Fi row
+    expect:
+      - kind: textContains
+        text: Wi
+  - action: Go back
+    expect:
+      - kind: textContains
+        text: Display & Brightness
+      - kind: appInForeground
+invariants:
+  - kind: noCrash
+

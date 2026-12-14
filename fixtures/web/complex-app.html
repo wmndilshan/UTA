@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <title>Enterprise Inventory Portal</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      margin: 0;
+      padding: 24px;
+      background: #f8fafc;
+      color: #1e293b;
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 2px solid #e2e8f0;
+      padding-bottom: 16px;
+      margin-bottom: 24px;
+    }
+
+    .btn {
+      padding: 8px 16px;
+      border-radius: 6px;
+      font-weight: 500;
+      cursor: pointer;
+      border: 1px solid #cbd5e1;
+      background: #fff;
+    }
+
+    .btn-primary {
+      background: #2563eb;
+      color: #fff;
+      border-color: #1d4ed8;
+    }
+
+    .btn-danger {
+      background: #dc2626;
+      color: #fff;
+      border-color: #b91c1c;
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 16px;
+      align-items: center;
+    }
+
+    input,
+    select,
+    textarea {
+      padding: 8px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-size: 14px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: #fff;
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    }
+
+    th,
+    td {
+      padding: 12px 16px;
+      text-align: left;
+      border-bottom: 1px solid #e2e8f0;
+    }
+
+    th {
+      background: #f1f5f9;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .form-section {
+      background: #fff;
+      padding: 20px;
+      border-radius: 8px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+      margin-top: 24px;
+      max-width: 600px;
+    }
+
+    .form-group {
+      margin-bottom: 14px;
+    }
+
+    .form-group label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 4px;
+      color: #475569;
+    }
+
+    .error-msg {
+      color: #dc2626;
+      font-size: 12px;
+      margin-top: 4px;
+      display: none;
+    }
+
+    .status-badge {
+      padding: 4px 8px;
+      border-radius: 9999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .badge-success {
+      background: #dcfce7;
+      color: #15803d;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="header">
+    <h1>Enterprise Inventory Portal</h1>
+    <div id="session-info">
+      <span>Logged in as: <strong id="user-email">qa-tester@company.internal</strong></span>
+      <button class="btn btn-danger" id="btn-logout" style="margin-left: 12px;">Sign out</button>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <input type="text" id="filter-search" name="filter-search" placeholder="Search catalog..." style="width: 240px;" />
+    <select id="filter-category" name="filter-category" aria-label="filter-category">
+      <option value="">All Categories</option>
+      <option value="Electronics">Electronics</option>
+      <option value="Clothing">Clothing</option>
+      <option value="Books">Books</option>
+    </select>
+    <!-- Seeded Defect 1: No-op button that performs 0 mutations -->
+    <button class="btn" id="btn-export-csv" name="Export CSV">Export CSV</button>
+    <button class="btn btn-primary" id="btn-show-form">New Product</button>
+  </div>
+
+  <table id="catalog-table">
+    <thead>
+      <tr>
+        <th id="th-name"><button class="btn" id="btn-sort-name" onclick="toggleSort('name')">Product Name <span
+              id="sort-name-ind">▲</span></button></th>
+        <th id="th-category">Category</th>
+        <th id="th-price"><button class="btn" id="btn-sort-price" onclick="toggleSort('price')">Price <span
+              id="sort-price-ind"></span></button></th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody id="catalog-body">
+      <!-- Populated dynamically -->
+    </tbody>
+  </table>
+
+  <!-- Ambiguity Trap: Duplicate identical buttons with identical scores -->
+  <div id="ambiguity-trap" style="margin-top: 16px; display: flex; gap: 8px;">
+    <button class="btn btn-ghost" data-role="ambiguous-action">Inspect</button>
+    <button class="btn btn-ghost" data-role="ambiguous-action">Inspect</button>
+  </div>
+
+  <div class="form-section" id="product-form-container">
+    <h2>Add New Inventory Item</h2>
+    <form id="product-form" novalidate>
+      <div class="form-group">
+        <label for="prod-name">Product Name *</label>
+        <input type="text" id="prod-name" name="name" aria-label="prod-name" required
+          placeholder="e.g. Wireless Mouse" />
+        <div class="error-msg" id="err-name">Product name is required</div>
+      </div>
+      <div class="form-group">
+        <label for="prod-price">Price ($) *</label>
+        <!-- Seeded Defect 2: Does not reject negative prices on submit -->
+        <input type="number" id="prod-price" name="price" aria-label="prod-price" step="0.01" required
+          placeholder="0.00" />
+        <div class="error-msg" id="err-price">Price must be greater than 0</div>
+      </div>
+      <div class="form-group">
+        <label for="prod-category">Category *</label>
+        <select id="prod-category" name="category" aria-label="prod-category" required>
+          <option value="">Select category...</option>
+          <option value="Electronics">Electronics</option>
+          <option value="Clothing">Clothing</option>
+          <option value="Books">Books</option>
+        </select>
+        <div class="error-msg" id="err-category">Category is required</div>
+      </div>
+      <div class="form-group">
+        <label for="prod-email">Supplier Contact Email *</label>
+        <input type="email" id="prod-email" name="supplierEmail" aria-label="prod-email" required
+          placeholder="supplier@example.com" />
+        <div class="error-msg" id="err-email">Valid email is required</div>
+      </div>
+      <div class="form-group">
+        <label for="prod-desc">Description</label>
+        <textarea id="prod-desc" name="description" rows="3" maxlength="200" placeholder="Optional notes"></textarea>
+      </div>
+      <button type="submit" class="btn btn-primary" id="btn-submit-product">Save Product</button>
+    </form>
+    <div id="form-feedback" style="margin-top: 12px; font-weight: 600; display: none;"></div>
+  </div>
+
+  <script>
+    let products = [
+      { id: "p1", name: "Alpha Laptop Pro", category: "Electronics", price: 1299.99 },
+      { id: "p2", name: "Beta Noise-Canceling Headphones", category: "Electronics", price: 199.50 },
+      { id: "p3", name: "Gamma Mechanical Keyboard", category: "Electronics", price: 89.99 },
+      { id: "p4", name: "Delta Cotton T-Shirt", category: "Clothing", price: 24.00 },
+      { id: "p5", name: "Epsilon Denim Jacket", category: "Clothing", price: 79.95 },
+      { id: "p6", name: "Zeta Architecture Handbook", category: "Books", price: 45.00 },
+      // Seeded Filter Defect Item: categorized as Books, but improperly returned under Electronics filter
+      { id: "p7", name: "Eta Glitched Book", category: "Books", price: 30.00, buggedCategory: "Electronics" }
+    ];
+
+    const isCorrected = new URLSearchParams(window.location.search).get("corrected") === "true";
+
+    let currentSort = { field: "name", order: "asc" };
+
+    function renderTable() {
+      const tbody = document.getElementById("catalog-body");
+      const search = document.getElementById("filter-search").value.toLowerCase();
+      const cat = document.getElementById("filter-category").value;
+
+      let filtered = products.filter(p => {
+        const matchesSearch = p.name.toLowerCase().includes(search);
+        if (!cat) return matchesSearch;
+        // Seeded Defect 3: Filter logic bug (fixed in corrected mode)
+        if (!isCorrected && cat === "Electronics" && p.buggedCategory === "Electronics") return matchesSearch;
+        return matchesSearch && p.category === cat;
+      });
+
+      filtered.sort((a, b) => {
+        let vA = a[currentSort.field];
+        let vB = b[currentSort.field];
+        if (typeof vA === "string") {
+          return currentSort.order === "asc" ? vA.localeCompare(vB) : vB.localeCompare(vA);
+        }
+        return currentSort.order === "asc" ? vA - vB : vB - vA;
+      });
+
+      tbody.innerHTML = "";
+      for (const p of filtered) {
+        const tr = document.createElement("tr");
+        tr.setAttribute("data-product-id", p.id);
+        // Seeded Dynamic ID: Edit button generates random dynamic ID on each render
+        const dynamicEditId = "btn-edit-" + Math.random().toString(36).slice(2, 7);
+        tr.innerHTML = `
+          <td>${p.name}</td>
+          <td><span class="status-badge badge-success">${p.category}</span></td>
+          <td>$${p.price.toFixed(2)}</td>
+          <td>
+            <button class="btn" id="${dynamicEditId}" name="Edit ${p.name}">Edit ${p.name}</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      }
+    }
+
+    function toggleSort(field) {
+      if (currentSort.field === field) {
+        currentSort.order = currentSort.order === "asc" ? "desc" : "asc";
+      } else {
+        currentSort.field = field;
+        currentSort.order = "asc";
+      }
+      document.getElementById("sort-name-ind").textContent = currentSort.field === "name" ? (currentSort.order === "asc" ? "▲" : "▼") : "";
+      document.getElementById("sort-price-ind").textContent = currentSort.field === "price" ? (currentSort.order === "asc" ? "▲" : "▼") : "";
+      renderTable();
+    }
+
+    document.getElementById("filter-search").addEventListener("input", renderTable);
+    document.getElementById("filter-category").addEventListener("change", renderTable);
+
+    // Seeded Defect 1: No-op button handler (does absolutely nothing unless corrected)
+    document.getElementById("btn-export-csv").addEventListener("click", function (e) {
+      e.preventDefault();
+      if (isCorrected) {
+        const feedback = document.getElementById("form-feedback");
+        feedback.style.display = "block";
+        feedback.style.color = "#2563eb";
+        feedback.textContent = "Exporting catalog CSV...";
+      }
+      // No-op: zero mutations, zero network, zero state updates
+    });
+
+    document.getElementById("product-form").addEventListener("submit", function (e) {
+      e.preventDefault();
+      const name = document.getElementById("prod-name").value.trim();
+      const priceStr = document.getElementById("prod-price").value;
+      const category = document.getElementById("prod-category").value;
+      const email = document.getElementById("prod-email").value.trim();
+      const desc = document.getElementById("prod-desc").value.trim();
+
+      let valid = true;
+      if (!name) { document.getElementById("err-name").style.display = "block"; valid = false; }
+      else { document.getElementById("err-name").style.display = "none"; }
+
+      // Seeded Defect 2: Form validation bypass — does NOT reject negative numbers! (Fixed in corrected mode)
+      const price = parseFloat(priceStr);
+      if (isNaN(price) || (isCorrected && price <= 0)) {
+        document.getElementById("err-price").style.display = "block";
+        valid = false;
+      } else {
+        // BUG: Negative prices (e.g. -25.00) are silently permitted without showing err-price!
+        document.getElementById("err-price").style.display = "none";
+      }
+
+      if (!category) { document.getElementById("err-category").style.display = "block"; valid = false; }
+      else { document.getElementById("err-category").style.display = "none"; }
+
+      if (!email || !email.includes("@")) { document.getElementById("err-email").style.display = "block"; valid = false; }
+      else { document.getElementById("err-email").style.display = "none"; }
+
+      if (valid) {
+        const newProduct = {
+          id: "p" + (products.length + 1),
+          name,
+          category,
+          price,
+          description: desc,
+        };
+        products.push(newProduct);
+        renderTable();
+        const feedback = document.getElementById("form-feedback");
+        feedback.style.display = "block";
+        feedback.style.color = "#15803d";
+        feedback.textContent = `Product "${name}" saved successfully ($${price.toFixed(2)})`;
+      }
+    });
+
+    renderTable();
+  </script>
+</body>
+
+</html>

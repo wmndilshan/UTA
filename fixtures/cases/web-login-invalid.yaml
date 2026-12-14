@@ -1,0 +1,17 @@
+key: WEB-LOGIN-002
+title: Wrong password shows an error
+platforms: [web]
+tags: [regression, auth, negative]
+setup:
+  launch: true
+  path: /login.html
+steps:
+  - action: Enter the email
+    do: { type: typeText, target: { testId: email }, text: qa@example.com }
+  - action: Enter a wrong password
+    do: { type: typeText, target: { testId: password }, text: wrong, submit: true }
+    expect:
+      - kind: textContains
+        text: Invalid email or password
+      - kind: notVisible
+        query: { text: Welcome }

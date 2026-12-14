@@ -1,0 +1,25 @@
+# Safe on a personal phone: only opens pages and goes back. No toggles are touched.
+key: ANDROID-SETTINGS-001
+title: Navigate Settings pages and back
+platforms: [android]
+tags: [smoke, android]
+setup:
+  launch: true
+  restart: true
+steps:
+  - action: Tap "Display"
+    expected: '"Brightness" is shown'
+  - action: Go back
+    expected: '"Wireless & networks" is shown'
+  - action: Tap "System"
+    expected: '"About phone" is shown'
+  - action: Tap "About phone"
+    expect:
+      - kind: textContains
+        text: Android version
+  - action: Go back
+  - action: Go back
+    expect:
+      - kind: appInForeground
+invariants:
+  - kind: noCrash

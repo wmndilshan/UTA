@@ -1,0 +1,7 @@
+key: WEB-DESTRUCTIVE-001
+title: Deleting the account needs approval
+platforms: [web]
+tags: [policy]
+steps:
+  - action: Tap "Delete account"
+    expected: '"Account deleted" is shown'

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Ambiguous Save</title></head>
+<body>
+<main>
+  <h1>Settings</h1>
+  <form aria-label="Profile">
+    <label>Name <input name="name" value="Ada"></label>
+    <button type="button" id="save-profile">Save</button>
+  </form>
+  <form aria-label="Preferences">
+    <label>Theme
+      <select><option>Light</option><option>Dark</option></select>
+    </label>
+    <button type="button" id="save-preferences">Save</button>
+  </form>
+  <form aria-label="Account">
+    <label>Email <input name="email" value="ada@example.com"></label>
+    <button type="button" id="save-account">Save</button>
+  </form>
+  <p id="status" role="status">Choose a Save button</p>
+</main>
+<script>
+document.getElementById('save-profile').onclick=()=>{document.getElementById('status').textContent='Profile saved'}
+document.getElementById('save-preferences').onclick=()=>{document.getElementById('status').textContent='Preferences saved'}
+document.getElementById('save-account').onclick=()=>{document.getElementById('status').textContent='Account saved'}
+</script>
+</body>
+</html>

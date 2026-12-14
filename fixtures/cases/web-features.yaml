@@ -1,0 +1,37 @@
+# Plain-language walk through every web feature on the local fixture page.
+key: WEB-FEATURES-001
+title: Frames, shadow DOM, dialogs, uploads, hover, dropdowns, downloads and tabs
+platforms: [web]
+tags: [regression, web-features]
+setup:
+  launch: true
+  path: /features.html
+steps:
+  - action: Type "SAVE10" into Coupon code
+  - action: Tap "Check code"
+    expected: '"Code accepted" is shown'
+  - action: Tap "Show promo"
+    expected: '"Promo shown" is shown'
+  - action: Accept the next dialog
+  - action: Tap "Archive item"
+    expected: '"Item archived" is shown'
+    expect:
+      - { kind: dialogShown, text: Archive this item }
+  - action: Upload "receipt.txt" to Attachment
+    expected: '"Selected: receipt.txt" is shown'
+  - action: Hover over Products
+    expected: '"Laptops" is shown'
+  - action: Select "Japan" from Country
+    expected: '"Country: Japan" is shown'
+  - action: Select "Premium" from Plan
+    expected: '"Plan: Premium" is shown'
+  - action: Tap "Download report"
+    expect:
+      - { kind: downloaded, name: report.txt }
+  - action: Tap "Open about in new tab"
+    expected: '"About us" is shown'
+  - action: Go back
+    expected: '"Feature lab" is shown'
+invariants:
+  - kind: noCrash
+  - kind: stayedInScope

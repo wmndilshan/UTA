@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Holdout Inventory Desk</title>
+  <style>
+    body{font:15px/1.4 system-ui,sans-serif;margin:0;background:#f4f6f8;color:#122}
+    header{background:#1f3a5f;color:#fff;padding:12px 20px;display:flex;gap:16px;align-items:center}
+    header a{color:#dce8ff;text-decoration:none;margin-right:12px}
+    main{max-width:960px;margin:20px auto;padding:0 16px}
+    .card{background:#fff;border:1px solid #ccd5e0;border-radius:8px;padding:16px;margin-bottom:12px}
+    table{width:100%;border-collapse:collapse}
+    th,td{border-bottom:1px solid #e2e8f0;padding:8px;text-align:left}
+    button,input,select{padding:8px 10px;margin:4px 4px 4px 0}
+    .muted{color:#567}
+    .ok{color:#0a7}
+    .bad{color:#b00}
+    [hidden]{display:none!important}
+  </style>
+</head>
+<body>
+<header>
+  <strong>Holdout Inventory Desk</strong>
+  <nav aria-label="Primary">
+    <a href="#/dashboard" data-testid="nav-dashboard">Dashboard</a>
+    <a href="#/products" data-testid="nav-products">Products</a>
+    <a href="#/orders" data-testid="nav-orders">Orders</a>
+    <a href="#/customers" data-testid="nav-customers">Customers</a>
+    <a href="#/settings" data-testid="nav-settings">Settings</a>
+  </nav>
+</header>
+<main>
+  <section id="view-dashboard" class="card" data-screen="dashboard">
+    <h1>Dashboard</h1>
+    <p class="muted">Independent holdout application for Phase 12 generalization.</p>
+    <p>Products: <span data-testid="stat-products">0</span> · Orders: <span data-testid="stat-orders">0</span> · Customers: <span data-testid="stat-customers">0</span></p>
+  </section>
+
+  <section id="view-products" class="card" data-screen="products" hidden>
+    <h1>Products</h1>
+    <div>
+      <input data-testid="product-search" role="searchbox" aria-label="Search products" placeholder="Search products" />
+      <button type="button" data-testid="sort-price">Sort by Price</button>
+      <button type="button" data-testid="filter-hardware">Filter Hardware</button>
+      <button type="button" data-testid="clear-filter">Clear Filter</button>
+    </div>
+    <table aria-label="Product table">
+      <thead><tr><th>SKU</th><th>Name</th><th>Category</th><th>Price</th><th>Stock</th><th></th></tr></thead>
+      <tbody id="product-rows"></tbody>
+    </table>
+    <h2>Add Product</h2>
+    <form id="product-form" aria-label="Add Product Form">
+      <!-- required enforced in app.js so defect mode can demonstrate validation bypass -->
+      <label>SKU <input name="sku" data-testid="field-sku" /></label>
+      <label>Name <input name="name" data-testid="field-name" /></label>
+      <label>Price <input name="price" data-testid="field-price" type="number" step="0.01" /></label>
+      <label>Stock <input name="stock" data-testid="field-stock" type="number" /></label>
+      <label>Category
+        <select name="category" data-testid="field-category">
+          <option>Hardware</option><option>Software</option><option>Accessory</option>
+        </select>
+      </label>
+      <button type="submit" data-testid="save-product">Save Product</button>
+    </form>
+    <p id="product-msg" role="status"></p>
+  </section>
+
+  <section id="view-orders" class="card" data-screen="orders" hidden>
+    <h1>Orders</h1>
+    <form id="order-form" aria-label="Create Order Form">
+      <label>Customer
+        <select name="customerId" data-testid="order-customer"></select>
+      </label>
+      <label>Product
+        <select name="productId" data-testid="order-product"></select>
+      </label>
+      <label>Qty <input name="qty" data-testid="order-qty" type="number" value="1" min="1" required /></label>
+      <button type="submit" data-testid="create-order">Create Order</button>
+    </form>
+    <p id="order-msg" role="status"></p>
+    <p>Subtotal: <span data-testid="order-subtotal">0.00</span></p>
+    <table aria-label="Orders table"><thead><tr><th>ID</th><th>Customer</th><th>Product</th><th>Qty</th><th>Total</th></tr></thead><tbody id="order-rows"></tbody></table>
+  </section>
+
+  <section id="view-customers" class="card" data-screen="customers" hidden>
+    <h1>Customers</h1>
+    <form id="customer-form" aria-label="Add Customer Form">
+      <label>Name <input name="name" data-testid="customer-name" required /></label>
+      <label>Email <input name="email" data-testid="customer-email" type="email" required /></label>
+      <button type="submit" data-testid="save-customer">Save Customer</button>
+    </form>
+    <p id="customer-msg" role="status"></p>
+    <ul id="customer-list" aria-label="Customer list"></ul>
+  </section>
+
+  <section id="view-settings" class="card" data-screen="settings" hidden>
+    <h1>Settings</h1>
+    <label><input type="checkbox" data-testid="tax-enabled" /> Apply 10% tax on order totals</label>
+    <p class="muted">Defect mode is controlled by URL: <code>?mode=defect</code> or <code>?mode=healthy</code>.</p>
+    <p data-testid="mode-label"></p>
+  </section>
+</main>
+<script src="./app.js"></script>
+</body>
+</html>

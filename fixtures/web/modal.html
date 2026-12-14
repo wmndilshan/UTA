@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Modal · Fixture Shop</title>
+<style>
+  #notice { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: flex; align-items: center; justify-content: center; }
+  #notice .box { background: white; padding: 24px; width: 320px; position: relative; }
+  #notice .x { position: absolute; top: 4px; right: 8px; cursor: pointer; }
+</style></head>
+<body>
+  <main aria-hidden="true" id="page"><h1>Behind the notice</h1><button>Continue shopping</button></main>
+  <div id="notice"><div class="box"><span class="x" onclick="document.getElementById('notice').remove(); document.getElementById('page').removeAttribute('aria-hidden')">×</span><h2>Special notice</h2><p>Read this first.</p></div></div>
+</body></html>

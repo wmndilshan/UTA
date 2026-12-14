@@ -1,0 +1,26 @@
+{
+  "name": "universal-testing-agent",
+  "private": true,
+  "type": "module",
+  "description": "Universal testing agent for Web (Playwright), Android (adb) and iOS (idb) with a LangGraph control plane.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "uta": "node --liftoff-only --import tsx apps/cli/src/main.ts",
+    "mcp": "node --liftoff-only --import tsx apps/mcp/src/main.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "test:unit": "vitest run --exclude '**/*.smoke.test.ts'",
+    "test:smoke": "vitest run smoke",
+    "lint:arch": "depcruise packages apps --config .dependency-cruiser.cjs",
+    "check": "pnpm typecheck && pnpm lint:arch && pnpm test"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "dependency-cruiser": "^16.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "~5.9.3",
+    "vitest": "^3.2.4"
+  }
+}

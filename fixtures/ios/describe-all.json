@@ -1,0 +1,7 @@
+[
+  {"type": "Application", "AXLabel": "Shop", "frame": {"x": 0, "y": 0, "width": 390, "height": 844}, "enabled": true},
+  {"type": "StaticText", "AXLabel": "Welcome back", "frame": {"x": 20, "y": 100, "width": 200, "height": 30}, "enabled": true},
+  {"type": "TextField", "AXLabel": "Email", "AXValue": "", "AXUniqueId": "email_field", "frame": {"x": 20, "y": 150, "width": 350, "height": 44}, "enabled": true},
+  {"type": "Button", "AXLabel": "Sign in", "AXUniqueId": "sign_in", "frame": {"x": 20, "y": 210, "width": 350, "height": 44}, "enabled": true},
+  {"type": "Switch", "AXLabel": "Remember me", "AXValue": "1", "frame": {"x": 20, "y": 270, "width": 51, "height": 31}, "enabled": true}
+]

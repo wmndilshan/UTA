@@ -1,0 +1,14 @@
+{
+  "name": "@uta/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@uta/cli": "workspace:*",
+    "@uta/gateway": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "zod": "^3.25.76",
+    "dotenv": "^16.4.7",
+    "@uta/tools": "workspace:*"
+  }
+}

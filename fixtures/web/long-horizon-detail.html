@@ -1,0 +1,6 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Record Detail</title></head>
+<body><main><a href="/long-horizon.html" id="back-link">Back to catalog</a><article id="detail" aria-label="Record detail"></article></main>
+<script>
+const id=new URLSearchParams(location.search).get('id')||'';const n=Number(id.replace('record-',''));const title=n===7||n===27?'Popular Item':'Catalog Item '+n;const merchant='Merchant '+(((n-1)%9)+1);const detail=document.getElementById('detail');detail.dataset.recordId=id;detail.innerHTML=`<h1>${title}</h1><p data-testid="record-id">${id}</p><p data-testid="merchant">${merchant}</p><p data-testid="description">${n===19?'':`Verified detail for ${id}`}</p><p data-testid="source">Detail source: /long-horizon-detail.html?id=${id}</p>`
+</script></body></html>

@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>LuxeGear &mdash; Premium Electronics Store</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; background: #fafafa; color: #171717; }
+    header { background: white; padding: 1.2rem 2.5rem; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e5e5e5; }
+    h1 { margin: 0; font-size: 1.3rem; font-weight: 700; }
+    .flash-banner { background: #0f172a; color: white; text-align: center; padding: 0.6rem; font-size: 0.85rem; font-weight: 500; }
+    main { padding: 2.5rem; max-width: 1200px; margin: 0 auto; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2rem; }
+    .card { background: white; border-radius: 12px; border: 1px solid #e5e5e5; overflow: hidden; position: relative; }
+    .card-img { height: 180px; background: #e2e8f0; display: flex; align-items: center; justify-content: center; font-size: 2.5rem; }
+    .card-body { padding: 1.2rem; }
+    .price { font-size: 1.2rem; font-weight: 700; color: #0f172a; margin: 0.5rem 0; }
+    button { background: #0f172a; color: white; border: none; padding: 0.7rem 1.4rem; border-radius: 8px; cursor: pointer; font-weight: 600; width: 100%; }
+    button:hover { background: #334155; }
+    .checkout-drawer { position: fixed; right: 0; top: 0; width: 380px; height: 100vh; background: white; box-shadow: -4px 0 15px rgba(0,0,0,0.1); padding: 2rem; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; }
+    
+    /* SEEDED DEFECT 10: Element Overlap - Discount badge floats directly over Checkout Button */
+    .overlapping-badge {
+      position: absolute;
+      bottom: 25px;
+      right: 20px;
+      background: #ef4444;
+      color: white;
+      padding: 0.8rem 1.2rem;
+      border-radius: 8px;
+      font-weight: 700;
+      z-index: 50;
+      box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+      pointer-events: auto; /* Obstructs the button underneath! */
+    }
+
+    /* SEEDED DEFECT 11: Text Truncation / Layout Overflow */
+    .overflow-container {
+      width: 150px; /* Too narrow for address */
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: clip;
+      border: 1px solid red;
+      padding: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div class="flash-banner">
+    FLASH SALE ENDS IN: <span id="live-timer" data-testid="live-timer">02:44:18</span> &mdash; FREE GLOBAL SHIPPING
+  </div>
+
+  <header>
+    <h1>LuxeGear Studio</h1>
+    <div>
+      <button style="width: auto; background: #f1f5f9; color: #0f172a;" id="btn-open-cart" data-testid="btn-open-cart">
+        Cart (<span id="cart-count" data-testid="cart-count">1</span>)
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <h2>Featured Gear</h2>
+    <div class="grid">
+      <div class="card" id="prod-headphones">
+        <div class="card-img">🎧</div>
+        <div class="card-body">
+          <h3>Acoustic Pro Headphones</h3>
+          <div class="price">$349.00</div>
+          <button id="btn-add-headphones" data-testid="btn-add-headphones">Add to Cart</button>
+        </div>
+      </div>
+
+      <div class="card" id="prod-watch">
+        <div class="card-img">⌚</div>
+        <div class="card-body">
+          <h3>Titanium Smartwatch V2</h3>
+          <div class="price">$599.00</div>
+          <button id="btn-add-watch" data-testid="btn-add-watch">Add to Cart</button>
+        </div>
+      </div>
+
+      <div class="card" id="prod-camera">
+        <div class="card-img">📷</div>
+        <div class="card-body">
+          <h3>Mirrorless Cinema 4K</h3>
+          <div class="price">$1,450.00</div>
+          <button id="btn-add-camera" data-testid="btn-add-camera">Add to Cart</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Checkout Drawer with Seeded Visual Defects -->
+  <div class="checkout-drawer" id="cart-drawer">
+    <div>
+      <h2>Order Summary</h2>
+      <div style="border-bottom: 1px solid #e5e5e5; padding-bottom: 1rem; margin-bottom: 1rem;">
+        <p><strong>Acoustic Pro Headphones</strong> &times; 1</p>
+        <p style="color: #64748b;">Color: Matte Midnight Black</p>
+        <p><strong>Total: $349.00</strong></p>
+      </div>
+
+      <!-- SEEDED DEFECT 11: Layout Overflow on Delivery Address -->
+      <label>Delivery Address:</label>
+      <div class="overflow-container" data-testid="clipped-address" title="742 Evergreen Terrace, Springfield, OR 97477, USA">
+        742 Evergreen Terrace, Springfield, OR 97477, USA
+      </div>
+    </div>
+
+    <div style="position: relative;">
+      <!-- SEEDED DEFECT 10: Overlapping badge blocks checkout button -->
+      <div class="overlapping-badge" id="overlap-badge" data-testid="overlap-badge">
+        SAVE 20%
+      </div>
+      <button id="btn-checkout" data-testid="btn-checkout" style="padding: 1.1rem; font-size: 1.05rem;">
+        Proceed to Secure Checkout
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // Live countdown timer (dynamic region)
+    let secondsLeft = 9858;
+    setInterval(() => {
+      secondsLeft--;
+      const hrs = String(Math.floor(secondsLeft / 3600)).padStart(2, "0");
+      const mins = String(Math.floor((secondsLeft % 3600) / 60)).padStart(2, "0");
+      const secs = String(secondsLeft % 60).padStart(2, "0");
+      document.getElementById("live-timer").textContent = `${hrs}:${mins}:${secs}`;
+    }, 1000);
+
+    // Cart counters
+    let count = 1;
+    function updateCart(n) {
+      count += n;
+      document.getElementById("cart-count").textContent = count;
+    }
+
+    document.getElementById("btn-add-headphones").addEventListener("click", () => updateCart(1));
+    document.getElementById("btn-add-watch").addEventListener("click", () => updateCart(1));
+    document.getElementById("btn-add-camera").addEventListener("click", () => updateCart(1));
+  </script>
+</body>
+</html>
+

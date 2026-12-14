@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>PulseTrade &mdash; Real-Time Market Feed</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; background: #0b0f19; color: #f8fafc; }
+    header { background: #111827; padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #1f2937; }
+    h1 { margin: 0; font-size: 1.2rem; color: #38bdf8; }
+    main { padding: 2rem; max-width: 1100px; margin: 0 auto; }
+    .ticker-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; margin-bottom: 2rem; }
+    .card { background: #1f2937; padding: 1.2rem; border-radius: 8px; border: 1px solid #374151; }
+    .price { font-size: 1.8rem; font-weight: 700; margin: 0.5rem 0; }
+    .price.up { color: #34d399; }
+    .price.down { color: #f87171; }
+    .live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #34d399; margin-right: 6px; animation: pulse 1.5s infinite; }
+    @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.3; } 100% { opacity: 1; } }
+    .toolbar { display: flex; gap: 1rem; margin-bottom: 1.5rem; }
+    input { background: #111827; border: 1px solid #374151; color: white; padding: 0.6rem 1rem; border-radius: 6px; width: 320px; }
+    button { background: #0284c7; color: white; border: none; padding: 0.6rem 1.2rem; border-radius: 6px; cursor: pointer; font-weight: 600; }
+    button:hover { background: #0369a1; }
+    button.danger { background: #dc2626; }
+    table { width: 100%; border-collapse: collapse; background: #111827; border-radius: 8px; overflow: hidden; }
+    th, td { padding: 0.8rem 1rem; text-align: left; border-bottom: 1px solid #1f2937; }
+    th { background: #1e293b; color: #94a3b8; font-size: 0.8rem; }
+    .toast { display: none; position: fixed; bottom: 2rem; right: 2rem; padding: 1rem 1.5rem; background: #059669; color: white; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>PulseTrade Live Exchange</h1>
+    <div><span class="live-dot"></span><span>Streaming WebSocket Active</span></div>
+  </header>
+
+  <main>
+    <div class="toolbar">
+      <input type="text" id="symbol-search" data-testid="symbol-search" placeholder="Search ticker symbol (e.g. AAPL, TSLA)...">
+      <button id="btn-volatility" data-testid="btn-volatility">Trigger Volatility Event</button>
+      <button id="btn-stop-loss" class="danger" data-testid="btn-stop-loss">Execute Emergency Stop-Loss</button>
+    </div>
+
+    <!-- Live Ticker Cards -->
+    <div class="ticker-cards">
+      <div class="card" id="card-btc">
+        <small style="color: #94a3b8;">BTC / USD (Bitcoin)</small>
+        <div class="price up" id="price-btc" data-testid="price-btc">$64,250.00</div>
+        <small style="color: #34d399;">+3.4% 24h</small>
+      </div>
+      <div class="card" id="card-eth">
+        <small style="color: #94a3b8;">ETH / USD (Ethereum)</small>
+        <div class="price up" id="price-eth" data-testid="price-eth">$3,480.00</div>
+        <small style="color: #34d399;">+1.8% 24h</small>
+      </div>
+      <div class="card" id="card-sol">
+        <small style="color: #94a3b8;">SOL / USD (Solana)</small>
+        <div class="price down" id="price-sol" data-testid="price-sol">$142.50</div>
+        <small style="color: #f87171;">-0.9% 24h</small>
+      </div>
+    </div>
+
+    <!-- Order Book / Symbols Table -->
+    <h3>Market Overview</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Symbol</th>
+          <th>Asset Name</th>
+          <th>Last Price</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody id="market-body">
+        <tr>
+          <td><strong>AAPL</strong></td>
+          <td>Apple Inc.</td>
+          <td id="price-aapl">$189.40</td>
+          <td><span style="color: #34d399;">Active</span></td>
+        </tr>
+        <tr>
+          <td><strong>TSLA</strong></td>
+          <td>Tesla Motors</td>
+          <td id="price-tsla">$215.80</td>
+          <td><span style="color: #34d399;">Active</span></td>
+        </tr>
+        <tr>
+          <td><strong>NVDA</strong></td>
+          <td>NVIDIA Corporation</td>
+          <td id="price-nvda">$128.50</td>
+          <td><span style="color: #34d399;">Active</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </main>
+
+  <div id="toast" class="toast" data-testid="toast"></div>
+
+  <script>
+    let btcPrice = 64250.00;
+    let isFrozen = false;
+
+    // Simulated Real-Time WebSocket stream
+    const tickerInterval = setInterval(() => {
+      // SEEDED DEFECT 7: Stale Real-Time State
+      // When volatility event is triggered, isFrozen = true, and price stream ceases updating
+      if (!isFrozen) {
+        const delta = (Math.random() - 0.48) * 15;
+        btcPrice += delta;
+        const el = document.getElementById("price-btc");
+        el.textContent = `$${btcPrice.toFixed(2)}`;
+        el.className = delta >= 0 ? "price up" : "price down";
+      }
+    }, 400);
+
+    // Volatility trigger
+    document.getElementById("btn-volatility").addEventListener("click", () => {
+      // Freezes real-time state!
+      isFrozen = true;
+      const t = document.getElementById("toast");
+      t.textContent = "High Volatility Mode Active";
+      t.style.display = "block";
+      setTimeout(() => { t.style.display = "none"; }, 2000);
+    });
+
+    // SEEDED DEFECT 9: Dead Stop-Loss Button (No-Op Control)
+    // Clicking produces 0 DOM mutations and zero feedback!
+    document.getElementById("btn-stop-loss").addEventListener("click", () => {
+      // Complete dead button: no action, no dialog, no network
+    });
+
+    // SEEDED DEFECT 8: Out-of-Order Asynchronous Search Glitch
+    let latestQueryId = 0;
+    document.getElementById("symbol-search").addEventListener("input", (e) => {
+      const q = e.target.value.toUpperCase();
+      const currentId = ++latestQueryId;
+
+      // Simulate network debounce with race condition
+      const delay = q.length === 1 ? 500 : 50; // single letter takes longer, resolving after second letter!
+      setTimeout(() => {
+        // Bug: Doesn't check if currentId === latestQueryId!
+        const rows = document.querySelectorAll("#market-body tr");
+        rows.forEach(r => {
+          if (!q) {
+            r.style.display = "";
+          } else {
+            const sym = r.children[0].textContent;
+            r.style.display = sym.includes(q) ? "" : "none";
+          }
+        });
+      }, delay);
+    });
+  </script>
+</body>
+</html>
+

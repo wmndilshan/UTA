@@ -1,0 +1,8 @@
+{
+  "name": "@uta/testgen",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": { "@uta/core": "workspace:*","@uta/code-intel": "workspace:*","@uta/llm": "workspace:*","yaml": "^2.8.0","zod": "^3.25.76" }
+}

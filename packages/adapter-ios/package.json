@@ -1,0 +1,8 @@
+{
+  "name": "@uta/adapter-ios",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": { "@uta/core": "workspace:*" }
+}

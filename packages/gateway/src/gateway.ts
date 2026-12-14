@@ -1,0 +1,605 @@
+import { join } from "node:path"
+import { z } from "zod"
+import {
+  ActionSpec,
+  AppTarget,
+  appIdOf,
+  classifyRisk,
+  emptySignals,
+  findAncestors,
+  isSensitiveField,
+  renderTree,
+  TestCase,
+  type ArtifactStore,
+  type DeviceDriver,
+  type HumanChannel,
+  type Observation,
+  type Risk,
+  type RunMode,
+  type RunReport,
+} from "@uta/core"
+import { analyzeImpact, changedFiles, scanRepository } from "@uta/code-intel"
+import { classifyFailure, exploreApp, investigateDefect, resolveSpec, runAutonomousTestingSession, runCase, runFailureInvestigation, SkillStore, summarize } from "@uta/control-plane"
+import { tiersFromEnv } from "@uta/llm"
+import { FileArtifactStore, listRuns, newRunDir, writeRunReport } from "@uta/reporting"
+import { buildKnowledgeModel, compileCase, draftCases, FileCaseStore, generateFormCases, generateSmokeSuite, generateStatefulSuite } from "@uta/testgen"
+import { createQATools, type ToolExecutionContext } from "@uta/tools"
+
+export interface GatewayTool<I extends z.ZodTypeAny = z.ZodTypeAny> {
+  name: string
+  description: string
+  inputSchema: I
+  risk: Risk
+  run(input: z.infer<I>): Promise<unknown>
+}
+
+export interface GatewayDeps {
+  createDriver(target: AppTarget, artifacts: ArtifactStore): DeviceDriver
+  casesDir: string
+  runsDir: string
+  stateDir: string
+  human?: HumanChannel
+  /** Authorized workspace root for command/git/file tools (defaults to cwd). */
+  workspaceRoot?: string
+  allowInteractiveApproval?: boolean
+}
+
+const tool = <I extends z.ZodTypeAny>(definition: GatewayTool<I>): GatewayTool => definition as unknown as GatewayTool
+
+/**
+ * Transport-free tool catalogue (≈ iOS AgentGateway). The CLI `tool` command and the
+ * MCP server both expose exactly this list, so what callers see is what is enforced.
+ */
+export class Gateway {
+  private session?: { key: string; driver: DeviceDriver; artifacts: FileArtifactStore; last?: Observation }
+  readonly tools: GatewayTool[]
+
+  constructor(private readonly deps: GatewayDeps) {
+    const cases = new FileCaseStore(deps.casesDir)
+    const skills = new SkillStore(join(deps.stateDir, "skills.json"))
+    const toolCtx = (): ToolExecutionContext => ({
+      workspaceRoot: this.deps.workspaceRoot ?? process.cwd(),
+      stateDir: this.deps.stateDir,
+      human: this.deps.human,
+      allowInteractiveApproval: this.deps.allowInteractiveApproval ?? Boolean(this.deps.human),
+    })
+    const qaTools = createQATools().map(qa => tool({
+      name: qa.name,
+      description: qa.description,
+      inputSchema: qa.inputSchema,
+      risk: qa.risk,
+      run: async (input) => qa.run(input, toolCtx()),
+    }))
+
+    this.tools = [
+      tool({
+        name: "device_observe",
+        description: "Start (or reuse) a session on the target app and return the current screen as an element list with ids for device_act.",
+        inputSchema: z.object({ target: AppTarget }),
+        risk: "readOnly",
+        run: async ({ target }) => {
+          const session = await this.sessionFor(target)
+          session.last = await session.driver.observe({ screenshot: true })
+          return {
+            snapshotId: session.last.snapshotId,
+            location: session.last.app.location,
+            foreground: session.last.app.foreground,
+            screenshot: session.last.screenshot?.path,
+            signals: session.last.signals,
+            elements: renderTree(session.last.root),
+          }
+        },
+      }),
+      tool({
+        name: "device_act",
+        description: "Perform one action on the current session. Name elements with an element query ({testId|role|name|text}) resolved against the latest device_observe. Runtime risk is classified per action: launchApp{reset}, clearStorage, and destructive labels are refused here — put them in a reviewed test case instead.",
+        inputSchema: z.object({ action: ActionSpec }),
+        // Catalogue hint: most acts are reversible; run() refuses actions classifyRisk marks destructive.
+        risk: "reversible",
+        run: async ({ action }) => {
+          const session = this.session
+          if (!session?.last) throw new Error("call device_observe first")
+          const resolved = resolveSpec(action, session.last)
+          if (!resolved.ok) return { ok: false, error: resolved.detail }
+          if (resolved.action.type === "typeText" && isSensitiveField(resolved.element)) {
+            return {
+              ok: false,
+              humanRequired: true,
+              error: "Sensitive fields (password, OTP, PIN, CVV, security code) must be entered by a person in the visible browser; use the CLI interactive run or human_takeover.",
+            }
+          }
+          const ancestors = resolved.element ? findAncestors(session.last.root, resolved.element.id) : []
+          const dialogContainer = ancestors.slice().reverse().find(node => ["dialog", "alert", "alertdialog"].includes(node.role)) ?? ancestors[ancestors.length - 1]
+          const risk = classifyRisk(resolved.action, resolved.element, undefined, {
+            container: dialogContainer,
+            dialogTitle: dialogContainer?.name,
+            screenLocation: session.last.app.location,
+          })
+          if (risk === "destructive") {
+            const label = summarize(resolved.action, session.last)
+            const hint = resolved.action.type === "launchApp" && resolved.action.reset
+              ? "launchApp with reset clears app data (pm clear)"
+              : resolved.action.type === "clearStorage"
+                ? "clearStorage wipes site data"
+                : "destructive UI / policy label"
+            return {
+              ok: false,
+              risk,
+              error: `refused: ${label} is destructive (${hint}); put it in a reviewed test case with allowDestructive / human approval instead`,
+            }
+          }
+          const result = await session.driver.perform(resolved.action)
+          session.last = await session.driver.observe()
+          return { ...result, risk, action: summarize(resolved.action, session.last), elements: renderTree(session.last.root) }
+        },
+      }),
+      tool({
+        name: "device_stop",
+        description: "End the current device session and return its artifacts.",
+        inputSchema: z.object({}),
+        risk: "readOnly",
+        run: async () => this.close(),
+      }),
+      tool({
+        name: "list_cases",
+        description: "List stored test cases.",
+        inputSchema: z.object({}),
+        risk: "readOnly",
+        run: async () => cases.list(),
+      }),
+      tool({
+        name: "read_case",
+        description: "Read one test case by key.",
+        inputSchema: z.object({ key: z.string() }),
+        risk: "readOnly",
+        run: async ({ key }) => cases.read(key),
+      }),
+      tool({
+        name: "write_case",
+        description: "Create or replace a test case (YAML file keyed by case key).",
+        inputSchema: z.object({ testCase: TestCase }),
+        risk: "reversible",
+        run: async ({ testCase }) => ({ file: cases.write(testCase) }),
+      }),
+      tool({
+        name: "run_case",
+        description: "Run a stored test case end to end and return the report. Unattended: destructive steps are blocked unless allowDestructive.",
+        inputSchema: z.object({ key: z.string(), target: AppTarget, mode: z.enum(["auto", "review-destructive", "step-by-step"]).default("auto"), allowDestructive: z.boolean().default(false) }),
+        risk: "reversible",
+        run: async ({ key, target, mode, allowDestructive }) => {
+          await this.close()
+          return summarizeReport(await this.runOne(cases.read(key), target, mode, allowDestructive, skills))
+        },
+      }),
+      tool({
+        name: "run_smoke",
+        description: "Generate the deterministic smoke suite (from source when repo is given) and run it.",
+        inputSchema: z.object({ target: AppTarget, repo: z.string().optional(), maxRoutes: z.number().int().default(15) }),
+        risk: "reversible",
+        run: async ({ target, repo, maxRoutes }) => {
+          await this.close()
+          const model = repo ? await scanRepository(repo) : undefined
+          const suite = generateSmokeSuite(model, { platform: target.platform, maxRoutes })
+          const reports: RunReport[] = []
+          for (const testCase of suite) reports.push(await this.runOne(testCase, target, "auto", false, skills))
+          return reports.map(summarizeReport)
+        },
+      }),
+      tool({
+        name: "explore",
+        description: "Crawl safe entry points from the launch screen (no toggles, no destructive or submitting buttons) and report screens and issues; optionally save the visited screens as smoke cases.",
+        inputSchema: z.object({ target: AppTarget, maxActions: z.number().int().max(30).default(8), save: z.boolean().default(false) }),
+        risk: "reversible",
+        run: async ({ target, maxActions, save }) => {
+          await this.close()
+          const { dir } = newRunDir(deps.runsDir, "explore")
+          const driver = deps.createDriver(target, new FileArtifactStore(dir))
+          await driver.start()
+          try {
+            const report = await exploreApp(driver, { maxActions })
+            const saved = save ? report.cases.map(testCase => cases.write(testCase)) : []
+            return { ...report, saved }
+          } finally {
+            await driver.stop()
+          }
+        },
+      }),
+      tool({
+        name: "autonomous_test",
+        description: "Zero-script autonomous testing: observes target, discovers features, derives business workflows (CRUD, search, sort, negative), executes prioritized tests, discovers defects, minimizes reproduction steps, and produces a comprehensive QA report. Pass objective for goal-directed runs (e.g. inspect first 20 records).",
+        inputSchema: z.object({
+          target: AppTarget,
+          objective: z.string().optional(),
+          workspace: z.string().optional(),
+          maxActions: z.number().int().default(50),
+          maxTestCases: z.number().int().default(10),
+          maxRuntimeMs: z.number().int().default(120_000),
+          allowDestructive: z.boolean().default(false),
+          disposableEnv: z.boolean().default(true),
+          includeApiMutations: z.boolean().optional(),
+        }),
+        risk: "reversible",
+        run: async ({ target, objective, workspace, maxActions, maxTestCases, maxRuntimeMs, allowDestructive, disposableEnv, includeApiMutations }) => {
+          await this.close()
+          const { dir } = newRunDir(deps.runsDir, "autonomous-test")
+          const driver = deps.createDriver(target, new FileArtifactStore(dir))
+          await driver.start()
+          try {
+            return await runAutonomousTestingSession({
+              driver,
+              appId: appIdOf(target),
+              target,
+              objective,
+              allowDestructive,
+              disposableEnv,
+              human: deps.human,
+              tiers: tiersFromEnv(),
+              skills,
+              artifactDir: join(dir, "phase11"),
+              workspaceRoot: workspace ?? this.deps.workspaceRoot,
+              apiBaseUrl: "baseUrl" in target ? target.baseUrl : undefined,
+              includeApiMutations,
+              budgets: {
+                maxActions,
+                maxTestCases,
+                maxRuntimeMs,
+              },
+            })
+          } finally {
+            await driver.stop()
+          }
+        },
+      }),
+      tool({
+        name: "investigate_failures",
+        description: "Phase 14/15: investigate failing tests and optionally run authorized API functional tests — discover tests/routes, execute, classify failures, correlate git/source/UI-API, reproduce, synthesize regressions, update QA memory.",
+        inputSchema: z.object({
+          workspace: z.string().optional(),
+          objective: z.string().min(1),
+          baselineRevision: z.string().optional(),
+          compareBaseline: z.boolean().optional(),
+          executeTests: z.boolean().optional(),
+          baseUrl: z.string().url().optional(),
+          includeApiMutations: z.boolean().optional(),
+        }),
+        risk: "reversible",
+        run: async ({ workspace, objective, baselineRevision, compareBaseline, executeTests, baseUrl, includeApiMutations }) => {
+          const root = workspace ?? this.deps.workspaceRoot ?? process.cwd()
+          const { dir } = newRunDir(deps.runsDir, "investigate")
+          return runFailureInvestigation({
+            workspaceRoot: root,
+            stateDir: join(dir, "investigation"),
+            repositoryId: root,
+            objective,
+            baselineRevision,
+            compareBaseline: compareBaseline ?? Boolean(baselineRevision),
+            executeTests: executeTests ?? true,
+            baseUrl,
+            includeApiMutations,
+            human: deps.human,
+            allowInteractiveApproval: deps.allowInteractiveApproval ?? Boolean(deps.human),
+          })
+        },
+      }),
+      tool({
+        name: "analyze_repo",
+        description: "Scan a source repository with tree-sitter and summarise screens, routes, test ids and forms.",
+        inputSchema: z.object({ repo: z.string() }),
+        risk: "readOnly",
+        run: async ({ repo }) => {
+          const model = await scanRepository(repo)
+          return { platforms: model.platforms, android: model.android, routes: model.routes, screens: model.screens, forms: model.forms, elements: model.elements.length, skipped: model.skipped.length }
+        },
+      }),
+      tool({
+        name: "plan_tests",
+        description: "Impact analysis for the working-tree diff: changed files → affected screens/routes, risk level, and suggested smoke routes.",
+        inputSchema: z.object({ repo: z.string(), base: z.string().default("HEAD") }),
+        risk: "readOnly",
+        run: async ({ repo, base }) => {
+          const model = await scanRepository(repo)
+          return analyzeImpact(model, await changedFiles(repo, base))
+        },
+      }),
+      tool({
+        name: "generate_cases",
+        description: "Generate draft test cases: deterministic smoke + form cases from source, plus model-drafted cases from a user story when a model is configured. Drafts are returned, not saved.",
+        inputSchema: z.object({ repo: z.string().optional(), platform: z.enum(["web", "android", "ios"]), story: z.string().optional() }),
+        risk: "readOnly",
+        run: async ({ repo, platform, story }) => {
+          const model = repo ? await scanRepository(repo) : undefined
+          const drafts = [...generateSmokeSuite(model, { platform }), ...(model ? generateFormCases(model, platform) : [])]
+          const tiers = tiersFromEnv()
+          if (story && tiers) drafts.push(...await draftCases(tiers.strong, { platform, story, model }))
+          return drafts
+        },
+      }),
+      tool({
+        name: "list_runs",
+        description: "List recent runs with their status.",
+        inputSchema: z.object({ limit: z.number().int().default(20) }),
+        risk: "readOnly",
+        run: async ({ limit }) => listRuns(deps.runsDir).slice(0, limit).map(run => ({ runId: run.runId, status: run.report?.status, case: run.report?.caseKey, summary: run.report?.summary })),
+      }),
+      tool({
+        name: "get_report",
+        description: "Full JSON report of one run.",
+        inputSchema: z.object({ runId: z.string() }),
+        risk: "readOnly",
+        run: async ({ runId }) => listRuns(deps.runsDir).find(run => run.runId === runId)?.report ?? { error: `no run ${runId}` },
+      }),
+      tool({
+        name: "investigate_defect",
+        description: "Diagnose, isolate, reproduce and generate regression tests for a failed test run.",
+        inputSchema: z.object({
+          runId: z.string().describe("Run ID to investigate"),
+          target: AppTarget.optional().describe("Optional app target to execute active reproduction loop"),
+          maxAttempts: z.number().int().default(2).describe("Maximum reproduction attempts"),
+          allowDestructive: z.boolean().default(false).describe("Explicit authorization required to replay destructive steps"),
+        }),
+        risk: "reversible",
+        run: async ({ runId, target, maxAttempts, allowDestructive }) => {
+          const run = listRuns(deps.runsDir).find(r => r.runId === runId)
+          if (!run?.report) throw new Error(`Run ${runId} not found or has no report`)
+          const failedStepIdx = run.report.steps.findIndex(s => s.status === "failed" || s.status === "environment_error")
+          const failedStep = failedStepIdx >= 0 ? run.report.steps[failedStepIdx] : undefined
+          const signals = emptySignals()
+          const category = failedStep
+            ? classifyFailure(failedStep.error, signals, failedStep, failedStep.result)
+            : "unknown"
+
+          if (!target || failedStepIdx < 0 || !failedStep) {
+            return {
+              runId,
+              caseKey: run.report.caseKey,
+              status: run.report.status,
+              classification: category,
+              reproduction: null,
+              note: "Provide target and ensure run contains a failed step to execute active reproduction loop",
+            }
+          }
+          await this.close()
+          const originalCase = cases.read(run.report.caseKey)
+          const { dir } = newRunDir(deps.runsDir, `repro-${run.report.caseKey}`)
+          const artifacts = new FileArtifactStore(dir)
+          const driver = deps.createDriver(target, artifacts)
+          await driver.start()
+          try {
+            return await investigateDefect({
+              driver,
+              appId: run.report.appId,
+              originalCase,
+              failedStepIndex: failedStepIdx,
+              failedStep,
+              signals,
+              maxReproductionAttempts: maxAttempts,
+              allowDestructive,
+            })
+          } finally {
+            await driver.stop()
+          }
+        },
+      }),
+      tool({
+        name: "build_knowledge_model",
+        description: "Build an ApplicationKnowledgeModel synthesizing static code intelligence and user requirements.",
+        inputSchema: z.object({
+          repo: z.string().optional().describe("Path to repository to scan"),
+          platform: z.enum(["web", "android", "ios"]).default("web"),
+          requirements: z.array(z.string()).default([]).describe("User stories or acceptance criteria"),
+        }),
+        risk: "readOnly",
+        run: async ({ repo, platform, requirements }) => {
+          const appModel = repo ? await scanRepository(repo) : undefined
+          return buildKnowledgeModel({ platform, appModel, requirements })
+        },
+      }),
+      tool({
+        name: "generate_stateful_suite",
+        description: "Synthesize stateful multi-screen test cases (including auth boundary and form validation tests) from the application knowledge model.",
+        inputSchema: z.object({
+          repo: z.string().optional().describe("Path to repository to scan"),
+          platform: z.enum(["web", "android", "ios"]).default("web"),
+          requirements: z.array(z.string()).default([]).describe("User stories or acceptance criteria"),
+          save: z.boolean().default(false).describe("Save generated test cases to casesDir"),
+        }),
+        risk: "reversible",
+        run: async ({ repo, platform, requirements, save }) => {
+          const appModel = repo ? await scanRepository(repo) : undefined
+          const knowledge = buildKnowledgeModel({ platform, appModel, requirements })
+          const suite = generateStatefulSuite(knowledge)
+          const saved = save ? suite.map(tc => cases.write(tc)) : []
+          return {
+            suiteCount: suite.length,
+            cases: suite,
+            saved,
+          }
+        },
+      }),
+      tool({
+        name: "list_targets",
+        description: "List available device targets or platform environments (web browsers, connected adb devices, iOS simulators).",
+        inputSchema: z.object({
+          platform: z.enum(["web", "android", "ios"]).optional().describe("Platform to filter by"),
+        }),
+        risk: "readOnly",
+        run: async ({ platform }) => {
+          const targets: { platform: string; target: string; status: string }[] = []
+          if (!platform || platform === "web") {
+            targets.push({ platform: "web", target: "chromium", status: "ready" })
+            targets.push({ platform: "web", target: "firefox", status: "ready" })
+            targets.push({ platform: "web", target: "webkit", status: "ready" })
+          }
+          if (!platform || platform === "android") {
+            try {
+              const { execFile } = await import("node:child_process")
+              const { promisify } = await import("node:util")
+              const execFileAsync = promisify(execFile)
+              const { stdout } = await execFileAsync("adb", ["devices"]).catch(() => ({ stdout: "" }))
+              const lines = stdout.split("\n").slice(1).filter(l => l.includes("\tdevice"))
+              for (const line of lines) {
+                const [serial] = line.split("\t")
+                if (serial) targets.push({ platform: "android", target: serial.trim(), status: "connected" })
+              }
+            } catch {}
+          }
+          if (!platform || platform === "ios") {
+            try {
+              const { execFile } = await import("node:child_process")
+              const { promisify } = await import("node:util")
+              const execFileAsync = promisify(execFile)
+              const { stdout } = await execFileAsync("idb", ["list-targets", "--json"]).catch(() => ({ stdout: "" }))
+              if (stdout) {
+                const parsed = JSON.parse(stdout)
+                for (const t of parsed) {
+                  targets.push({ platform: "ios", target: t.name || t.udid, status: t.state || "unknown" })
+                }
+              }
+            } catch {}
+          }
+          return targets
+        },
+      }),
+      tool({
+        name: "extract_data",
+        description: "Extract structured data from the current web page with CSS selectors in one call. Prefer this over dumping the full accessibility tree. Web sessions only.",
+        inputSchema: z.object({
+          itemSelector: z.string().optional().describe("CSS selector of repeated items, e.g. '.card' or '[data-testid=record-card]'."),
+          fields: z.record(z.union([
+            z.string(),
+            z.object({
+              selector: z.string().optional(),
+              attr: z.string().optional(),
+              all: z.boolean().optional(),
+            }),
+          ])).optional().describe("Map of output key -> selector or {selector, attr, all}."),
+          rootSelector: z.string().optional(),
+          inDialog: z.boolean().optional().default(false),
+          limit: z.number().int().min(1).max(200).optional().default(50),
+        }),
+        risk: "readOnly",
+        run: async (input) => {
+          const session = this.session
+          if (!session) return { ok: false, error: "call device_observe first" }
+          if (!("extractData" in session.driver) || typeof (session.driver as { extractData?: unknown }).extractData !== "function") {
+            return { ok: false, error: "extract_data is only available on web sessions" }
+          }
+          return (session.driver as { extractData: (req: unknown) => Promise<unknown> }).extractData(input)
+        },
+      }),
+      tool({
+        name: "detect_captcha",
+        description: "Detect whether an active browser session has encountered a CAPTCHA or bot verification challenge.",
+        inputSchema: z.object({
+          target: AppTarget.optional().describe("Optional target to inspect; if omitted, checks the active session"),
+        }),
+        risk: "readOnly",
+        run: async ({ target }) => {
+          let session = this.session
+          if (target) {
+            session = await this.sessionFor(target)
+          }
+          if (!session) {
+            return { detected: false, message: "No active session to inspect" }
+          }
+          if ("detectCaptcha" in session.driver && typeof (session.driver as any).detectCaptcha === "function") {
+            const res = await (session.driver as any).detectCaptcha()
+            return {
+              detected: res.detected,
+              reason: res.reason,
+              blocker: session.last?.app.blocker,
+            }
+          }
+          const hasBlocker = Boolean(session.last?.app.blocker?.includes("captcha"))
+          return {
+            detected: hasBlocker,
+            reason: session.last?.app.blocker,
+          }
+        },
+      }),
+      tool({
+        name: "human_takeover",
+        description: "Pause automation while a person completes a CAPTCHA or enters a sensitive value in the visible browser. Call with completed=false to present instructions, then call again with completed=true after the person finishes. Never send the secret value to UTA.",
+        inputSchema: z.object({
+          instructions: z.string().min(1),
+          completed: z.boolean().default(false),
+          note: z.string().optional(),
+        }),
+        risk: "reversible",
+        run: async ({ instructions, completed, note }) => {
+          if (!this.session) return { ok: false, status: "no_session", error: "Start a browser session first." }
+          if (!completed) {
+            const screenshot = await this.session.driver.screenshot().catch(() => undefined)
+            const artifact = screenshot ? await this.session.artifacts.put("human-takeover.png", screenshot, "screenshot") : undefined
+            return { ok: true, status: "waiting_for_human", instructions, screenshot: artifact?.path, warning: "Complete the action only in the visible browser; do not provide passwords or codes in chat." }
+          }
+          this.session.last = await this.session.driver.observe({ screenshot: true })
+          return {
+            ok: !this.session.last.app.blocker,
+            status: this.session.last.app.blocker ? "still_blocked" : "resumed",
+            note,
+            blocker: this.session.last.app.blocker,
+            screenshot: this.session.last.screenshot?.path,
+            location: this.session.last.app.location,
+          }
+        },
+      }),
+      ...qaTools,
+    ]
+  }
+
+  async call(name: string, input: unknown): Promise<unknown> {
+    const found = this.tools.find(candidate => candidate.name === name)
+    if (!found) throw new Error(`unknown tool ${name}`)
+    return found.run(found.inputSchema.parse(input ?? {}))
+  }
+
+  async close(): Promise<unknown> {
+    const session = this.session
+    this.session = undefined
+    return session ? session.driver.stop() : []
+  }
+
+  private async sessionFor(target: AppTarget) {
+    const key = JSON.stringify(target)
+    if (this.session?.key === key) return this.session
+    await this.close()
+    const { dir } = newRunDir(this.deps.runsDir, "session")
+    const artifacts = new FileArtifactStore(dir)
+    const driver = this.deps.createDriver(target, artifacts)
+    await driver.start()
+    await driver.perform({ type: "launchApp", reset: false })
+    this.session = { key, driver, artifacts }
+    return this.session
+  }
+
+  private async runOne(testCase: TestCase, target: AppTarget, mode: RunMode, allowDestructive: boolean, skills: SkillStore): Promise<RunReport> {
+    const { runId, dir } = newRunDir(this.deps.runsDir, testCase.key)
+    const artifacts = new FileArtifactStore(dir)
+    const report = await runCase({
+      ir: compileCase(testCase),
+      driver: this.deps.createDriver(target, artifacts),
+      appId: appIdOf(target),
+      runId,
+      mode,
+      allowDestructive,
+      human: this.deps.human,
+      tiers: tiersFromEnv(),
+      skills,
+      checkpointPath: join(this.deps.stateDir, "checkpoints.sqlite"),
+    })
+    report.artifacts.push(...artifacts.saved)
+    writeRunReport(report, dir)
+    return report
+  }
+}
+
+function summarizeReport(report: RunReport) {
+  return {
+    runId: report.runId,
+    case: report.caseKey,
+    status: report.status,
+    summary: report.summary,
+    steps: report.steps.map(step => ({ step: step.index + 1, status: step.status, action: step.actionSummary, error: step.error })),
+  }
+}

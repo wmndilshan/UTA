@@ -1,0 +1,25 @@
+# Steps written the way a person would, deliberately outside the deterministic
+# parser's phrasing, so the model plans them (with visual grounding) and judges vague outcomes.
+key: WEB-LLM-001
+title: A shopper signs in, picks a plan and archives an item (model-planned)
+platforms: [web]
+setup:
+  launch: true
+steps:
+  - action: Find the page where a shopper can log into their account and go there
+    expected: A sign-in form with email and password fields is shown
+  - action: Put qa@example.com in the email box
+  - action: Fill the password box with secret
+  - action: Submit the login form
+    expected: The shopper is welcomed by name on a dashboard
+  - action: Return to the shop's front page using the link on the page
+    expected: '"Fixture Shop" is shown'
+  - action: Open /features.html
+  - action: From the plan chooser, pick the premium plan
+    expected: '"Plan: Premium" is shown'
+  - action: Make sure the upcoming confirmation dialog will be accepted
+  - action: Archive the item
+    expected: '"Item archived" is shown'
+invariants:
+  - kind: noCrash
+  - kind: stayedInScope

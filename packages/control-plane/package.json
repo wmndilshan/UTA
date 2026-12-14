@@ -1,0 +1,23 @@
+{
+  "name": "@uta/control-plane",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@langchain/core": "^1.2.7",
+    "@langchain/langgraph": "^1.4.9",
+    "@langchain/langgraph-checkpoint-sqlite": "^1.1.0",
+    "@uta/core": "workspace:*",
+    "@uta/llm": "workspace:*",
+    "@uta/testgen": "workspace:*",
+    "pngjs": "^7.0.0",
+    "zod": "^3.25.76",
+    "@uta/tools": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/pngjs": "^6.0.5"
+  }
+}

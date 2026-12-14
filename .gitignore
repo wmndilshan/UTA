@@ -1,0 +1,49 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Environment / secrets
+.env
+.env.local
+.env.*.local
+*.pem
+
+# Build / TypeScript
+dist/
+build/
+*.tsbuildinfo
+.next/
+out/
+
+# Android fixture builds
+fixtures/android/**/build/
+fixtures/android/**/.gradle/
+fixtures/android/**/local.properties
+*.apk
+*.aab
+
+# Runtime outputs (regenerated)
+.runs/
+.uta/
+.uta-state/
+artifacts/
+coverage/
+playwright-report/
+test-results/
+
+# Logs / OS / editors
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+.claude/
+.cursor/
+*.swp
+*~
+
+# Misc
+*.tmp
+*.bak
+.cache/

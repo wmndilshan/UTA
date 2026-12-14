@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Apex CRM — Enterprise Leads & Accounts</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; background: #f8fafc; color: #1e293b; }
+    header { background: #0f172a; color: white; padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; }
+    h1 { margin: 0; font-size: 1.25rem; }
+    main { padding: 2rem; max-width: 1200px; margin: 0 auto; }
+    .toolbar { display: flex; gap: 1rem; margin-bottom: 1.5rem; align-items: center; }
+    input, select, button { padding: 0.6rem 1rem; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 0.9rem; }
+    button { background: #2563eb; color: white; border: none; cursor: pointer; font-weight: 500; }
+    button:hover { background: #1d4ed8; }
+    button.secondary { background: #e2e8f0; color: #334155; }
+    button.secondary:hover { background: #cbd5e1; }
+    button.danger { background: #ef4444; }
+    table { width: 100%; border-collapse: collapse; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    th, td { padding: 0.9rem 1rem; text-align: left; border-bottom: 1px solid #f1f5f9; }
+    th { background: #f8fafc; font-weight: 600; color: #64748b; font-size: 0.85rem; text-transform: uppercase; }
+    .badge { display: inline-block; padding: 0.2rem 0.6rem; border-radius: 9999px; font-size: 0.75rem; font-weight: 600; }
+    .badge-lead { background: #dbeafe; color: #1e40af; }
+    .badge-qualified { background: #dcfce7; color: #166534; }
+    .toast { display: none; position: fixed; bottom: 2rem; right: 2rem; padding: 1rem 1.5rem; background: #10b981; color: white; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); font-weight: 500; }
+    .toast.error { background: #ef4444; }
+    .modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); align-items: center; justify-content: center; z-index: 100; }
+    .modal { background: white; padding: 2rem; border-radius: 12px; width: 450px; }
+    .form-group { margin-bottom: 1rem; }
+    .form-group label { display: block; margin-bottom: 0.4rem; font-weight: 500; font-size: 0.85rem; }
+    .form-group input, .form-group select { width: 100%; box-sizing: border-box; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Apex CRM &mdash; Enterprise Leads</h1>
+    <div><span class="badge badge-qualified">Active Organization</span></div>
+  </header>
+
+  <main>
+    <div class="toolbar">
+      <input type="text" id="search-leads" data-testid="search-leads" placeholder="Search leads by name or company...">
+      <button id="btn-add-lead" data-testid="btn-add-lead">Add New Lead</button>
+      <button id="btn-bulk-archive" class="secondary" data-testid="btn-bulk-archive">Bulk Archive</button>
+      <button id="btn-quick-convert" class="secondary" data-testid="btn-quick-convert">Quick Convert</button>
+    </div>
+
+    <table id="leads-table">
+      <thead>
+        <tr>
+          <th>Lead Name</th>
+          <th>Company</th>
+          <th>Email</th>
+          <th>Status</th>
+          <th>Value</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="leads-body">
+        <tr>
+          <td><strong>Elena Rostova</strong></td>
+          <td>Cyberdyne Systems</td>
+          <td>elena@cyberdyne.io</td>
+          <td><span class="badge badge-lead">New Lead</span></td>
+          <td>$45,000</td>
+          <td><button class="secondary" data-testid="btn-contact-elena">Contact</button></td>
+        </tr>
+        <tr>
+          <td><strong>Marcus Chen</strong></td>
+          <td>Nexus Logistics</td>
+          <td>mchen@nexuslog.com</td>
+          <td><span class="badge badge-qualified">Qualified</span></td>
+          <td>$120,000</td>
+          <td><button class="secondary" data-testid="btn-contact-marcus">Contact</button></td>
+        </tr>
+      </tbody>
+    </table>
+  </main>
+
+  <!-- Modal for Creating Lead -->
+  <div id="lead-modal" class="modal-backdrop">
+    <div class="modal">
+      <h2>Add New Enterprise Lead</h2>
+      <div class="form-group">
+        <label for="lead-name">Full Name *</label>
+        <input type="text" id="lead-name" data-testid="lead-name" placeholder="e.g. Sarah Connor">
+      </div>
+      <div class="form-group">
+        <label for="lead-company">Company Name *</label>
+        <input type="text" id="lead-company" data-testid="lead-company" placeholder="e.g. Skynet Tech">
+      </div>
+      <div class="form-group">
+        <label for="lead-email">Business Email *</label>
+        <input type="email" id="lead-email" data-testid="lead-email" placeholder="sarah@skynet.com">
+      </div>
+      <div class="form-group">
+        <label for="lead-value">Deal Value ($) *</label>
+        <input type="number" id="lead-value" data-testid="lead-value" placeholder="50000">
+      </div>
+      <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.5rem;">
+        <button id="btn-modal-cancel" class="secondary">Cancel</button>
+        <button id="btn-modal-save" data-testid="btn-modal-save">Save Lead</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" data-testid="toast"></div>
+
+  <script>
+    // In-memory leads storage
+    // SEEDED DEFECT 1: Silent persistence defect - lead is kept in transient JS array only,
+    // NOT persisted to localStorage/server. When page is refreshed, transient leads disappear!
+    const defaultLeads = [
+      { name: "Elena Rostova", company: "Cyberdyne Systems", email: "elena@cyberdyne.io", status: "New Lead", value: "$45,000" },
+      { name: "Marcus Chen", company: "Nexus Logistics", email: "mchen@nexuslog.com", status: "Qualified", value: "$120,000" }
+    ];
+
+    let currentLeads = [...defaultLeads];
+
+    function renderLeads(leads) {
+      const tbody = document.getElementById("leads-body");
+      if (leads.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #94a3b8;">No matching leads found</td></tr>';
+        return;
+      }
+      tbody.innerHTML = leads.map(l => `
+        <tr>
+          <td><strong>${l.name}</strong></td>
+          <td>${l.company}</td>
+          <td>${l.email}</td>
+          <td><span class="badge ${l.status === 'Qualified' ? 'badge-qualified' : 'badge-lead'}">${l.status}</span></td>
+          <td>${l.value}</td>
+          <td><button class="secondary">Contact</button></td>
+        </tr>
+      `).join("");
+    }
+
+    function showToast(msg, isError = false) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.className = isError ? "toast error" : "toast";
+      t.style.display = "block";
+      setTimeout(() => { t.style.display = "none"; }, 3000);
+    }
+
+    // Modal controls
+    document.getElementById("btn-add-lead").addEventListener("click", () => {
+      document.getElementById("lead-modal").style.display = "flex";
+    });
+    document.getElementById("btn-modal-cancel").addEventListener("click", () => {
+      document.getElementById("lead-modal").style.display = "none";
+    });
+
+    // Save lead
+    document.getElementById("btn-modal-save").addEventListener("click", async () => {
+      const name = document.getElementById("lead-name").value.trim();
+      const company = document.getElementById("lead-company").value.trim();
+      const email = document.getElementById("lead-email").value.trim();
+      const value = document.getElementById("lead-value").value.trim();
+
+      if (!name || !company || !email) {
+        showToast("Please fill all required fields", true);
+        return;
+      }
+
+      // Simulate API call
+      try {
+        await fetch("/api/leads", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name, company, email, value: `$${value}` })
+        }).catch(() => undefined);
+      } catch (e) {}
+
+      // Add to transient view only (DEFECT 1: not saved durably)
+      currentLeads.push({
+        name,
+        company,
+        email,
+        status: "New Lead",
+        value: value ? `$${Number(value).toLocaleString()}` : "$0"
+      });
+
+      renderLeads(currentLeads);
+      document.getElementById("lead-modal").style.display = "none";
+      showToast("Lead created successfully!");
+    });
+
+    // SEEDED DEFECT 2: API/UI Status Mismatch on Bulk Archive
+    // Backend returns 500 Internal Server Error, but UI displays positive success toast!
+    document.getElementById("btn-bulk-archive").addEventListener("click", async () => {
+      try {
+        await fetch("/api/leads/archive", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "archive_all" })
+        }).catch(() => undefined);
+      } catch (e) {}
+
+      // UI erroneously shows positive confirmation despite backend 500!
+      showToast("Archived 2 leads successfully!");
+    });
+
+    // SEEDED DEFECT 3: Duplicate request defect on Quick Convert
+    // Single click accidentally fires duplicate rapid POST requests
+    document.getElementById("btn-quick-convert").addEventListener("click", async () => {
+      const payload = JSON.stringify({ leadId: "lead-elena", convertTo: "account" });
+      // Duplicate rapid requests
+      fetch("/api/leads/convert", { method: "POST", headers: { "Content-Type": "application/json" }, body: payload }).catch(() => undefined);
+      fetch("/api/leads/convert", { method: "POST", headers: { "Content-Type": "application/json" }, body: payload }).catch(() => undefined);
+
+      showToast("Lead Elena converted to Enterprise Account!");
+    });
+
+    // Search filter (Healthy Control)
+    document.getElementById("search-leads").addEventListener("input", (e) => {
+      const q = e.target.value.toLowerCase();
+      const filtered = currentLeads.filter(l => l.name.toLowerCase().includes(q) || l.company.toLowerCase().includes(q));
+      renderLeads(filtered);
+    });
+  </script>
+</body>
+</html>
+

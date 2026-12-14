@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Infinite Scroll Catalog</title>
+<style>
+body{font:16px sans-serif;margin:0}main{max-width:720px;margin:auto;padding:1rem}
+#items{display:flex;flex-direction:column;gap:8px}.card{border:1px solid #999;padding:16px;text-align:left;cursor:pointer}
+#sentinel{height:24px;margin:24px 0;color:#666}
+</style>
+</head>
+<body>
+<main>
+  <h1>Infinite Scroll Catalog</h1>
+  <p id="progress" role="status"></p>
+  <section id="items" aria-label="Catalog records"></section>
+  <div id="sentinel" data-testid="scroll-sentinel">Loading more…</div>
+</main>
+<script>
+const records=Array.from({length:50},(_,i)=>({id:`record-${i+1}`,title:'Scroll Item '+(i+1)}))
+let shown=10
+const items=document.getElementById('items')
+function render(){
+  items.innerHTML=''
+  records.slice(0,shown).forEach(r=>{
+    const card=document.createElement('button')
+    card.className='card';card.type='button'
+    card.dataset.testid='record-card'
+    card.dataset.recordId=r.id
+    card.setAttribute('aria-label',r.title+' '+r.id)
+    card.textContent=r.title+' ('+r.id+')'
+    card.onclick=()=>location.href='/long-horizon-detail.html?id='+encodeURIComponent(r.id)
+    items.append(card)
+  })
+  document.getElementById('progress').textContent=`Loaded ${shown} of ${records.length}`
+  document.getElementById('sentinel').style.display=shown>=records.length?'none':'block'
+}
+function maybeLoad(){
+  if(shown>=records.length)return
+  const sentinel=document.getElementById('sentinel')
+  const rect=sentinel.getBoundingClientRect()
+  if(rect.top<window.innerHeight+40){shown=Math.min(shown+10,records.length);render()}
+}
+window.addEventListener('scroll',()=>maybeLoad(),{passive:true})
+window.addEventListener('wheel',()=>maybeLoad(),{passive:true})
+render()
+// Kick lazy-load if the sentinel is already in view after first paint.
+requestAnimationFrame(()=>maybeLoad())
+setInterval(()=>maybeLoad(),400)
+</script>
+</body>
+</html>

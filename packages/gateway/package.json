@@ -1,0 +1,19 @@
+{
+  "name": "@uta/gateway",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@uta/core": "workspace:*",
+    "@uta/testgen": "workspace:*",
+    "@uta/code-intel": "workspace:*",
+    "@uta/reporting": "workspace:*",
+    "zod": "^3.25.76",
+    "@uta/control-plane": "workspace:*",
+    "@uta/llm": "workspace:*",
+    "@uta/tools": "workspace:*"
+  }
+}

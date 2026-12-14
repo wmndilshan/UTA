@@ -1,0 +1,20 @@
+# Mixed case: plain-language steps (read deterministically) plus structured checks.
+key: WEB-LOGIN-001
+title: Sign in with valid credentials
+platforms: [web]
+tags: [regression, auth]
+setup:
+  launch: true
+steps:
+  - action: Tap "Sign in"
+    expected: '"Email" and "Password" are shown'
+  - action: Enter email
+    data: qa@example.com
+  - action: Type "secret" into Password
+  - action: Tap "Sign in" button
+    expected: '"Welcome, qa" is displayed'
+    expect:
+      - kind: locationMatches
+        pattern: /dashboard$
+invariants:
+  - kind: noCrash

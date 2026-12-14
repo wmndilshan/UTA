@@ -1,0 +1,87 @@
+import { createServer, type Server } from "node:http"
+import { readFileSync, mkdirSync, mkdtempSync, unlinkSync, writeFileSync } from "node:fs"
+import { execFile } from "node:child_process"
+import { promisify } from "node:util"
+import { resolve } from "node:path"
+import { tmpdir } from "node:os"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { exportDefectRegressionScript } from "../../testgen/src"
+
+let server: Server
+let baseUrl = ""
+const modeFile = resolve(mkdtempSync(`${tmpdir()}/uta-red-green-`), "mode")
+const execFileAsync = promisify(execFile)
+
+const complexHtml = readFileSync(resolve(__dirname, "../../../fixtures/web/complex-app.html"), "utf8")
+const correctedHtml = complexHtml.replace(
+  /const isCorrected = [^;]+;/,
+  "const isCorrected = true; // generated red-green corrected variant",
+)
+
+beforeAll(async () => {
+  server = createServer((req, res) => {
+    if (req.url?.startsWith("/inventory")) {
+      const currentMode = readFileSync(modeFile, "utf8")
+      res.writeHead(200, { "content-type": "text/html" }).end(currentMode === "corrected" ? correctedHtml : complexHtml)
+      return
+    }
+    res.writeHead(404).end("not found")
+  })
+  await new Promise<void>(resolveListen => server.listen(0, "127.0.0.1", resolveListen))
+  const address = server.address() as { port: number }
+  baseUrl = `http://127.0.0.1:${address.port}`
+  writeFileSync(modeFile, "defective")
+})
+
+afterAll(async () => {
+  await new Promise<void>(resolveClose => server.close(() => resolveClose()))
+})
+
+describe("generated Playwright red/green regression", () => {
+  it("runs the same exporter output against defective and corrected variants", async () => {
+    const script = exportDefectRegressionScript({
+      defect: {
+        id: "generated-negative-price",
+        kind: "boundary_validation_bypass",
+        title: "Negative price must be rejected",
+        severity: "high",
+        status: "confirmed",
+        description: "A negative price must show the price validation message.",
+      },
+      targetUrl: `${baseUrl}/inventory`,
+      reproductionSteps: [
+        { action: "Enter product name", do: { type: "typeText", target: { role: "textbox", name: "prod-name" }, text: "Generated Widget", clear: true, submit: false } },
+        { action: "Enter negative price", do: { type: "typeText", target: { role: "spinbutton", name: "prod-price" }, text: "-50.00", clear: true, submit: false } },
+        { action: "Submit", do: { type: "tap", target: { role: "button", name: "Save Product" } }, expect: [{ kind: "visible", query: { text: "Price must be greater than 0" } }] },
+      ],
+    })
+    const evidenceDir = resolve(__dirname, "../../../docs/audits/uta-post-audit-remediation/evidence")
+    mkdirSync(evidenceDir, { recursive: true })
+    const scriptPath = resolve(__dirname, "generated-negative-price.spec.ts")
+    writeFileSync(scriptPath, script)
+    writeFileSync(resolve(evidenceDir, "generated-negative-price.spec.ts"), script)
+
+    const runner = resolve(__dirname, "../node_modules/.bin/playwright")
+    const run = async (variant: "defective" | "corrected") => {
+      writeFileSync(modeFile, variant)
+      try {
+        const result = await execFileAsync(runner, ["test", scriptPath, "--reporter=line"], {
+          cwd: resolve(__dirname, ".."),
+          env: { ...process.env, CI: "1" },
+          encoding: "utf8",
+        })
+        return { passed: true, output: `${result.stdout}${result.stderr}` }
+      } catch (error) {
+        const err = error as { stdout?: string; stderr?: string; status?: number }
+        return { passed: false, output: `${err.stdout ?? ""}${err.stderr ?? ""}`, status: err.status }
+      }
+    }
+
+    const red = await run("defective")
+    const green = await run("corrected")
+    unlinkSync(scriptPath)
+    expect(red.passed).toBe(false)
+    expect(red.output).toContain("generated-negative-price")
+    expect(green.passed).toBe(true)
+  }, 60_000)
+})

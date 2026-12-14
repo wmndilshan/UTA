@@ -1,0 +1,25 @@
+{
+  "name": "@uta/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@uta/core": "workspace:*",
+    "@uta/llm": "workspace:*",
+    "@uta/reporting": "workspace:*",
+    "@uta/adapter-web": "workspace:*",
+    "@uta/adapter-android": "workspace:*",
+    "@uta/adapter-ios": "workspace:*",
+    "@uta/code-intel": "workspace:*",
+    "@uta/testgen": "workspace:*",
+    "@uta/control-plane": "workspace:*",
+    "@uta/gateway": "workspace:*",
+    "commander": "^13.1.0",
+    "dotenv": "^16.4.7",
+    "@uta/tools": "workspace:*"
+  },
+  "exports": {
+    "./compose": "./src/compose.ts",
+    "./env": "./src/env.ts"
+  }
+}

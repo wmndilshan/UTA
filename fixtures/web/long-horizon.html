@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Long Horizon Catalog</title><style>
+body{font:16px sans-serif;margin:2rem;background:#f7f7f7}main{max-width:900px;margin:auto}#items{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}.card{background:white;border:1px solid #bbb;border-radius:6px;padding:16px;text-align:left;cursor:pointer}.card:hover{border-color:#2563eb}button{padding:10px 16px;margin:18px 8px 18px 0}.meta{color:#555}
+</style></head>
+<body><main><h1>Catalog</h1><p id="progress" role="status"></p><section id="items" aria-label="Catalog records"></section><button id="load-more" type="button">Load More</button><button id="next" type="button">Next page</button><p id="message"></p></main>
+<script>
+const records=Array.from({length:50},(_,i)=>({id:`record-${i+1}`,title:i===6||i===26?'Popular Item':'Catalog Item '+(i+1),merchant:'Merchant '+((i%9)+1),price:(i+1)*11,description:i===18?'':'Verified detail for record '+(i+1)}))
+let shown=10; let page=1
+function render(){const items=document.getElementById('items');items.innerHTML='';records.slice(0,shown).forEach(r=>{const card=document.createElement('button');card.className='card';card.type='button';card.dataset.recordId=r.id;card.dataset.testid='record-card';card.setAttribute('aria-label',r.title+' '+r.id);card.innerHTML=`<strong>${r.title}</strong><span class="meta">${r.merchant}</span>`;card.onclick=()=>location.href='/long-horizon-detail.html?id='+encodeURIComponent(r.id);items.append(card)});document.getElementById('progress').textContent=`Loaded ${Math.min(shown,records.length)} of ${records.length}`;document.getElementById('load-more').disabled=shown>=records.length;document.getElementById('next').disabled=shown>=records.length}
+document.getElementById('load-more').onclick=()=>{if(shown<40){shown=Math.min(shown+10,records.length);render()}else{document.getElementById('message').textContent='No additional records available';document.getElementById('load-more').dataset.stalled='true'}}
+document.getElementById('next').onclick=()=>{page++;shown=Math.min(records.length,page*10);render()};render()
+</script></body></html>

@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Coupon</title></head>
+<body>
+  <label for="code">Coupon code</label>
+  <input id="code" data-testid="coupon-code">
+  <button onclick="document.getElementById('result').textContent = document.getElementById('code').value === 'SAVE10' ? 'Code accepted' : 'Invalid code'">Check code</button>
+  <p id="result"></p>
+</body></html>

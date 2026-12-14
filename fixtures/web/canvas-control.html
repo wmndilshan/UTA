@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Canvas Device Control Panel</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 24px; background: #0f172a; color: #f8fafc; text-align: center; }
+    canvas { background: #1e293b; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.5); cursor: pointer; }
+    #status-badge { display: inline-block; padding: 8px 16px; border-radius: 9999px; margin-top: 16px; font-weight: 600; font-size: 14px; background: #334155; }
+    .badge-on { background: #15803d !important; color: #fff; }
+  </style>
+</head>
+<body>
+  <h1>Industrial Switch Console</h1>
+  <p>Interactive graphical hardware switch (no DOM accessibility tree exposure)</p>
+
+  <canvas id="control-canvas" data-testid="control-canvas" width="320" height="160"></canvas>
+
+  <div>
+    <div id="status-badge">System Status: <span id="status-text">Standby</span></div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("control-canvas");
+    const ctx = canvas.getContext("2d");
+    let isPowerOn = false;
+
+    function renderCanvas() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Draw bezel
+      ctx.fillStyle = "#334155";
+      ctx.fillRect(20, 20, 280, 120);
+
+      // Draw toggle button at center [x: 100 to 220, y: 50 to 110]
+      ctx.fillStyle = isPowerOn ? "#22c55e" : "#ef4444";
+      ctx.fillRect(100, 50, 120, 60);
+
+      // Draw text on canvas
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 16px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(isPowerOn ? "POWER: ON" : "POWER: OFF", 160, 80);
+    }
+
+    renderCanvas();
+
+    canvas.addEventListener("click", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+
+      // Check click inside button bounding box [100..220, 50..110]
+      if (x >= 100 && x <= 220 && y >= 50 && y <= 110) {
+        isPowerOn = !isPowerOn;
+        renderCanvas();
+        const badge = document.getElementById("status-badge");
+        const statusText = document.getElementById("status-text");
+        if (isPowerOn) {
+          badge.classList.add("badge-on");
+          statusText.textContent = "Online";
+        } else {
+          badge.classList.remove("badge-on");
+          statusText.textContent = "Standby";
+        }
+      }
+    });
+  </script>
+</body>
+</html>

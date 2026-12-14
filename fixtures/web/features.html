@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Features · Fixture Shop</title>
+<style>
+  .menu .items { display: none; } .menu:hover .items { display: block; }
+  [role=listbox] { display: none; border: 1px solid #ccc; } [role=listbox].open { display: block; }
+</style></head>
+<body>
+<main>
+  <h1>Feature lab</h1>
+
+  <section aria-label="Frames">
+    <iframe src="/frame-child.html" title="Coupon form" style="width:420px;height:160px;border:1px solid #999"></iframe>
+  </section>
+
+  <section aria-label="Shadow">
+    <promo-banner></promo-banner>
+  </section>
+
+  <section aria-label="Tabs">
+    <a href="/about.html" target="_blank">Open about in new tab</a>
+  </section>
+
+  <section aria-label="Dialogs">
+    <button onclick="document.getElementById('archive').textContent = confirm('Archive this item?') ? 'Item archived' : 'Archive cancelled'">Archive item</button>
+    <p id="archive"></p>
+    <button onclick="const n = prompt('New name?'); document.getElementById('rename').textContent = n ? 'Renamed to ' + n : 'Rename cancelled'">Rename item</button>
+    <p id="rename"></p>
+  </section>
+
+  <section aria-label="Upload">
+    <label for="attachment">Attachment</label>
+    <input id="attachment" type="file" onchange="document.getElementById('picked').textContent = 'Selected: ' + [...this.files].map(f => f.name).join(', ')">
+    <p id="picked"></p>
+  </section>
+
+  <section aria-label="Hover">
+    <div class="menu"><span tabindex="0">Products</span><div class="items"><a href="/about.html">Laptops</a></div></div>
+  </section>
+
+  <section aria-label="Dropdowns">
+    <label for="country">Country</label>
+    <select id="country" onchange="document.getElementById('country-out').textContent = 'Country: ' + this.value">
+      <option value="">Choose…</option><option>Sri Lanka</option><option>Japan</option>
+    </select>
+    <p id="country-out"></p>
+    <div role="combobox" aria-label="Plan" tabindex="0" onclick="document.getElementById('plans').classList.toggle('open')">Choose a plan</div>
+    <div role="listbox" id="plans">
+      <div role="option" onclick="document.getElementById('plan-out').textContent = 'Plan: Basic'; this.parentNode.classList.remove('open')">Basic</div>
+      <div role="option" onclick="document.getElementById('plan-out').textContent = 'Plan: Premium'; this.parentNode.classList.remove('open')">Premium</div>
+    </div>
+    <p id="plan-out"></p>
+  </section>
+
+  <section aria-label="Files">
+    <a href="/files/report.txt" download="report.txt">Download report</a>
+  </section>
+
+  <section aria-label="Outside">
+    <a href="https://example.org/docs">External docs</a>
+  </section>
+</main>
+<script>
+  customElements.define("promo-banner", class extends HTMLElement {
+    connectedCallback() {
+      const root = this.attachShadow({ mode: "open" })
+      root.innerHTML = '<button data-testid="show-promo">Show promo</button><p class="out"></p>'
+      root.querySelector("button").addEventListener("click", () => { root.querySelector(".out").textContent = "Promo shown" })
+    }
+  })
+</script>
+</body></html>

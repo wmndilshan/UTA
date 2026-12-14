@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/root"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent">
+
+  <!-- Dashboard -->
+  <ScrollView
+    android:id="@+id/screen_dashboard"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <LinearLayout
+      android:orientation="vertical"
+      android:padding="16dp"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content">
+      <TextView android:id="@+id/dashboard_title" android:text="Dashboard" android:textSize="22sp" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+      <Button android:id="@+id/nav_forms" android:text="Forms" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+      <Button android:id="@+id/nav_list" android:text="Search and List" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+      <Button android:id="@+id/nav_crud" android:text="CRUD" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+      <Button android:id="@+id/nav_settings" android:text="Settings" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+      <Button android:id="@+id/nav_async" android:text="Async State" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+      <Button android:id="@+id/nav_crash" android:text="Crash Fixture" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+      <Button android:id="@+id/nav_defects" android:text="Defect Fixtures" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    </LinearLayout>
+  </ScrollView>
+
+  <!-- Forms -->
+  <ScrollView android:id="@+id/screen_forms" android:visibility="gone" android:layout_width="match_parent" android:layout_height="match_parent">
+    <LinearLayout android:orientation="vertical" android:padding="16dp" android:layout_width="match_parent" android:layout_height="wrap_content">
+      <TextView android:id="@+id/forms_title" android:text="Forms" android:textSize="22sp" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+      <EditText android:id="@+id/input_name" android:hint="Name (required)" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+      <EditText android:id="@+id/input_qty" android:hint="Quantity" android:inputType="number" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+      <Button android:id="@+id/btn_submit_form" android:text="Submit Form" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+      <TextView android:id="@+id/form_status" android:text="" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+      <Button android:id="@+id/btn_back_forms" android:text="Back" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    </LinearLayout>
+  </ScrollView>
+
+  <!-- Search/List -->
+  <LinearLayout android:id="@+id/screen_list" android:visibility="gone" android:orientation="vertical" android:padding="16dp" android:layout_width="match_parent" android:layout_height="match_parent">
+    <TextView android:id="@+id/list_title" android:text="Search and List" android:textSize="22sp" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    <EditText android:id="@+id/input_search" android:hint="Search" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    <ListView android:id="@+id/item_list" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"/>
+    <Button android:id="@+id/btn_back_list" android:text="Back" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+  </LinearLayout>
+
+  <!-- CRUD -->
+  <ScrollView android:id="@+id/screen_crud" android:visibility="gone" android:layout_width="match_parent" android:layout_height="match_parent">
+    <LinearLayout android:orientation="vertical" android:padding="16dp" android:layout_width="match_parent" android:layout_height="wrap_content">
+      <TextView android:id="@+id/crud_title" android:text="CRUD" android:textSize="22sp" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+      <EditText android:id="@+id/input_record" android:hint="Record name" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+      <Button android:id="@+id/btn_create" android:text="Create" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+      <Button android:id="@+id/btn_update" android:text="Update First" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+      <Button android:id="@+id/btn_delete" android:text="Delete First" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+      <TextView android:id="@+id/crud_status" android:text="Records: 0" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+      <Button android:id="@+id/btn_back_crud" android:text="Back" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    </LinearLayout>
+  </ScrollView>
+
+  <!-- Settings -->
+  <LinearLayout android:id="@+id/screen_settings" android:visibility="gone" android:orientation="vertical" android:padding="16dp" android:layout_width="match_parent" android:layout_height="match_parent">
+    <TextView android:id="@+id/settings_title" android:text="Settings" android:textSize="22sp" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    <Switch android:id="@+id/toggle_feature" android:text="Feature enabled" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    <TextView android:id="@+id/settings_status" android:text="Feature: off" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    <Button android:id="@+id/btn_back_settings" android:text="Back" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+  </LinearLayout>
+
+  <!-- Async -->
+  <LinearLayout android:id="@+id/screen_async" android:visibility="gone" android:orientation="vertical" android:padding="16dp" android:layout_width="match_parent" android:layout_height="match_parent">
+    <TextView android:id="@+id/async_title" android:text="Async State" android:textSize="22sp" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    <Button android:id="@+id/btn_load" android:text="Load Data" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    <ProgressBar android:id="@+id/progress" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+    <TextView android:id="@+id/async_status" android:text="Idle" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    <Button android:id="@+id/btn_back_async" android:text="Back" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+  </LinearLayout>
+
+  <!-- Crash -->
+  <LinearLayout android:id="@+id/screen_crash" android:visibility="gone" android:orientation="vertical" android:padding="16dp" android:layout_width="match_parent" android:layout_height="match_parent">
+    <TextView android:id="@+id/crash_title" android:text="Crash Fixture" android:textSize="22sp" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    <TextView android:text="Test-only intentional crash. Do not use in production." android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    <Button android:id="@+id/btn_crash" android:text="Trigger Test Crash" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    <Button android:id="@+id/btn_back_crash" android:text="Back" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+  </LinearLayout>
+
+  <!-- Defects -->
+  <LinearLayout android:id="@+id/screen_defects" android:visibility="gone" android:orientation="vertical" android:padding="16dp" android:layout_width="match_parent" android:layout_height="wrap_content">
+    <TextView android:id="@+id/defects_title" android:text="Defect Fixtures" android:textSize="22sp" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    <EditText android:id="@+id/input_total_base" android:hint="Base amount" android:inputType="number" android:text="100" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    <EditText android:id="@+id/input_total_tax" android:hint="Tax" android:inputType="number" android:text="10" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    <Button android:id="@+id/btn_compute_buggy" android:text="Compute Total (seeded bug)" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    <Button android:id="@+id/btn_compute_fixed" android:text="Compute Total (fixed)" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    <TextView android:id="@+id/total_status" android:text="Total: ?" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    <Button android:id="@+id/btn_back_defects" android:text="Back" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+  </LinearLayout>
+</FrameLayout>

@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>KanbanFlow &mdash; Agile Project Board</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; background: #f1f5f9; color: #0f172a; }
+    header { background: #1e293b; color: white; padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; }
+    h1 { margin: 0; font-size: 1.25rem; }
+    main { padding: 1.5rem; max-width: 1300px; margin: 0 auto; }
+    .board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; margin-bottom: 2rem; }
+    .column { background: #e2e8f0; border-radius: 8px; padding: 1rem; min-height: 280px; }
+    .column h3 { margin-top: 0; margin-bottom: 1rem; font-size: 1rem; display: flex; justify-content: space-between; }
+    .card { background: white; padding: 1rem; border-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); margin-bottom: 0.8rem; cursor: grab; user-select: none; }
+    .card.dragging { opacity: 0.5; }
+    .badge { font-size: 0.75rem; padding: 0.2rem 0.5rem; border-radius: 4px; font-weight: 600; }
+    .badge-p1 { background: #fee2e2; color: #991b1b; }
+    .badge-p2 { background: #fef3c7; color: #92400e; }
+    .editor-section { background: white; padding: 1.5rem; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); margin-bottom: 2rem; }
+    .rich-editor { min-height: 120px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0.8rem; outline: none; margin-bottom: 1rem; font-size: 0.95rem; }
+    .rich-editor:focus { border-color: #3b82f6; }
+    .toolbar-btn { background: #f8fafc; border: 1px solid #cbd5e1; padding: 0.4rem 0.8rem; border-radius: 4px; cursor: pointer; font-weight: 600; }
+    button.primary { background: #2563eb; color: white; border: none; padding: 0.6rem 1.2rem; border-radius: 6px; font-weight: 500; cursor: pointer; }
+    button.primary:hover { background: #1d4ed8; }
+    .virtual-section { background: white; padding: 1.5rem; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    .scroll-container { height: 200px; overflow-y: auto; border: 1px solid #cbd5e1; border-radius: 6px; }
+    .table-row { display: flex; justify-content: space-between; padding: 0.6rem 1rem; border-bottom: 1px solid #f1f5f9; }
+    .toast { display: none; position: fixed; bottom: 2rem; right: 2rem; padding: 1rem 1.5rem; background: #10b981; color: white; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>KanbanFlow Project Workspace</h1>
+    <div><span class="badge" style="background: #3b82f6; color: white;">Sprint 14</span></div>
+  </header>
+
+  <main>
+    <h2>Sprint Task Board</h2>
+    <div class="board">
+      <!-- Column 1: To Do -->
+      <div class="column" id="col-todo" data-testid="col-todo">
+        <h3>To Do <span id="count-todo">2</span></h3>
+        <div class="card" id="card-1" data-testid="card-feature" draggable="true">
+          <span class="badge badge-p1">P1</span>
+          <p><strong>Auth OAuth2 Integration</strong></p>
+          <small>Assignee: Alex Mercer</small>
+        </div>
+        <div class="card" id="card-2" data-testid="card-db" draggable="true">
+          <span class="badge badge-p2">P2</span>
+          <p><strong>Database Sharding Setup</strong></p>
+          <small>Assignee: Dev Team</small>
+        </div>
+      </div>
+
+      <!-- Column 2: In Progress -->
+      <div class="column" id="col-progress" data-testid="col-progress">
+        <h3>In Progress <span id="count-progress">1</span></h3>
+        <div class="card" id="card-3" data-testid="card-cache" draggable="true">
+          <span class="badge badge-p2">P2</span>
+          <p><strong>Redis Cache Optimization</strong></p>
+          <small>Assignee: Chris Pratt</small>
+        </div>
+      </div>
+
+      <!-- Column 3: Done -->
+      <div class="column" id="col-done" data-testid="col-done">
+        <h3>Done <span id="count-done">0</span></h3>
+      </div>
+    </div>
+
+    <!-- Rich Text Description Editor -->
+    <div class="editor-section">
+      <h3>Task Description (Rich Text Editor)</h3>
+      <div style="margin-bottom: 0.5rem; display: flex; gap: 0.5rem;">
+        <button type="button" class="toolbar-btn" data-testid="btn-bold" onclick="document.execCommand('bold')">B</button>
+        <button type="button" class="toolbar-btn" data-testid="btn-italic" onclick="document.execCommand('italic')">I</button>
+      </div>
+      <div id="rich-editor" class="rich-editor" data-testid="rich-editor" contenteditable="true">
+        Please verify the <strong>OAuth2 protocol</strong> handles refresh tokens correctly.
+      </div>
+      <button class="primary" id="btn-save-desc" data-testid="btn-save-desc">Save Task Description</button>
+      <div id="saved-desc-output" data-testid="saved-desc-output" style="margin-top: 1rem; color: #475569;"></div>
+    </div>
+
+    <!-- Virtualized Table Section -->
+    <div class="virtual-section">
+      <h3>Sprint Backlog Virtualized Grid (100 Items)</h3>
+      <input type="text" id="filter-backlog" data-testid="filter-backlog" placeholder="Filter backlog items..." style="margin-bottom: 0.8rem; width: 300px; padding: 0.5rem;">
+      <div class="scroll-container" id="scroll-container">
+        <div id="virtual-rows"></div>
+      </div>
+    </div>
+  </main>
+
+  <div id="toast" class="toast" data-testid="toast"></div>
+
+  <script>
+    // Drag and Drop Logic
+    const cards = document.querySelectorAll(".card");
+    const columns = document.querySelectorAll(".column");
+    let draggedCard = null;
+
+    cards.forEach(card => {
+      card.addEventListener("dragstart", () => {
+        draggedCard = card;
+        card.classList.add("dragging");
+      });
+      card.addEventListener("dragend", () => {
+        card.classList.remove("dragging");
+        draggedCard = null;
+      });
+    });
+
+    columns.forEach(col => {
+      col.addEventListener("dragover", (e) => {
+        e.preventDefault();
+      });
+      col.addEventListener("drop", (e) => {
+        e.preventDefault();
+        if (!draggedCard) return;
+
+        // SEEDED DEFECT 4: Broken Drag-and-Drop to "Done" column!
+        // When dropped into "col-done", it rejects the drop and returns card to "col-todo"!
+        if (col.id === "col-done") {
+          document.getElementById("col-todo").appendChild(draggedCard);
+          showToast("Failed to move item to Done (Validation Error)", true);
+          return;
+        }
+
+        col.appendChild(draggedCard);
+        updateCounts();
+        showToast("Task moved successfully!");
+      });
+    });
+
+    function updateCounts() {
+      document.getElementById("count-todo").textContent = document.getElementById("col-todo").querySelectorAll(".card").length;
+      document.getElementById("count-progress").textContent = document.getElementById("col-progress").querySelectorAll(".card").length;
+      document.getElementById("count-done").textContent = document.getElementById("col-done").querySelectorAll(".card").length;
+    }
+
+    // SEEDED DEFECT 5: Rich text editor save failure
+    // When save is clicked, it clears the content or drops formatted text!
+    document.getElementById("btn-save-desc").addEventListener("click", () => {
+      const editor = document.getElementById("rich-editor");
+      // Defect: resets to blank rather than saving content
+      editor.innerHTML = "";
+      document.getElementById("saved-desc-output").innerHTML = "<em>(Description saved as empty)</em>";
+      showToast("Description saved!");
+    });
+
+    // Virtualized rows (100 items)
+    const items = Array.from({ length: 100 }, (_, i) => ({ id: `TASK-${i + 1}`, title: `Backlog Task ${i + 1} - System Module Verification` }));
+
+    function renderVirtualRows(filterText = "") {
+      const container = document.getElementById("virtual-rows");
+      let list = items;
+      if (filterText) {
+        // SEEDED DEFECT 6: Virtual filter index bug for items > 50
+        list = items.filter(it => it.title.toLowerCase().includes(filterText.toLowerCase()));
+        if (filterText.includes("95") || filterText.includes("Task 9")) {
+          // Glitch: returns empty for high indexes
+          list = [];
+        }
+      }
+      if (list.length === 0) {
+        container.innerHTML = '<div style="padding: 1rem; text-align: center; color: #94a3b8;">No tasks matching filter</div>';
+        return;
+      }
+      container.innerHTML = list.map(it => `
+        <div class="table-row" role="row" data-testid="row-${it.id}">
+          <span><strong>${it.id}</strong></span>
+          <span>${it.title}</span>
+          <span class="badge" style="background: #e2e8f0;">Ready</span>
+        </div>
+      `).join("");
+    }
+
+    renderVirtualRows();
+
+    document.getElementById("filter-backlog").addEventListener("input", (e) => {
+      renderVirtualRows(e.target.value);
+    });
+
+    function showToast(msg, isError = false) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.style.background = isError ? "#ef4444" : "#10b981";
+      t.style.display = "block";
+      setTimeout(() => { t.style.display = "none"; }, 2500);
+    }
+  </script>
+</body>
+</html>

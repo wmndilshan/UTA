@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>SaaS Analytics & Team Management</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 24px; background: #f8fafc; color: #0f172a; }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; border-bottom: 1px solid #e2e8f0; padding-bottom: 16px; }
+    .metrics-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+    .metric-card { background: #fff; padding: 20px; border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    .metric-title { font-size: 13px; color: #64748b; font-weight: 600; text-transform: uppercase; }
+    .metric-val { font-size: 24px; font-weight: 700; margin-top: 8px; }
+    .toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    input, select { padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; }
+    .btn { padding: 8px 16px; border-radius: 6px; font-weight: 500; cursor: pointer; border: 1px solid #cbd5e1; background: #fff; }
+    .btn-primary { background: #4f46e5; color: #fff; border-color: #4338ca; }
+    table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    th, td { padding: 12px 16px; text-align: left; border-bottom: 1px solid #e2e8f0; }
+    th { background: #f1f5f9; font-weight: 600; cursor: pointer; }
+    .badge { padding: 4px 8px; border-radius: 9999px; font-size: 12px; font-weight: 600; }
+    .badge-admin { background: #fee2e2; color: #991b1b; }
+    .badge-manager { background: #fef3c7; color: #92400e; }
+    .badge-member { background: #e0e7ff; color: #3730a3; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>SaaS Analytics & Team Management</h1>
+    <div><span>Org: <strong>Acme Global Corp</strong></span></div>
+  </div>
+
+  <div class="metrics-grid">
+    <div class="metric-card">
+      <div class="metric-title">Total Users</div>
+      <div class="metric-val" id="metric-users">1,420</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-title">Monthly Revenue</div>
+      <div class="metric-val" id="metric-mrr">$84,500</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-title">Active Subscriptions</div>
+      <div class="metric-val" id="metric-subs">890</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-title">Churn Rate</div>
+      <div class="metric-val" id="metric-churn">1.2%</div>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <div style="display:flex; gap: 12px; align-items:center;">
+      <input type="text" id="search-input" data-testid="search-input" placeholder="Search team members..." style="width: 250px;" />
+      <select id="role-filter" data-testid="role-filter">
+        <option value="">All Roles</option>
+        <option value="Admin">Admin</option>
+        <option value="Manager">Manager</option>
+        <option value="Member">Member</option>
+      </select>
+    </div>
+    <div>
+      <!-- Seeded Defect 1: No-op Audit Log button -->
+      <button class="btn" id="btn-audit-log" data-testid="btn-audit-log">Download Audit Log</button>
+      <button class="btn btn-primary" id="btn-invite">Invite Member</button>
+    </div>
+  </div>
+
+  <table id="team-table">
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Email</th>
+        <th>Role</th>
+        <th id="th-revenue" data-testid="th-revenue">Annual Revenue ▲</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody id="team-body">
+      <!-- Injected rows -->
+    </tbody>
+  </table>
+
+  <script>
+    const teamMembers = [
+      { name: "Alice Adams", email: "alice@acme.com", role: "Admin", revenue: "$1,000.00", status: "Active" },
+      { name: "Bob Builder", email: "bob@acme.com", role: "Member", revenue: "$150.00", status: "Active" },
+      { name: "Charlie Chaplin", email: "charlie@acme.com", role: "Manager", revenue: "$2,500.00", status: "Active" },
+      { name: "Dana Scully", email: "dana@acme.com", role: "Admin", revenue: "$50.00", status: "Active" },
+      { name: "Evan Wright", email: "evan@acme.com", role: "Member", revenue: "$800.00", status: "Inactive" },
+    ];
+
+    let sortAsc = true;
+
+    function renderTable(list) {
+      const tbody = document.getElementById("team-body");
+      tbody.innerHTML = "";
+      if (list.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#64748b; padding:24px;">No team members found</td></tr>';
+        return;
+      }
+      list.forEach(m => {
+        const badgeClass = m.role === "Admin" ? "badge-admin" : m.role === "Manager" ? "badge-manager" : "badge-member";
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><strong>${m.name}</strong></td>
+          <td>${m.email}</td>
+          <td><span class="badge ${badgeClass}">${m.role}</span></td>
+          <td class="cell-revenue">${m.revenue}</td>
+          <td>${m.status}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    const isCorrected = new URLSearchParams(window.location.search).get("corrected") === "true";
+
+    renderTable(teamMembers);
+
+    // Seeded Defect 1: No-op Audit Log button (Fixed in corrected mode)
+    document.getElementById("btn-audit-log").addEventListener("click", () => {
+      if (isCorrected) {
+        document.getElementById("btn-audit-log").textContent = "Log Downloaded";
+      }
+      // Intentionally does nothing! No download, no DOM mutation, no dialog!
+    });
+
+    // Seeded Defect 2: Search Inaccuracy / Case-sensitive bug (Fixed in corrected mode)
+    document.getElementById("search-input").addEventListener("input", (e) => {
+      const q = e.target.value;
+      if (!q) return renderTable(teamMembers);
+      if (isCorrected) {
+        const qLow = q.toLowerCase();
+        const filtered = teamMembers.filter(m => m.name.toLowerCase().includes(qLow) || m.email.toLowerCase().includes(qLow) || m.role.toLowerCase().includes(qLow));
+        return renderTable(filtered);
+      }
+      // BUG: Searches strictly exact substring; if uppercase string is entered, it doesn't match
+      const filtered = teamMembers.filter(m => m.name.includes(q) || m.email.includes(q) || (q === q.toLowerCase() && m.role.toLowerCase().includes(q)));
+      renderTable(filtered);
+    });
+
+    // Role filter
+    document.getElementById("role-filter").addEventListener("change", (e) => {
+      const r = e.target.value;
+      if (!r) return renderTable(teamMembers);
+      renderTable(teamMembers.filter(m => m.role === r));
+    });
+
+    // Seeded Defect 3: Sorting Lexicographical Glitch on Currency (Fixed in corrected mode)
+    document.getElementById("th-revenue").addEventListener("click", () => {
+      sortAsc = !sortAsc;
+      document.getElementById("th-revenue").textContent = `Annual Revenue ${sortAsc ? '▲' : '▼'}`;
+      const sorted = [...teamMembers].sort((a, b) => {
+        if (isCorrected) {
+          const numA = parseFloat(a.revenue.replace(/[^0-9.-]/g, ""));
+          const numB = parseFloat(b.revenue.replace(/[^0-9.-]/g, ""));
+          return sortAsc ? numA - numB : numB - numA;
+        }
+        // BUG: String comparison on currency!
+        return sortAsc ? a.revenue.localeCompare(b.revenue) : b.revenue.localeCompare(a.revenue);
+      });
+      renderTable(sorted);
+    });
+  </script>
+</body>
+</html>

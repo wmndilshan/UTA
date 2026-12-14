@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Drift · Fixture Shop</title></head>
+<body>
+  <nav><button id="a">Card Promotions</button> <button id="b">Security Hub</button></nav>
+  <p id="out"></p>
+  <script>
+    // A framework re-render that reuses the same DOM nodes for different items.
+    setTimeout(() => { document.getElementById('a').textContent = 'Security Hub'; document.getElementById('b').textContent = 'Card Promotions' }, 3000)
+    for (const b of document.querySelectorAll('button')) b.onclick = () => { document.getElementById('out').textContent = 'Opened ' + b.textContent }
+  </script>
+</body></html>
