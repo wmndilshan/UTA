@@ -69,7 +69,7 @@ export class AndroidDriver implements DeviceDriver {
     const actions = Object.fromEntries(ACTION_TYPES.map(type => [type, "IMPLEMENTED" as CapabilityStatus])) as CapabilityMatrix["actions"]
     for (const type of [
       "navigate", "hover", "uploadFile", "handleNextDialog", "mockRoute", "unmockRoute",
-      "switchTab", "openTab", "closeTab", "clearStorage", "goForward", "reload",
+      "switchTab", "openTab", "closeTab", "clearStorage", "goForward", "reload", "evaluateScript",
     ] as const) {
       actions[type] = "NOT_SUPPORTED"
     }

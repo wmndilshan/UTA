@@ -1,19 +1,23 @@
-import { mkdtempSync } from "node:fs"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { describe, expect, it } from "vitest"
+import { beforeAll, describe, expect, it } from "vitest"
+import { tempDir } from "../../../packages/tools/test/tempDir"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js"
 import { Gateway } from "@uta/gateway"
 import { createMcpServer } from "../src/server"
 
 describe("MCP Server Integration (Model Context Protocol)", () => {
-  const dir = mkdtempSync(join(tmpdir(), "uta-mcp-test-"))
-  const gateway = new Gateway({
-    createDriver: () => { throw new Error("not implemented for unit test") },
-    casesDir: join(dir, "cases"),
-    runsDir: join(dir, "runs"),
-    stateDir: join(dir, "state"),
+  // Built in beforeAll, not in the describe body: a throw during collection would skip teardown.
+  let gateway: Gateway
+
+  beforeAll(() => {
+    const dir = tempDir("uta-mcp-test-")
+    gateway = new Gateway({
+      createDriver: () => { throw new Error("not implemented for unit test") },
+      casesDir: join(dir, "cases"),
+      runsDir: join(dir, "runs"),
+      stateDir: join(dir, "state"),
+    })
   })
 
   it("exposes tools, schemas and handles tool invocations via MCP client transport", async () => {

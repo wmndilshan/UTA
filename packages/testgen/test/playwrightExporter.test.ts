@@ -84,7 +84,7 @@ describe("Milestone G: Executable Playwright TypeScript Regression Test Generati
 
     expect(script).toContain("import { test, expect } from 'playwright/test';")
     expect(script).toContain("test('executes autonomous business workflow', async ({ page }) => {")
-    expect(script).toContain("await page.goto('https://shop.example.com');")
+    expect(script).toContain("await page.goto(process.env.AUT_BASE_URL ?? 'https://shop.example.com');")
     expect(script).toContain("await page.getByTestId('product-name').fill('Wireless Headphones');")
     expect(script).toContain("await page.getByRole('button', { name: 'Save' }).click();")
     expect(script).toContain("await expect(page.getByText('Wireless Headphones')).toBeVisible();")
@@ -118,7 +118,7 @@ describe("Milestone G: Executable Playwright TypeScript Regression Test Generati
 
     expect(script).toContain("REPRODUCIBLE DEFECT REGRESSION TEST")
     expect(script).toContain("Defect ID   : defect-val-bypass-42")
-    expect(script).toContain("await page.goto('https://shop.example.com/checkout');")
+    expect(script).toContain("await page.goto(process.env.AUT_BASE_URL ?? 'https://shop.example.com/checkout');")
     expect(script).toContain("await expect(page.getByTestId('qty-input')).toHaveAttribute('aria-invalid', 'true');")
   })
 })

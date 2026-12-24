@@ -21,6 +21,8 @@ export interface WorkflowGenerationOptions {
   appId?: string
   disposableEnv?: boolean
   rootNode?: UiNode
+  /** A sign-in that is known to work; without one no valid-login case is generated. */
+  credentials?: { username: string; password: string; successText: string }
 }
 
 export interface GeneratedWorkflowSuite {
@@ -51,6 +53,43 @@ function isField(node: UiNode): boolean {
   return ["textbox", "searchbox", "spinbutton", "combobox"].includes(node.role)
 }
 
+/** The observed form with the most to fill in, if the screen shows one. */
+export function observedForm(root: UiNode): UiNode | undefined {
+  return flatten(root)
+    .filter(node => node.role === "form")
+    .map(form => ({ form, fields: extractFormFieldsFromNode(form).length }))
+    .filter(entry => entry.fields > 0)
+    .sort((a, b) => b.fields - a.fields)[0]?.form
+}
+
+/**
+ * The control that sends a form: one labelled like a submit button, or the only button inside
+ * the form. A form whose sending control cannot be told apart yields none.
+ */
+export function findSubmitButton(within: UiNode): UiNode | undefined {
+  const buttons = flatten(within).filter(node => node.role === "button" && node.enabled)
+  if (buttons.length === 1) return buttons[0]
+  return buttons.find(node =>
+    /^(save|submit|create|add|apply|send|confirm|ok|register|sign up|book|order|update|post|publish)\b/i.test(labelOf(node).trim()),
+  )
+}
+
+/**
+ * A search term taken from the rows the screen shows, and a second one that a correct search
+ * must filter out. Nothing is invented: with fewer than two distinct row labels there is nothing
+ * to look for.
+ */
+export function observedSearchTerms(root: UiNode): { keyword: string; excluded: string } | undefined {
+  const labels: string[] = []
+  for (const row of flatten(root).filter(node => node.role === "row")) {
+    const first = row.children.find(node => node.role === "cell" || node.role === "gridcell")
+    const label = first ? labelOf(first).trim() : ""
+    if (label && label.length <= 60 && !labels.includes(label)) labels.push(label)
+  }
+  const [keyword, excluded] = labels
+  return keyword && excluded ? { keyword, excluded } : undefined
+}
+
 /**
  * Autonomous Business Workflow Generator.
  * Synthesizes executable end-to-end business journeys: CRUD, Search & Filtering,
@@ -74,9 +113,10 @@ export function generateBusinessWorkflows(
   const searchFeature = discovery.features.find(f => f.category === "search_filter")
   const authFeature = discovery.features.find(f => f.category === "auth")
 
-  // Extract form fields if rootNode is provided, or build canonical fields
+  // Extract form fields from the observed form, or build canonical fields when no live UI is supplied
+  const form = options.rootNode ? observedForm(options.rootNode) : undefined
   const fields: FormRule[] = options.rootNode
-    ? extractFormFieldsFromNode(options.rootNode)
+    ? extractFormFieldsFromNode(form ?? options.rootNode).filter(field => field.type !== "select" && field.type !== "checkbox")
     : [
         { fieldId: "sku", name: "SKU", type: "text", required: true, provenance: "observed" },
         { fieldId: "name", name: "Product Name", type: "text", required: true, provenance: "observed" },
@@ -87,7 +127,11 @@ export function generateBusinessWorkflows(
   // ==========================================
   // 1. CRUD WORKFLOWS
   // ==========================================
-  if (crudFeature || fields.length > 0) {
+  // The control that sends the form, taken from the live UI. Without a live UI the canonical
+  // "Save" is kept; with one that shows no sendable control there is no create case to make.
+  const submit = options.rootNode ? (form ? findSubmitButton(form) : findSubmitButton(options.rootNode)) : undefined
+  const submitLabel = options.rootNode ? (submit ? labelOf(submit).trim() : undefined) : "Save"
+  if (submitLabel && (crudFeature || fields.length > 0)) {
     const generatedValues: Record<string, string> = {}
     for (const field of fields) {
       generatedValues[field.fieldId] = dataGen.valueForField(field.name || field.fieldId, field.type, "valid")
@@ -105,7 +149,7 @@ export function generateBusinessWorkflows(
       const val = generatedValues[field.fieldId]!
       const query: ElementQuery = {
         role: (field.type === "number" ? "spinbutton" : "textbox") as any,
-        text: field.name,
+        name: field.name,
       }
 
       createSteps.push({
@@ -122,10 +166,10 @@ export function generateBusinessWorkflows(
 
     // Step B: Submit form
     createSteps.push({
-      action: 'Tap "Save Product" or submit button',
+      action: `Tap "${submitLabel}" to submit`,
       do: {
         type: "tap",
-        target: { role: "button", text: "Save" },
+        target: { role: "button", name: submitLabel },
       },
       expect: [
         { kind: "noCrash" },
@@ -141,7 +185,7 @@ export function generateBusinessWorkflows(
       key: "CRUD-01-CREATE-VERIFY",
       title: `Create new entity "${recordKey}" and verify storage persistence`,
       platforms: [platform],
-      tags: ["crud", "create", "persistence", "business-workflow"],
+      tags: ["crud", "create", "forms", "persistence", "business-workflow"],
       setup: { launch: false },
       steps: createSteps,
       invariants: [{ kind: "noCrash" }, { kind: "no500Errors" }],
@@ -173,7 +217,7 @@ export function generateBusinessWorkflows(
         action: "Save updated changes",
         do: {
           type: "tap",
-          target: { role: "button", text: "Save" },
+          target: { role: "button", name: submitLabel },
         },
         expect: [
           {
@@ -239,7 +283,10 @@ export function generateBusinessWorkflows(
   // ==========================================
   // 2. SEARCH AND FILTER WORKFLOWS
   // ==========================================
-  if (searchFeature || tableFeature) {
+  // A keyword to look for comes from the rows on the screen; with no live UI the sample terms stay.
+  const searchTerms = options.rootNode ? observedSearchTerms(options.rootNode) : { keyword: "Laptop", excluded: "Software" }
+  if ((searchFeature || tableFeature) && searchTerms) {
+    const { keyword, excluded } = searchTerms
     searchFilterCases.push(
       TestCase.parse({
         key: "SEARCH-01-KEYWORD",
@@ -249,18 +296,18 @@ export function generateBusinessWorkflows(
         setup: { launch: false },
         steps: [
           {
-            action: 'Search for "Laptop"',
+            action: `Search for "${keyword}"`,
             do: {
               type: "typeText",
-              text: "Laptop",
+              text: keyword,
               target: { role: "searchbox" },
             },
             expect: [
               {
                 kind: "searchCompleteness",
                 query: { role: "row" },
-                expectedMatches: ["Laptop"],
-                excludedMatches: ["Software"],
+                expectedMatches: [keyword],
+                excludedMatches: [excluded],
               },
             ],
           },
@@ -368,46 +415,51 @@ export function generateBusinessWorkflows(
   // 4. AUTHENTICATION WORKFLOWS
   // ==========================================
   if (authFeature && hasAuthenticationWorkflowEvidence(options.rootNode)) {
-    authCases.push(
-      TestCase.parse({
-        key: "AUTH-01-VALID-LOGIN",
-        title: "Authenticate with valid test credentials and verify session activation",
-        platforms: [platform],
-        tags: ["auth", "login", "session"],
-        setup: { launch: false },
-        steps: [
-          {
-            action: "Enter valid username/email",
-            do: {
-              type: "typeText",
-              text: "admin@enterprise.test",
-              target: { role: "textbox", text: "Email" },
+    // A valid sign-in can only be tested with credentials the user supplied. An invented pair sent
+    // to a real sign-in form tests nothing, fails by construction and can lock an account.
+    if (options.credentials) {
+      const { username, password, successText } = options.credentials
+      authCases.push(
+        TestCase.parse({
+          key: "AUTH-01-VALID-LOGIN",
+          title: "Authenticate with valid test credentials and verify session activation",
+          platforms: [platform],
+          tags: ["auth", "login", "session"],
+          setup: { launch: false },
+          steps: [
+            {
+              action: "Enter valid username/email",
+              do: {
+                type: "typeText",
+                text: username,
+                target: { role: "textbox", text: "Email" },
+              },
             },
-          },
-          {
-            action: "Enter valid password",
-            do: {
-              type: "typeText",
-              text: "AdminSecret!2026",
-              target: { role: "textbox", text: "Password" },
+            {
+              action: "Enter valid password",
+              do: {
+                type: "typeText",
+                text: password,
+                target: { role: "textbox", text: "Password" },
+              },
             },
-          },
-          {
-            action: 'Tap "Sign In" button',
-            do: {
-              type: "tap",
-              target: { role: "button", text: "Sign In" },
+            {
+              action: 'Tap "Sign In" button',
+              do: {
+                type: "tap",
+                target: { role: "button", text: "Sign In" },
+              },
+              expect: [
+                { kind: "textContains", text: successText },
+                { kind: "noCrash" },
+              ],
             },
-            expect: [
-              { kind: "textContains", text: "Logged in as Admin" },
-              { kind: "noCrash" },
-            ],
-          },
-        ],
-        invariants: [{ kind: "noCrash" }],
-        source: "explore",
-      })
-    )
+          ],
+          invariants: [{ kind: "noCrash" }],
+          source: "explore",
+        })
+      )
+    }
 
     authCases.push(
       TestCase.parse({

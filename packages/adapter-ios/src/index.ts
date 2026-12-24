@@ -5,5 +5,6 @@ export {
   type IdbProcessResult,
   CliIdbClient,
   MockIdbClient,
+  idbClientForHost,
 } from "./idbClient"
 export { IDBRecovery } from "./idbRecovery"

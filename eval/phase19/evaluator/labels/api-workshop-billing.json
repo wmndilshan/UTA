@@ -1,0 +1,64 @@
+{
+  "$comment": "Evaluator-only ground truth for api-workshop-billing v1.0.0 (defective variant). Frozen before any UTA run. A prediction's class is the probe's business rule; its location is the request line (method + path, numeric segments read as :id).",
+  "applicationId": "api-workshop-billing",
+  "applicationVersion": "1.0.0",
+  "platform": "api",
+  "spec": "spec/api-workshop-billing.md",
+  "defects": [
+    {
+      "defectId": "billing-quote-total-ignores-discount",
+      "label": "Quote total ignores the discount",
+      "category": "calculation",
+      "rule": "B1",
+      "kind": "arithmetic_total",
+      "aliases": ["incorrect_calculation"],
+      "location": { "route": "POST /api/quotes" },
+      "reference": "Quote of subtotal 100, tax 10, 10% off returns total 100.",
+      "actual": "It returns total 110."
+    },
+    {
+      "defectId": "billing-part-negative-price-accepted",
+      "label": "A part can be created with a negative unit price",
+      "category": "validation",
+      "rule": "B2",
+      "kind": "numeric_boundary",
+      "aliases": [],
+      "location": { "route": "POST /api/parts" },
+      "reference": "unitPrice -3 is refused with 400.",
+      "actual": "It is accepted with 201 and stored."
+    },
+    {
+      "defectId": "billing-unknown-order-server-error",
+      "label": "An unknown order id answers 500 instead of 404",
+      "category": "error_response",
+      "rule": "B3",
+      "kind": "not_found",
+      "aliases": [],
+      "location": { "route": "GET /api/orders/:id" },
+      "reference": "GET /api/orders/999999 returns 404.",
+      "actual": "It returns 500."
+    },
+    {
+      "defectId": "billing-ship-leaves-status-new",
+      "label": "Shipping an order leaves its stored status unchanged",
+      "category": "record_state",
+      "rule": "B4",
+      "kind": "record_state",
+      "aliases": [],
+      "location": { "route": "POST /api/orders/:id/ship" },
+      "reference": "After shipping, GET /api/orders/:id shows status shipped.",
+      "actual": "It still shows status new."
+    },
+    {
+      "defectId": "billing-order-not-persisted",
+      "label": "A created order is answered with 201 but never stored",
+      "category": "persistence",
+      "rule": "B5",
+      "kind": "persistence",
+      "aliases": [],
+      "location": { "route": "POST /api/orders" },
+      "reference": "GET /api/orders/:id returns the order just created.",
+      "actual": "It returns 404."
+    }
+  ]
+}

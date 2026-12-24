@@ -1,17 +1,18 @@
-import { execFileSync } from "node:child_process"
-import { mkdtempSync, readFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { beforeAll, describe, expect, it } from "vitest"
 import { rankChangeCandidates } from "../src/investigation/gitRegression"
 import { runFailureInvestigation } from "../src/investigation/investigationEngine"
 import { normalizeTestOutput } from "@uta/tools"
+import { tempDir } from "../../tools/test/tempDir"
+import { materializeFixture } from "../../tools/test/materializeFixture"
 
-const ROOT = join(process.cwd(), "fixtures/phase14")
+// Disposable copy, made in beforeAll rather than here: a throw during collection skips teardown.
+let root = ""
 
 describe("Phase 14 investigation engine", () => {
   beforeAll(() => {
-    execFileSync("bash", [join(ROOT, "scripts/setup-git-fixtures.sh")], { stdio: "pipe" })
+    root = materializeFixture("phase14")
   })
 
   it("ranks total.js as strong candidate for orderTotal failures", () => {
@@ -29,9 +30,9 @@ describe("Phase 14 investigation engine", () => {
   })
 
   it("investigates fixture A through public engine and classifies functional defect", async () => {
-    const stateDir = mkdtempSync(join(tmpdir(), "uta-p14-inv-a-"))
+    const stateDir = tempDir("uta-p14-inv-a-")
     const report = await runFailureInvestigation({
-      workspaceRoot: join(ROOT, "a-node-api"),
+      workspaceRoot: join(root, "a-node-api"),
       stateDir,
       objective: "Investigate why the tests are failing and identify the root cause",
       executeTests: true,
@@ -47,9 +48,9 @@ describe("Phase 14 investigation engine", () => {
   }, 120_000)
 
   it("compares baseline worktree on fixture C and marks reproduced regression", async () => {
-    const workspace = join(ROOT, "c-git-regression")
+    const workspace = join(root, "c-git-regression")
     const baseline = readFileSync(join(workspace, ".baseline-sha"), "utf8").trim()
-    const stateDir = mkdtempSync(join(tmpdir(), "uta-p14-inv-c-"))
+    const stateDir = tempDir("uta-p14-inv-c-")
     const report = await runFailureInvestigation({
       workspaceRoot: workspace,
       stateDir,
@@ -72,9 +73,9 @@ describe("Phase 14 investigation engine", () => {
   }, 180_000)
 
   it("reports healthy control without inventing defects", async () => {
-    const stateDir = mkdtempSync(join(tmpdir(), "uta-p14-inv-e-"))
+    const stateDir = tempDir("uta-p14-inv-e-")
     const report = await runFailureInvestigation({
-      workspaceRoot: join(ROOT, "e-healthy"),
+      workspaceRoot: join(root, "e-healthy"),
       stateDir,
       objective: "Investigate whether tests are failing",
       executeTests: true,
@@ -85,8 +86,8 @@ describe("Phase 14 investigation engine", () => {
   }, 90_000)
 
   it("reuses memory on second investigation and marks stale after revision concept", async () => {
-    const workspace = join(ROOT, "a-node-api")
-    const stateDir = mkdtempSync(join(tmpdir(), "uta-p14-mem-"))
+    const workspace = join(root, "a-node-api")
+    const stateDir = tempDir("uta-p14-mem-")
     const first = await runFailureInvestigation({
       workspaceRoot: workspace,
       stateDir,

@@ -62,9 +62,17 @@ interface RunFlags extends TargetFlags {
   mode: string
   allowDestructive?: boolean
   interactive?: boolean
+  approvalTimeout?: string
   screens: boolean
   trace?: boolean
   dismissOverlays?: boolean
+}
+
+/** A prompt timeout in ms, when the flag was given; otherwise the human waits for the terminal. */
+function approvalTimeoutMs(value: string | undefined): number | undefined {
+  if (value === undefined) return undefined
+  const ms = Number(value)
+  return Number.isFinite(ms) && ms > 0 ? ms : undefined
 }
 
 async function runOne(testCase: TestCase, target: AppTarget, flags: RunFlags): Promise<RunReport> {
@@ -81,7 +89,7 @@ async function runOne(testCase: TestCase, target: AppTarget, flags: RunFlags): P
     runId,
     mode: RunMode.parse(flags.mode),
     allowDestructive: flags.allowDestructive,
-    human: interactive ? new TerminalHuman() : undefined,
+    human: interactive ? new TerminalHuman({ timeoutMs: approvalTimeoutMs(flags.approvalTimeout) }) : undefined,
     tiers: tiersFromEnv(),
     skills: new SkillStore(join(STATE_DIR, "skills.json")),
     screenshots: flags.screens,
@@ -113,6 +121,7 @@ targetOptions(program.command("run").description("Run test case files (YAML/JSON
   .option("--allow-destructive", "allow destructive steps without asking")
   .option("--no-interactive", "never prompt; unanswerable approvals block the step")
   .option("--interactive", "prompt for approvals and guidance")
+  .option("--approval-timeout <ms>", "a prompt left unanswered this long takes the safe choice (nothing is approved)")
   .option("--no-screens", "skip per-step screenshots")
   .option("--trace", "web: record a Playwright trace")
   .option("--no-dismiss-overlays", "never let recovery close covering pop-ups (fail instead)")
@@ -180,12 +189,15 @@ targetOptions(program.command("autonomous-test").alias("test-app").description("
   .option("--max-actions <n>", "maximum interaction actions", "50")
   .option("--max-cases <n>", "maximum candidate test cases to run", "10")
   .option("--max-time <ms>", "maximum session runtime in ms", "120000")
+  .option("--max-llm-calls <n>", "maximum LLM calls spent on case execution", "15")
+  .option("--max-cost <usd>", "maximum estimated LLM spend on case execution", "1")
   .option("--allow-destructive", "allow destructive steps without asking")
   .option("--workspace <dir>", "authorized workspace for Phase 13 QA tools (git/command/memory)")
   .option("--skip-qa-tools", "disable Phase 13 workspace tool orchestration")
   .option("--resume-from <path>", "resume from autonomous-checkpoint.json or its artifact directory")
+  .option("--approval-timeout <ms>", "a prompt left unanswered this long takes the safe choice (nothing is approved)")
   .option("--json", "output report as JSON")
-  .action(async (flags: TargetFlags & { objective?: string; maxActions: string; maxCases: string; maxTime: string; allowDestructive?: boolean; json?: boolean; workspace?: string; skipQaTools?: boolean; resumeFrom?: string }) => {
+  .action(async (flags: TargetFlags & { objective?: string; maxActions: string; maxCases: string; maxTime: string; maxLlmCalls?: string; maxCost?: string; allowDestructive?: boolean; json?: boolean; workspace?: string; skipQaTools?: boolean; resumeFrom?: string; approvalTimeout?: string }) => {
     const target = targetFrom(flags)
     const { dir } = newRunDir(RUNS_DIR, "autonomous")
     const driver = createDriver(target, new FileArtifactStore(dir))
@@ -198,7 +210,7 @@ targetOptions(program.command("autonomous-test").alias("test-app").description("
         target,
         objective: flags.objective,
         allowDestructive: flags.allowDestructive,
-        human: interactive ? new TerminalHuman() : undefined,
+        human: interactive ? new TerminalHuman({ timeoutMs: approvalTimeoutMs(flags.approvalTimeout) }) : undefined,
         tiers: tiersFromEnv(),
         skills: new SkillStore(join(STATE_DIR, "skills.json")),
         artifactDir: join(dir, "phase11"),
@@ -209,6 +221,8 @@ targetOptions(program.command("autonomous-test").alias("test-app").description("
           maxActions: Number(flags.maxActions),
           maxTestCases: Number(flags.maxCases),
           maxRuntimeMs: Number(flags.maxTime),
+          maxLlmCalls: flags.maxLlmCalls === undefined ? undefined : Number(flags.maxLlmCalls),
+          maxCostUsd: flags.maxCost === undefined ? undefined : Number(flags.maxCost),
         },
         onEvent: flags.json
           ? undefined
@@ -230,6 +244,8 @@ targetOptions(program.command("autonomous-test").alias("test-app").description("
           console.log(`  Defects: ${report.defectDedup.uniqueCount} unique / ${report.defectDedup.totalObservations} observations (dup rate ${report.defectDedup.duplicateRate})`)
         }
         if (report.checkpointPath) console.log(`  Checkpoint: ${report.checkpointPath}`)
+        if (report.sessionArtifacts) console.log(`  Reports: ${report.sessionArtifacts.index} (per-case pages + junit.xml)`)
+        console.log(`  LLM spend: ${report.budgetUsage.llmCalls} calls, ~$${report.budgetUsage.estimatedCostUsd.toFixed(4)} (stopped: ${report.stoppingReason})`)
         console.log(`  Objective completed: ${report.objectiveCompleted}`)
         console.log(`  Report: ${join(dir, "autonomous-report.json")}`)
       }

@@ -1,7 +1,6 @@
-import { mkdtempSync } from "node:fs"
+import { tempDir } from "../../tools/test/tempDir"
 import type { Server } from "node:http"
 import type { AddressInfo } from "node:net"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import {
@@ -29,7 +28,7 @@ import { WebDriver } from "../src"
 import { startFixtureServer } from "../../../fixtures/web/server.mjs"
 
 class TempArtifacts implements ArtifactStore {
-  readonly dir = mkdtempSync(join(tmpdir(), "uta-complex-"))
+  readonly dir = tempDir("uta-complex-")
   pathFor(name: string) { return join(this.dir, name) }
   async put(name: string, data: Buffer | string, kind: ArtifactRef["kind"]): Promise<ArtifactRef> {
     const { writeFileSync } = await import("node:fs")

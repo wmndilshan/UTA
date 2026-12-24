@@ -1,0 +1,71 @@
+{
+  "$comment": "Evaluator-only. Exact source edits that turn the healthy LendLog into its defective variant. Each `find` must occur exactly once in its file; the injector refuses anything else.",
+  "applicationId": "web-lendlog",
+  "defects": [
+    {
+      "defectId": "lendlog-late-fee-rate",
+      "file": "server.mjs",
+      "edits": [
+        {
+          "find": "const fee = Math.min(daysOverdue * store.lateFeePerDay, tool.replacementCost)",
+          "replace": "const fee = Math.min(daysOverdue * 0.25, tool.replacementCost)"
+        }
+      ]
+    },
+    {
+      "defectId": "lendlog-negative-cost-accepted",
+      "file": "server.mjs",
+      "edits": [
+        { "find": "|| replacementCost < 0) {", "replace": ") {" }
+      ]
+    },
+    {
+      "defectId": "lendlog-phone-not-saved",
+      "file": "server.mjs",
+      "edits": [
+        { "find": "  member.phone = changes.phone\n", "replace": "" }
+      ]
+    },
+    {
+      "defectId": "lendlog-active-loan-count",
+      "file": "server.mjs",
+      "edits": [
+        { "find": "const activeLoans = store.loans.filter(loan => !loan.returnedOn).length", "replace": "const activeLoans = store.loans.length" }
+      ]
+    },
+    {
+      "defectId": "lendlog-overdue-filter",
+      "file": "public/app.js",
+      "edits": [
+        {
+          "find": "(state.loanFilter === \"all\" || loan.status === wanted)",
+          "replace": "(state.loanFilter === \"all\" || (state.loanFilter === \"overdue\" ? loan.status !== \"Returned\" : loan.status === wanted))"
+        }
+      ]
+    },
+    {
+      "defectId": "lendlog-tool-sort-reversed",
+      "file": "public/app.js",
+      "edits": [
+        {
+          "find": "const sorted = sortRows(matching, state.toolSort)",
+          "replace": "const sorted = sortRows(matching, { key: state.toolSort.key, dir: state.toolSort.dir === \"desc\" ? \"asc\" : \"desc\" })"
+        }
+      ]
+    },
+    {
+      "defectId": "lendlog-export-noop",
+      "file": "public/app.js",
+      "edits": [
+        { "find": "  downloadCsv(lines, \"members.csv\")\n", "replace": "  return\n" }
+      ]
+    },
+    {
+      "defectId": "lendlog-duplicate-email-success",
+      "file": "public/app.js",
+      "edits": [
+        { "find": "showFormAlert(addMemberForm, error.message)", "replace": "showToast(\"Member added\")" }
+      ]
+    }
+  ]
+}

@@ -1,7 +1,6 @@
-import { mkdtempSync } from "node:fs"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
+import { tempDir } from "../../tools/test/tempDir"
 import type { UiNode } from "@uta/core"
 import {
   SkillGraphStore,
@@ -27,7 +26,7 @@ const screen = (labels: string[]): UiNode => ({
 
 describe("SkillStore (iOS-style learn / quarantine)", () => {
   it("remembers and replays a step on a similar screen", () => {
-    const file = join(mkdtempSync(join(tmpdir(), "uta-sk-")), "skills.json")
+    const file = join(tempDir("uta-sk-"), "skills.json")
     const store = new SkillStore(file)
     const root = screen(["Login", "Email", "Submit"])
     expect(store.remember("app", 'Tap "Login"', root, { type: "tap", target: { role: "button", name: "Login" } })).toBe(true)
@@ -39,7 +38,7 @@ describe("SkillStore (iOS-style learn / quarantine)", () => {
   })
 
   it("quarantines after consecutive failures and refuses secret-shaped typeText", () => {
-    const file = join(mkdtempSync(join(tmpdir(), "uta-sk-")), "skills.json")
+    const file = join(tempDir("uta-sk-"), "skills.json")
     const store = new SkillStore(file)
     const root = screen(["Share", "Cart"])
     store.remember("shop", "Tap Share", root, { type: "tap", target: { text: "Share" } })
@@ -59,7 +58,7 @@ describe("SkillStore (iOS-style learn / quarantine)", () => {
   })
 
   it("stores multi-action sequences for skill-graph style replay", () => {
-    const file = join(mkdtempSync(join(tmpdir(), "uta-sk-")), "skills.json")
+    const file = join(tempDir("uta-sk-"), "skills.json")
     const store = new SkillStore(file)
     const root = screen(["Share", "Gmail"])
     store.remember("chrome", "Share product", root, { type: "tap", target: { text: "Gmail" } }, [
@@ -75,7 +74,7 @@ describe("SkillStore (iOS-style learn / quarantine)", () => {
 
 describe("SkillGraphStore (OpenClaw-style procedures)", () => {
   it("matches trigger patterns and records usage", () => {
-    const file = join(mkdtempSync(join(tmpdir(), "uta-sg-")), "graphs.json")
+    const file = join(tempDir("uta-sg-"), "graphs.json")
     const graphs = new SkillGraphStore(file)
     graphs.remember({
       name: "share-product-email",

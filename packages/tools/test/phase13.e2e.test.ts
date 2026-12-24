@@ -1,36 +1,41 @@
 /**
  * Phase 13 independent E2E against disposable fixtures (A–E).
- * Requires: fixtures/phase13/scripts/setup-git-fixtures.sh (run in beforeAll).
+ *
+ * `fixtures/scripts/materialize.sh` copies the phase into a temp dir and runs
+ * `scripts/setup-git-fixtures.sh` there: setup rewrites sources and re-inits nested
+ * repos, so it must never run against the checked-in fixtures.
  */
 import { execFileSync } from "node:child_process"
-import { existsSync, mkdtempSync, mkdirSync, readFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { QAToolRegistry } from "../src/registry"
 import { processCleanupOwned } from "../src/process/autProcess"
 import type { ToolExecutionContext } from "../src/types"
+import { tempDir } from "./tempDir"
+import { materializeFixture } from "./materializeFixture"
 
-const ROOT = join(process.cwd(), "fixtures/phase13")
+// Disposable copy, made in beforeAll rather than here: a throw during collection skips teardown.
+let root = ""
 const registry = new QAToolRegistry()
 
 function ctx(workspace: string): ToolExecutionContext {
-  const stateDir = mkdtempSync(join(tmpdir(), "uta-p13-"))
-  mkdirSync(stateDir, { recursive: true })
+  const stateDir = tempDir("uta-p13-")
   return { workspaceRoot: workspace, stateDir, allowInteractiveApproval: false }
 }
 
 describe("Phase 13 fixture E2E", () => {
   beforeAll(() => {
-    execFileSync("bash", [join(ROOT, "scripts/setup-git-fixtures.sh")], { stdio: "pipe" })
+    root = materializeFixture("phase13")
   })
 
   afterAll(async () => {
-    await processCleanupOwned(ctx(join(ROOT, "d-long-service")))
+    // Works from the in-process registry and ignores the context, so teardown needs no directory.
+    await processCleanupOwned({ workspaceRoot: root, stateDir: "", allowInteractiveApproval: false })
   })
 
   it("Scenario 1: discover and run tests on fixture A (expects failure)", async () => {
-    const workspace = join(ROOT, "a-node-api")
+    const workspace = join(root, "a-node-api")
     const c = ctx(workspace)
     const discovered = await registry.call("test_discover", { cwd: workspace }, c)
     expect(discovered.status).toBe("success")
@@ -44,7 +49,7 @@ describe("Phase 13 fixture E2E", () => {
   }, 90_000)
 
   it("Scenario 2: diagnose failing test with git + source", async () => {
-    const workspace = join(ROOT, "a-node-api")
+    const workspace = join(root, "a-node-api")
     const c = ctx(workspace)
     const status = await registry.call("git_status", { cwd: workspace }, c)
     expect(status.status).toBe("success")
@@ -61,7 +66,7 @@ describe("Phase 13 fixture E2E", () => {
   })
 
   it("Scenario 3: git regression analysis on fixture C", async () => {
-    const workspace = join(ROOT, "c-git-regression")
+    const workspace = join(root, "c-git-regression")
     const c = ctx(workspace)
     const baseline = readFileSync(join(workspace, ".baseline-sha"), "utf8").trim()
     const head = readFileSync(join(workspace, ".regression-sha"), "utf8").trim()
@@ -78,8 +83,8 @@ describe("Phase 13 fixture E2E", () => {
   }, 90_000)
 
   it("Scenario 4: memory reuse across sessions with stale marking", async () => {
-    const workspace = join(ROOT, "e-memory")
-    const stateDir = mkdtempSync(join(tmpdir(), "uta-mem-e-"))
+    const workspace = join(root, "e-memory")
+    const stateDir = tempDir("uta-mem-e-")
     const c1: ToolExecutionContext = { workspaceRoot: workspace, stateDir, allowInteractiveApproval: false }
     const info = await registry.call("git_repository_info", { cwd: workspace }, c1)
     const commits = execFileSync("git", ["-C", workspace, "log", "--reverse", "--format=%H"], { encoding: "utf8" })
@@ -110,7 +115,7 @@ describe("Phase 13 fixture E2E", () => {
   })
 
   it("Scenario 5: start AUT, readiness, smoke, cleanup", async () => {
-    const workspace = join(ROOT, "d-long-service")
+    const workspace = join(root, "d-long-service")
     const c = ctx(workspace)
     const started = await registry.call("process_start", {
       executable: "node",
@@ -130,7 +135,7 @@ describe("Phase 13 fixture E2E", () => {
   }, 30_000)
 
   it("Scenario 6: HITL blocks destructive command when unattended", async () => {
-    const workspace = join(ROOT, "a-node-api")
+    const workspace = join(root, "a-node-api")
     const result = await registry.call("command_run", {
       executable: "git",
       args: ["reset", "--hard"],
@@ -141,7 +146,7 @@ describe("Phase 13 fixture E2E", () => {
   })
 
   it("Scenario 7: multi-tool orchestration workflow", async () => {
-    const workspace = join(ROOT, "a-node-api")
+    const workspace = join(root, "a-node-api")
     const c = ctx(workspace)
     const steps: Array<{ tool: string; status: string }> = []
     for (const [tool, input] of [
@@ -173,7 +178,7 @@ describe("Phase 13 fixture E2E", () => {
   }, 90_000)
 
   it("Scenario B: python fixture discovery", async () => {
-    const workspace = join(ROOT, "b-python")
+    const workspace = join(root, "b-python")
     const discovered = await registry.call("test_discover", { cwd: workspace }, ctx(workspace))
     expect((discovered.data as { frameworks: string[] }).frameworks).toContain("pytest")
   })

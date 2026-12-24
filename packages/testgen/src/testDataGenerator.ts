@@ -92,6 +92,9 @@ export class TestDataGenerator {
       return this.password(category === "valid" ? "valid_strong" : category === "invalid" ? "too_short" : "empty")
     }
     if (/price|amount|quantity|count|age|num/i.test(lower) || fieldType === "number") {
+      // A count of something is a whole number: a decimal is not a valid value for it.
+      const isCount = /\b(qty|quantities|quantity|count|stock|age|units?|pieces?|items?|seats?|days?|nights?|guests?|rooms?|tickets?|copies|portions?|servings?)\b|how many|number of/i.test(lower)
+      if (isCount && category === "valid") return this.number("valid_int")
       return this.number(category === "valid" ? "valid_float" : category === "invalid" ? "negative" : "boundary_max")
     }
     if (/date|birth|deadline/i.test(lower) || fieldType === "date") {

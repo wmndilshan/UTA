@@ -10,9 +10,8 @@ import {
   loadAutonomousCheckpoint,
   type AutonomousSessionCheckpoint,
 } from "../src/autonomy/sessionCheckpoint"
-import { mkdtempSync } from "node:fs"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { tempDir } from "../../tools/test/tempDir"
 
 function tc(key: string, tags: string[], steps = 3): TestCase {
   return TestCase.parse({
@@ -126,7 +125,7 @@ describe("Phase 18 defect dedupe", () => {
 
 describe("Phase 18 session checkpoint", () => {
   it("skips completed cases on resume", () => {
-    const dir = mkdtempSync(join(tmpdir(), "uta-ckpt-"))
+    const dir = tempDir("uta-ckpt-")
     const path = join(dir, "autonomous-checkpoint.json")
     const checkpoint: AutonomousSessionCheckpoint = {
       version: 1,

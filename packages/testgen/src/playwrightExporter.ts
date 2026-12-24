@@ -110,6 +110,11 @@ export function actionToPlaywrightCode(spec: ActionSpec): string[] {
   return lines
 }
 
+/** A pattern matching exactly the header's text, as the accessibility tree showed it. */
+function headerPattern(header: string): string {
+  return `/^\\s*${header.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$/`
+}
+
 /**
  * Converts an Assertion into Playwright expect assertion statements.
  */
@@ -166,6 +171,30 @@ export function assertionToPlaywrightCode(assertion: Assertion): string[] {
         lines.push(`await expect(${queryToPlaywrightLocator(assertion.query)}).toContainText('${escapeString(assertion.text)}', { timeout: 5000 });`)
       }
       break
+    case "columnSorted": {
+      // Which text comes first depends on the application's collation, so the column passes when
+      // any common ordering explains it, exactly as the oracle that found the defect decided.
+      // compare(prev, curr) <= 0 is non-decreasing (asc); >= 0 is non-increasing (desc).
+      const sign = assertion.order === "asc" ? -1 : 1
+      lines.push(`{`)
+      // By the header's visible text: its accessible name may come from a sort control inside it.
+      lines.push(`  const header = page.locator('th, [role="columnheader"]').filter({ hasText: ${headerPattern(assertion.header)} });`)
+      lines.push(`  await expect(header, 'the column header is present').toHaveCount(1);`)
+      lines.push(`  const column = await header.evaluate(el => Array.from(el.parentElement.children).indexOf(el));`)
+      lines.push(`  const values = await page.getByRole('row').evaluateAll((rows, index) => rows`)
+      lines.push(`    .filter(row => !row.querySelector('th, [role="columnheader"]'))`)
+      lines.push(`    .map(row => (row.children[index]?.textContent ?? '').trim())`)
+      lines.push(`    .filter(Boolean), column);`)
+      lines.push(`  const orderings = [`)
+      lines.push(`    (a, b) => (a < b ? -1 : a > b ? 1 : 0),`)
+      lines.push(`    (a, b) => { const x = a.toLowerCase(); const y = b.toLowerCase(); return x < y ? -1 : x > y ? 1 : 0; },`)
+      lines.push(`    (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }),`)
+      lines.push(`  ];`)
+      lines.push(`  const sorted = orderings.some(compare => values.every((value, i) => i === 0 || ${sign} * compare(values[i - 1], value) >= 0));`)
+      lines.push(`  expect(sorted, 'column "${escapeString(assertion.header)}" in ${assertion.order} order; got ' + values.join(' | ')).toBe(true);`)
+      lines.push(`}`)
+      break
+    }
     case "noCrash":
     case "no500Errors":
     case "noNetworkErrors":
@@ -205,7 +234,8 @@ export function exportToPlaywrightScript(
     ``,
     `  test('executes autonomous business workflow', async ({ page }) => {`,
     `    // 1. Initial Setup & Navigation`,
-    `    await page.goto('${escapeString(baseUrl)}');`,
+    `    // The application's address as it was during the session; set AUT_BASE_URL to replay elsewhere.`,
+    `    await page.goto(process.env.AUT_BASE_URL ?? '${escapeString(baseUrl)}');`,
     `    await page.waitForLoadState('domcontentloaded');`,
     ``,
   ]
@@ -264,7 +294,8 @@ export function exportDefectRegressionScript(params: {
     `test.describe('Defect Regression: ${escapeString(defect.title)}', () => {`,
     `  test('reproduces defect [${defect.kind}]', async ({ page }) => {`,
     `    // Setup navigation`,
-    `    await page.goto('${escapeString(targetUrl)}');`,
+    `    // The application's address as it was during the session; set AUT_BASE_URL to replay elsewhere.`,
+    `    await page.goto(process.env.AUT_BASE_URL ?? '${escapeString(targetUrl)}');`,
     `    await page.waitForLoadState('domcontentloaded');`,
     ``,
   ]

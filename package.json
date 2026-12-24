@@ -11,10 +11,13 @@
     "mcp": "node --liftoff-only --import tsx apps/mcp/src/main.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "test:unit": "vitest run --exclude '**/*.smoke.test.ts'",
+    "test:unit": "vitest run --exclude '**/*.{smoke,live,benchmark}.test.ts'",
     "test:smoke": "vitest run smoke",
+    "test:benchmark": "vitest run --config vitest.benchmark.config.ts",
+    "test:live": "vitest run --config vitest.live.config.ts",
     "lint:arch": "depcruise packages apps --config .dependency-cruiser.cjs",
-    "check": "pnpm typecheck && pnpm lint:arch && pnpm test"
+    "check": "pnpm typecheck && pnpm lint:arch && pnpm test",
+    "check:all": "node scripts/check-all.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

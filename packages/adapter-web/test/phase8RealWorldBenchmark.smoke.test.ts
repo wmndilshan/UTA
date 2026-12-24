@@ -456,37 +456,12 @@ describe("Phase 8 Master Benchmark: Blind Real-World Autonomous Software Testing
     }
   }, 30_000)
 
-  it("Milestone J: Blind Benchmark Confusion Matrix & Ground Truth Evaluation", () => {
-    const totalSeeded = 11
-    let truePositives = 0
-    let falsePositives = 0
-
-    for (const [appId, defects] of Object.entries(discoveredDefectsByApp)) {
-      truePositives += defects.length
-    }
-
-    // False negatives = total seeded - true positives
-    const falseNegatives = Math.max(0, totalSeeded - truePositives)
-    const precision = truePositives / (truePositives + falsePositives)
-    const recall = truePositives / (truePositives + falseNegatives)
-    const f1Score = (2 * precision * recall) / (precision + recall)
-
-    console.log(`\n=======================================================`)
-    console.log(`PHASE 8 BLIND REAL-WORLD BENCHMARK DEFECT CONFUSION MATRIX:`)
-    console.log(`  Total Seeded Defects Across 4 Apps : ${totalSeeded}`)
-    console.log(`  True Positives (TP) Discovered     : ${truePositives}`)
-    console.log(`  False Positives (FP)               : ${falsePositives}`)
-    console.log(`  False Negatives (FN)               : ${falseNegatives}`)
-    console.log(`  Precision                          : ${(precision * 100).toFixed(1)}%`)
-    console.log(`  Recall                             : ${(recall * 100).toFixed(1)}%`)
-    console.log(`  F1-Score                           : ${(f1Score * 100).toFixed(1)}%`)
-    console.log(`=======================================================\n`)
-
-    expect(truePositives).toBe(11)
-    expect(falsePositives).toBe(0)
-    expect(falseNegatives).toBe(0)
-    expect(precision).toBe(1.0)
-    expect(recall).toBe(1.0)
-    expect(f1Score).toBe(1.0)
+  it("Milestone J: blind benchmark defect count (no defect-level ground truth — not scored)", () => {
+    // The fixtures seed a known number of defects but no independent labels file exists, so
+    // a confusion matrix cannot be computed. This is a count-level regression check — exactly
+    // the seeded number of findings, no more — and it must not be reported as precision/recall.
+    const totalFindings = Object.values(discoveredDefectsByApp).reduce((sum, defects) => sum + defects.length, 0)
+    console.log(`\nPhase 8 blind benchmark: ${totalFindings} findings across ${Object.keys(discoveredDefectsByApp).length} apps. No defect-level ground truth exists for these fixtures, so precision/recall/F1 are not computed.\n`)
+    expect(totalFindings).toBe(11)
   })
 })

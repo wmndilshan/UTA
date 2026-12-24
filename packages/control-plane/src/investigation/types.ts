@@ -87,7 +87,29 @@ export interface FailureInvestigationReport {
   apiTesting?: {
     routeCount: number
     resultsSummary?: string
-    findings: Array<{ kind: string; confidence: string; summary: string }>
+    /** Each failed probe, with its request line, rule and — when recorded — the requests that replay it. */
+    findings: Array<{
+      kind: string
+      confidence: string
+      summary: string
+      method?: string
+      path?: string
+      businessRule?: string
+      detail?: string
+      probe?: { requests: unknown[]; check: unknown }
+    }>
+    /** Every probe and how it ended, so an inconclusive one can be told from a passing one. */
+    probes?: Array<{
+      id: string
+      title: string
+      method: string
+      path: string
+      businessRule?: string
+      status: string
+      confidence: string
+      detail: string
+      requests?: Array<{ method: string; path: string }>
+    }>
   }
   summary: string
   startedAt: string

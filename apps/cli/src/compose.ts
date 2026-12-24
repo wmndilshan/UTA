@@ -1,6 +1,6 @@
 import { resolve } from "node:path"
 import { AdbClient, AndroidDriver } from "@uta/adapter-android"
-import { IdbDriver } from "@uta/adapter-ios"
+import { IdbDriver, idbClientForHost } from "@uta/adapter-ios"
 import { WebDriver } from "@uta/adapter-web"
 import { AppTarget, type ArtifactStore, type DeviceDriver, type Platform } from "@uta/core"
 import { ScreenBridgeAndroidDriver } from "./androidPreview"
@@ -26,7 +26,8 @@ export function createDriver(target: AppTarget, artifacts: ArtifactStore, option
       }
       return new AndroidDriver(target, artifacts)
     case "ios":
-      return new IdbDriver(target)
+      // Live only where idb can run (macOS with `idb` on PATH); anywhere else the driver stays fail-closed.
+      return new IdbDriver(target, idbClientForHost(), { udid: target.udid })
   }
 }
 

@@ -1,16 +1,20 @@
-import { mkdtempSync } from "node:fs"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { describe, expect, it } from "vitest"
+import { beforeAll, describe, expect, it } from "vitest"
+import { tempDir } from "../../tools/test/tempDir"
 import { Gateway } from "../src/gateway"
 
 describe("Gateway tool catalogue and dispatch", () => {
-  const dir = mkdtempSync(join(tmpdir(), "uta-gw-test-"))
-  const gateway = new Gateway({
-    createDriver: () => { throw new Error("not implemented for unit test") },
-    casesDir: join(dir, "cases"),
-    runsDir: join(dir, "runs"),
-    stateDir: join(dir, "state"),
+  // Built in beforeAll, not in the describe body: a throw during collection would skip teardown.
+  let gateway: Gateway
+
+  beforeAll(() => {
+    const dir = tempDir("uta-gw-test-")
+    gateway = new Gateway({
+      createDriver: () => { throw new Error("not implemented for unit test") },
+      casesDir: join(dir, "cases"),
+      runsDir: join(dir, "runs"),
+      stateDir: join(dir, "state"),
+    })
   })
 
   it("registers all required tools in the catalogue", () => {

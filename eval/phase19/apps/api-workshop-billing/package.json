@@ -1,0 +1,9 @@
+{
+  "name": "workshop-billing-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Quotes, parts, customers and orders for a joinery workshop",
+  "engines": { "node": ">=18" },
+  "scripts": { "start": "node server.mjs" }
+}

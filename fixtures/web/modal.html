@@ -6,6 +6,7 @@
   #notice .x { position: absolute; top: 4px; right: 8px; cursor: pointer; }
 </style></head>
 <body>
-  <main aria-hidden="true" id="page"><h1>Behind the notice</h1><button>Continue shopping</button></main>
+  <!-- The page's own button shares a dismiss-safe label and leaves a trace if anything ever clicks it. -->
+  <main aria-hidden="true" id="page"><h1 id="title">Behind the notice</h1><button onclick="document.getElementById('title').textContent='CONTINUED'">Continue shopping</button></main>
   <div id="notice"><div class="box"><span class="x" onclick="document.getElementById('notice').remove(); document.getElementById('page').removeAttribute('aria-hidden')">×</span><h2>Special notice</h2><p>Read this first.</p></div></div>
 </body></html>

@@ -109,8 +109,10 @@ describe("Milestone C & D: Autonomous Business Workflow & Data Management", () =
     expect(sortCase).toBeDefined()
     expect(sortCase?.steps[0]?.expect?.some(e => e.kind === "tableSorted")).toBe(true)
 
-    // Verify Auth suite
-    expect(suite.authCases.length).toBeGreaterThanOrEqual(2)
+    // Verify Auth suite: the rejected sign-in is generated; a valid one needs credentials that
+    // were supplied, so without them no case may claim a successful login.
+    expect(suite.authCases.map(c => c.key)).toEqual(["AUTH-02-INVALID-PASSWORD"])
+    expect(suite.authCases[0]!.steps.every(step => (step.expect ?? []).every(e => e.kind !== "textContains" || e.text === "Invalid"))).toBe(true)
 
     // Verify Negative validation suite
     expect(suite.negativeCases.length).toBeGreaterThanOrEqual(2)
@@ -192,7 +194,18 @@ describe("Milestone C & D: Autonomous Business Workflow & Data Management", () =
       ],
     }
     const suite = generateBusinessWorkflows(discovery, { platform: "web", rootNode: root })
-    expect(suite.authCases).toHaveLength(2)
+    // Only the rejected sign-in: nothing supplied can log in, so nothing may claim to.
+    expect(suite.authCases.map(c => c.key)).toEqual(["AUTH-02-INVALID-PASSWORD"])
+
+    const supplied = generateBusinessWorkflows(discovery, {
+      platform: "web",
+      rootNode: root,
+      credentials: { username: "qa@example.test", password: "qa-only-password", successText: "Signed in" },
+    })
+    expect(supplied.authCases.map(c => c.key)).toEqual(["AUTH-01-VALID-LOGIN", "AUTH-02-INVALID-PASSWORD"])
+    const valid = supplied.authCases[0]!
+    expect(valid.steps.map(step => (step.do as { text?: string }).text)).toEqual(["qa@example.test", "qa-only-password", undefined])
+    expect(valid.steps[2]!.expect).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "textContains", text: "Signed in" })]))
   })
 
   it("manages test data lifecycle and tracks pending cleanup", () => {

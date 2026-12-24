@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { describeQuery, ElementQuerySchema, queryAll, resolveQuery } from "./query"
-import { Bounds, screenSignature, visibleText, type Observation } from "./ui"
+import { Bounds, isTextSorted, labelOf, screenSignature, tableColumns, visibleText, type Observation } from "./ui"
 
 export const OracleProvenance = z.enum([
   "user_requirement",
@@ -38,6 +38,12 @@ export const Assertion = z.discriminatedUnion("kind", [
     query: ElementQuerySchema.describe("Query matching row items or column cell elements"),
     order: z.enum(["asc", "desc"]).optional().default("asc"),
     numeric: z.boolean().optional().default(false),
+    provenance: OracleProvenance.optional(),
+  }),
+  z.object({
+    kind: z.literal("columnSorted"),
+    header: z.string().describe("Accessible name of the column header that states the order, arrow included"),
+    order: z.enum(["asc", "desc"]),
     provenance: OracleProvenance.optional(),
   }),
   z.object({
@@ -244,6 +250,15 @@ export function evaluateAssertion(assertion: Assertion, observation: Observation
         if (order === "desc" && cmp < 0) return result("fail", `unsorted: "${a}" < "${b}" at index ${i}`)
       }
       return result("pass", `items sorted ${order} (${values.length} items)`)
+    }
+    case "columnSorted": {
+      const column = tableColumns(root).find(entry => labelOf(entry.header).trim() === assertion.header)
+      if (!column) return result("fail", `no column header named "${assertion.header}"`)
+      const values = column.cells.map(cell => labelOf(cell).trim()).filter(Boolean)
+      if (values.length < 2) return result("pass", `column "${assertion.header}" shows ${values.length} value(s): nothing to compare`)
+      return isTextSorted(values, assertion.order)
+        ? result("pass", `column "${assertion.header}" is in ${assertion.order} order (${values.length} values)`)
+        : result("fail", `column "${assertion.header}" is not in ${assertion.order} order: ${values.join(" | ")}`)
     }
     case "tableFiltered": {
       const rows = queryAll(root, assertion.query)

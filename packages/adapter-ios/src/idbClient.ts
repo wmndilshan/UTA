@@ -1,4 +1,6 @@
 import { execFile } from "node:child_process"
+import { accessSync, constants } from "node:fs"
+import { delimiter, join } from "node:path"
 import { promisify } from "node:util"
 import type { IdbElement } from "./describeAll"
 import { IDBRecovery } from "./idbRecovery"
@@ -26,6 +28,8 @@ export interface IdbClient {
   screenshot(udid: string, outputPath: string): Promise<Buffer>
   launch(udid: string, bundleId: string): Promise<void>
   terminate(udid: string, bundleId: string): Promise<void>
+  /** Opens a URL or deep link on the target (`idb open`). */
+  openUrl?(udid: string, url: string): Promise<void>
   listApps(udid: string): Promise<{ bundle_id: string; process_state?: string }[]>
   listTargets?(): Promise<{ udid: string; name: string; state: string; target_type: string }[]>
   bootSimulator?(udid: string): Promise<void>
@@ -122,6 +126,11 @@ export class CliIdbClient implements IdbClient {
     if (res.exitCode !== 0) throw new Error(`idb terminate failed: ${res.stderr}`)
   }
 
+  async openUrl(udid: string, url: string): Promise<void> {
+    const res = await this.execute(["open", "--udid", udid, url])
+    if (res.exitCode !== 0) throw new Error(`idb open failed: ${res.stderr}`)
+  }
+
   async listApps(udid: string): Promise<{ bundle_id: string; process_state?: string }[]> {
     const res = await this.execute(["list-apps", "--json", "--udid", udid])
     if (res.exitCode !== 0) throw new Error(`idb list-apps failed: ${res.stderr}`)
@@ -151,6 +160,26 @@ export class CliIdbClient implements IdbClient {
       await execFileAsync("xcrun", ["simctl", "shutdown", udid])
     } catch {}
   }
+}
+
+/**
+ * A live client when this host can drive a target (macOS with facebook `idb` on PATH),
+ * else undefined so the driver stays FAIL_CLOSED instead of failing with ENOENT mid-run.
+ */
+export function idbClientForHost(
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): CliIdbClient | undefined {
+  if (platform !== "darwin") return undefined
+  const onPath = (env.PATH ?? "").split(delimiter).filter(Boolean).some(dir => {
+    try {
+      accessSync(join(dir, "idb"), constants.X_OK)
+      return true
+    } catch {
+      return false
+    }
+  })
+  return onPath ? new CliIdbClient() : undefined
 }
 
 /**
@@ -202,6 +231,10 @@ export class MockIdbClient implements IdbClient {
 
   async terminate(udid: string, bundleId: string): Promise<void> {
     this.history.push({ method: "terminate", args: [udid, bundleId] })
+  }
+
+  async openUrl(udid: string, url: string): Promise<void> {
+    this.history.push({ method: "openUrl", args: [udid, url] })
   }
 
   async listApps(udid: string): Promise<{ bundle_id: string; process_state?: string }[]> {

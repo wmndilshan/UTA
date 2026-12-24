@@ -1,5 +1,6 @@
 export { buildRunGraph, RunState, summarize, type RunContext, type RunEvent } from "./graph"
 export { runCase, type RunOptions } from "./runner"
+export { safeDefaultAnswer } from "./humanTimeout"
 export { resolveSpec, stableQuery, toSpec, planWithModel, planVisually, judgeExpectation, type Resolution } from "./planner"
 export {
   SkillStore,

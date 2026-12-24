@@ -1,0 +1,32 @@
+{
+  "lateFeePerDay": 0.5,
+  "maxActiveLoans": 3,
+  "members": [
+    { "name": "Ada Okafor", "email": "ada.okafor@example.org", "phone": "07400 100102", "joined": "2023-03-14" },
+    { "name": "Ben Whitfield", "email": "ben.whitfield@example.org", "phone": "", "joined": "2023-06-02" },
+    { "name": "Carla Mendes", "email": "carla.mendes@example.org", "phone": "07400 200203", "joined": "2024-01-19" },
+    { "name": "Dmitri Volkov", "email": "dmitri.volkov@example.org", "phone": "07400 300304", "joined": "2024-04-30" },
+    { "name": "Esme Lindqvist", "email": "esme.lindqvist@example.org", "phone": "", "joined": "2024-09-08" },
+    { "name": "Farid Benali", "email": "farid.benali@example.org", "phone": "07400 400405", "joined": "2025-02-27" }
+  ],
+  "tools": [
+    { "name": "Cordless drill", "category": "Power tools", "replacementCost": 180, "quantity": 2 },
+    { "name": "Orbital sander", "category": "Power tools", "replacementCost": 95, "quantity": 1 },
+    { "name": "Chisel set", "category": "Hand tools", "replacementCost": 42, "quantity": 3 },
+    { "name": "Claw hammer", "category": "Hand tools", "replacementCost": 18, "quantity": 4 },
+    { "name": "Digital caliper", "category": "Measuring", "replacementCost": 35, "quantity": 2 },
+    { "name": "Spirit level", "category": "Measuring", "replacementCost": 22, "quantity": 3 },
+    { "name": "Safety goggles", "category": "Safety", "replacementCost": 12, "quantity": 6 },
+    { "name": "Ear defenders", "category": "Safety", "replacementCost": 40, "quantity": 4 }
+  ],
+  "loans": [
+    { "tool": "t1", "member": "m1", "checkedOut": -4, "due": 3, "returned": null },
+    { "tool": "t3", "member": "m2", "checkedOut": -12, "due": -3, "returned": null },
+    { "tool": "t5", "member": "m3", "checkedOut": -30, "due": -10, "returned": null },
+    { "tool": "t7", "member": "m4", "checkedOut": -1, "due": 6, "returned": null },
+    { "tool": "t2", "member": "m5", "checkedOut": -2, "due": 5, "returned": null },
+    { "tool": "t4", "member": "m6", "checkedOut": -20, "due": -6, "returned": -1 },
+    { "tool": "t6", "member": "m1", "checkedOut": -40, "due": -26, "returned": -25 },
+    { "tool": "t8", "member": "m3", "checkedOut": -9, "due": 1, "returned": null }
+  ]
+}
