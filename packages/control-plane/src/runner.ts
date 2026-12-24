@@ -15,6 +15,7 @@ import {
 } from "@uta/core"
 import { metricsFromUsage, type LlmUsage, type ModelTiers } from "@uta/llm"
 import { buildRunGraph, type RunEvent, type RunStateValue } from "./graph"
+import { safeDefaultAnswer } from "./humanTimeout"
 import type { SkillStore } from "./skills"
 
 export interface RunOptions {
@@ -44,13 +45,7 @@ export interface RunOptions {
 
 /** Without a person, interrupts resolve to the safe answer. */
 function unattendedAnswer(request: HumanRequest): HumanResponse {
-  switch (request.kind) {
-    case "approval": return { kind: "approval", decision: "reject", note: "no reviewer available" }
-    case "humanAction": return { kind: "humanAction", done: false }
-    case "guidance": return { kind: "guidance", text: "", skip: true }
-    case "reviewCases": return { kind: "reviewCases", approvedKeys: [] }
-    case "targetSelection": return { kind: "targetSelection", skip: true }
-  }
+  return safeDefaultAnswer(request, "no reviewer available")
 }
 
 export async function runCase(options: RunOptions): Promise<RunReport> {

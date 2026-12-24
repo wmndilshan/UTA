@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Materialize a disposable copy of a fixture phase (phase13 | phase14) in a temp dir,
+# run its setup script there, and print the copy's path on stdout. The caller owns cleanup.
+#
+# The setup scripts rewrite sources and re-init nested git repos, so they must never run
+# against the checked-in fixtures: that leaves the worktree dirty after every test run and
+# lets parallel test files race on the shared directories.
+set -euo pipefail
+
+PHASE="${1:?usage: materialize.sh <phase13|phase14>}"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+SRC="$HERE/../$PHASE"
+[ -f "$SRC/scripts/setup-git-fixtures.sh" ] || { echo "unknown fixture phase: $PHASE" >&2; exit 2; }
+
+DEST="$(mktemp -d "${TMPDIR:-/tmp}/uta-fixture-${PHASE}-XXXXXX")"
+
+# The copy is handed over by printing its path on the last line, so a run that fails before
+# that has to take the copy back: the caller never learns the path and cannot clean it up.
+on_exit() {
+  status=$?
+  if [ "$status" -ne 0 ]; then rm -rf "$DEST"; fi
+}
+trap on_exit EXIT
+
+cp -R "$SRC/." "$DEST/"
+# Drop state left by earlier in-place runs; the setup script recreates all of it.
+find "$DEST" -name .git -type d -prune -exec rm -rf '{}' +
+find "$DEST" \( -name .baseline-sha -o -name .regression-sha -o -name .setup.lock \) -type f -delete
+bash "$DEST/scripts/setup-git-fixtures.sh" >/dev/null
+
+(cd "$DEST" && pwd -P)

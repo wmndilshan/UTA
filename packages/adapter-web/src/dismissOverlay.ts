@@ -1,6 +1,9 @@
 /**
- * Finds a visible close / dismiss control inside an overlay and clicks it.
+ * Finds a visible close / dismiss control inside an overlay layer and clicks it.
  * Selector list adapted from browser-agent's dismiss tool.
+ * Only a control that belongs to an overlay is clicked: a "Skip" or "Continue shopping"
+ * button in the page itself is page content, however safe its label looks. When nothing
+ * is open the caller falls back to Escape.
  * Consent "accept cookies" is last-resort only when force=true.
  * A string, not a function, so tsx's __name helpers never reach the page.
  */
@@ -21,7 +24,7 @@ export const DISMISS_OVERLAY_SCRIPT = `((force) => {
     for (let n = el; n && n !== document.body; n = n.parentElement) {
       const s = getComputedStyle(n)
       const cls = typeof n.className === "string" ? n.className : ""
-      if (n.getAttribute("role") === "dialog" || n.getAttribute("aria-modal") === "true" || /modal|popup|overlay|lightbox|dialog|cookie|consent|banner|interstitial/i.test(cls) || s.position === "fixed") return true
+      if (n.tagName === "DIALOG" || n.getAttribute("role") === "dialog" || n.getAttribute("aria-modal") === "true" || /modal|popup|overlay|lightbox|dialog|cookie|consent|banner|interstitial|newsletter|toast|snackbar/i.test(cls) || s.position === "fixed") return true
     }
     return false
   }
@@ -35,7 +38,7 @@ export const DISMISS_OVERLAY_SCRIPT = `((force) => {
   ]
   const dismissed = []
   for (const el of candidates) {
-    if (visible(el) && (inOverlay(el) || safeLabels.test((el.textContent || el.getAttribute("value") || "").trim()))) {
+    if (visible(el) && inOverlay(el)) {
       el.click()
       const desc = (el.getAttribute("aria-label") || el.textContent || (typeof el.className === "string" && el.className) || el.tagName).toString().replace(/\\s+/g, " ").trim().slice(0, 80)
       dismissed.push(desc)

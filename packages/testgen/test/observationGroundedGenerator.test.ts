@@ -201,3 +201,30 @@ describe("generateObservationGroundedCases", () => {
     expect(arithTargets.some(t => /input_total|btn_compute/i.test(t!))).toBe(true)
   })
 })
+
+describe("navigation cases on a web site", () => {
+  it("does not spend a case on a control that leads to the screen it is on", () => {
+    const location = "http://127.0.0.1:4000/#/"
+    const link = (id: string, name: string, href: string): UiNode => ({ id, role: "link", name, href, enabled: true, children: [] })
+    const children: UiNode[] = [
+      link("brand", "LendLog", location),
+      link("home", "Dashboard", "#/"),
+      link("loans", "Loans", "#/loans"),
+    ]
+    const dashboard: Observation = {
+      platform: "web",
+      snapshotId: "w1",
+      signature: "sw",
+      capturedAt: new Date().toISOString(),
+      truncated: false,
+      root: { id: "r", role: "document", name: "", children, enabled: true },
+      nodeCount: children.length + 1,
+      app: { appId: "lendlog", title: "LendLog", location, foreground: true },
+      signals: emptySignals(),
+    }
+    const cases = generateObservationGroundedCases({ observations: [dashboard], platform: "web" })
+    expect(cases.filter(c => c.testCase.tags.includes("navigation")).map(c => c.testCase.title)).toEqual([
+      "Navigate to Loans via grounded control",
+    ])
+  })
+})

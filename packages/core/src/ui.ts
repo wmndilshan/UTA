@@ -201,6 +201,116 @@ export function labelOf(node: UiNode): string {
   return node.name || node.text || node.value || node.placeholder || ""
 }
 
+/** Where a link leads, resolved against the address of the page it was found on. */
+export function linkDestination(node: UiNode | undefined, location: string): string | undefined {
+  if (!node?.href) return undefined
+  try {
+    return new URL(node.href, location).toString()
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Whether two addresses name the same page. Origin, path (without a trailing slash), query and
+ * route are compared; an empty route is the page itself, so "http://host/#/" is "http://host/".
+ */
+export function sameLocation(a: string, b: string): boolean {
+  const pageKey = (address: string): string | undefined => {
+    try {
+      const url = new URL(address)
+      return `${url.origin}|${url.pathname.replace(/\/+$/, "")}|${url.search}|${url.hash.replace(/^#\/?/, "").replace(/\/+$/, "")}`
+    } catch {
+      return undefined
+    }
+  }
+  const left = pageKey(a)
+  return left !== undefined && left === pageKey(b)
+}
+
+/** One column of a table: its header cell and the cells beneath it, row by row. */
+export interface TableColumn {
+  header: UiNode
+  cells: UiNode[]
+}
+
+/**
+ * Every column of every table in the tree. Rows are matched to headers by their position within
+ * the row, so no layout is needed. Rows sit one level below a table (row groups) or directly
+ * under it; either way they are collected.
+ */
+export function tableColumns(root: UiNode): TableColumn[] {
+  const columns: TableColumn[] = []
+  const isCell = (node: UiNode): boolean => node.role === "cell" || node.role === "gridcell" || node.role === "columnheader"
+  const visit = (node: UiNode): void => {
+    if (node.role === "table" || node.role === "grid") {
+      const rows: UiNode[] = []
+      const collect = (within: UiNode): void => {
+        for (const child of within.children) {
+          if (child.role === "row") rows.push(child)
+          else if (child.role !== "table" && child.role !== "grid") collect(child)
+        }
+      }
+      collect(node)
+      const headerRow = rows.find(row => row.children.some(child => child.role === "columnheader"))
+      if (headerRow) {
+        const headers = headerRow.children.filter(child => child.role === "columnheader")
+        const bodyRows = rows.filter(row => row !== headerRow)
+        columns.push(
+          ...headers.map((header, index) => ({
+            header,
+            cells: bodyRows.map(row => row.children.filter(isCell)[index]).filter((cell): cell is UiNode => cell !== undefined),
+          })),
+        )
+      }
+      return
+    }
+    for (const child of node.children) visit(child)
+  }
+  visit(root)
+  return columns
+}
+
+/** The sort direction a column header states, if any: an arrow glyph or the word. */
+export function declaredSortOrder(header: UiNode): "asc" | "desc" | undefined {
+  const text = labelOf(header)
+  if (/[↑▲⬆⇧]|ascending|\basc\b/i.test(text)) return "asc"
+  if (/[↓▼⬇⇩]|descending|\bdesc\b/i.test(text)) return "desc"
+  return undefined
+}
+
+/**
+ * Common ways an application may order text: by code point, ignoring case, and by locale with
+ * digits compared as numbers.
+ */
+export const textOrderings: Array<(a: string, b: string) => number> = [
+  (a, b) => (a < b ? -1 : a > b ? 1 : 0),
+  (a, b) => {
+    const lower = a.toLowerCase()
+    const other = b.toLowerCase()
+    return lower < other ? -1 : lower > other ? 1 : 0
+  },
+  (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }),
+]
+
+/** Whether the values are in the given order under at least one common text ordering. */
+export function isTextSorted(values: string[], order: "asc" | "desc"): boolean {
+  return textOrderings.some(compare => {
+    for (let i = 1; i < values.length; i++) {
+      const c = compare(values[i - 1]!, values[i]!)
+      if (order === "asc" ? c > 0 : c < 0) return false
+    }
+    return true
+  })
+}
+
+/** Whether a control leads to the page it sits on, so that nothing changing is the expected result. */
+export function leadsToCurrentPage(node: UiNode | undefined, location: string | undefined): boolean {
+  if (!location) return false
+  const destination = linkDestination(node, location)
+  return destination !== undefined && sameLocation(destination, location)
+}
+
 /**
  * Screen identity that survives data changes: built from the roles, test ids and
  * names of interactive nodes and headings, ignoring free text and values.

@@ -1,15 +1,16 @@
 import { createServer, type Server } from "node:http"
-import { readFileSync, mkdirSync, mkdtempSync, unlinkSync, writeFileSync } from "node:fs"
+import { readFileSync, mkdirSync, unlinkSync, writeFileSync } from "node:fs"
 import { execFile } from "node:child_process"
 import { promisify } from "node:util"
 import { resolve } from "node:path"
-import { tmpdir } from "node:os"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { exportDefectRegressionScript } from "../../testgen/src"
+import { tempDir } from "../../tools/test/tempDir"
 
 let server: Server
 let baseUrl = ""
-const modeFile = resolve(mkdtempSync(`${tmpdir()}/uta-red-green-`), "mode")
+// Created in beforeAll, not here: a throw during collection would skip teardown and leak it.
+let modeFile = ""
 const execFileAsync = promisify(execFile)
 
 const complexHtml = readFileSync(resolve(__dirname, "../../../fixtures/web/complex-app.html"), "utf8")
@@ -19,6 +20,7 @@ const correctedHtml = complexHtml.replace(
 )
 
 beforeAll(async () => {
+  modeFile = resolve(tempDir("uta-red-green-"), "mode")
   server = createServer((req, res) => {
     if (req.url?.startsWith("/inventory")) {
       const currentMode = readFileSync(modeFile, "utf8")
@@ -55,7 +57,8 @@ describe("generated Playwright red/green regression", () => {
         { action: "Submit", do: { type: "tap", target: { role: "button", name: "Save Product" } }, expect: [{ kind: "visible", query: { text: "Price must be greater than 0" } }] },
       ],
     })
-    const evidenceDir = resolve(__dirname, "../../../docs/audits/uta-post-audit-remediation/evidence")
+    // Evidence for humans to inspect; under the ignored run-output dir so a test run never dirties the checkout.
+    const evidenceDir = resolve(__dirname, "../../../.runs/evidence")
     mkdirSync(evidenceDir, { recursive: true })
     const scriptPath = resolve(__dirname, "generated-negative-price.spec.ts")
     writeFileSync(scriptPath, script)

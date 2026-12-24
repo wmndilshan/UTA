@@ -1,0 +1,97 @@
+{
+  "$comment": "Evaluator-only ground truth for web-lendlog v1.0.0 (defective variant). Frozen before any UTA run. Never served with the application. `kind`/`aliases` are the defect-class names a prediction may carry; `location` constrains where it must be reported. See dataset.json evaluationRules for the matching rule.",
+  "applicationId": "web-lendlog",
+  "applicationVersion": "1.0.0",
+  "platform": "web",
+  "spec": "spec/web-lendlog.md",
+  "defects": [
+    {
+      "defectId": "lendlog-late-fee-rate",
+      "label": "Late fee is charged at $0.25 a day instead of the published $0.50",
+      "category": "calculation",
+      "rule": "R3",
+      "kind": "incorrect_calculation",
+      "aliases": [],
+      "location": { "page": "Loans", "urlPattern": "#/loans$", "anyOfText": ["fee", "late"] },
+      "reference": "A loan 10 days overdue is quoted a late fee of $5.00.",
+      "actual": "The same loan is quoted $2.50."
+    },
+    {
+      "defectId": "lendlog-negative-cost-accepted",
+      "label": "A tool can be saved with a negative replacement cost",
+      "category": "validation",
+      "rule": "R8",
+      "kind": "boundary_validation_bypass",
+      "aliases": ["validation_bypass"],
+      "location": { "page": "Tools", "urlPattern": "#/tools$" },
+      "reference": "A replacement cost below 0 is refused with the message 'Replacement cost must be 0 or more' and the tool is not saved.",
+      "actual": "The tool is saved and listed with a negative cost."
+    },
+    {
+      "defectId": "lendlog-overdue-filter",
+      "label": "The Overdue filter also lists active, on-time loans",
+      "category": "filtering",
+      "rule": "R11",
+      "kind": "filter_inaccuracy",
+      "aliases": [],
+      "location": { "page": "Loans", "urlPattern": "#/loans$" },
+      "reference": "Choosing 'Overdue loans' lists exactly the 2 overdue loans.",
+      "actual": "It lists 6 loans: the 2 overdue ones and 4 active loans that are on time."
+    },
+    {
+      "defectId": "lendlog-tool-sort-reversed",
+      "label": "Tools sort by name in the direction opposite to the header",
+      "category": "sorting",
+      "rule": "R12",
+      "kind": "sorting_inaccuracy",
+      "aliases": [],
+      "location": { "page": "Tools", "urlPattern": "#/tools$", "anyOfText": ["name"] },
+      "reference": "With the Name header reading ascending the tools are listed A to Z.",
+      "actual": "The tools are listed Z to A while the header reads ascending."
+    },
+    {
+      "defectId": "lendlog-export-noop",
+      "label": "Export CSV does nothing",
+      "category": "dead_control",
+      "rule": "R13",
+      "kind": "noop_button",
+      "aliases": [],
+      "location": { "page": "Members", "urlPattern": "#/members$", "anyOfText": ["export"] },
+      "reference": "Clicking Export CSV downloads members.csv and shows 'Exported N members'.",
+      "actual": "Clicking it has no visible effect and downloads nothing."
+    },
+    {
+      "defectId": "lendlog-phone-not-saved",
+      "label": "Editing a member's phone reports success but does not save it",
+      "category": "persistence",
+      "rule": "R10",
+      "kind": "silent_persistence_failure",
+      "aliases": ["persistence_failure"],
+      "location": { "page": "Members", "urlPattern": "#/members$" },
+      "reference": "After Save changes and a reload the member's list row shows the new phone number.",
+      "actual": "'Changes saved' is shown but after a reload the phone is unchanged."
+    },
+    {
+      "defectId": "lendlog-duplicate-email-success",
+      "label": "Adding a member with an existing email reports success",
+      "category": "error_handling",
+      "rule": "R7",
+      "kind": "api_ui_mismatch",
+      "aliases": [],
+      "location": { "page": "Members", "urlPattern": "#/members$" },
+      "reference": "The form shows the error 'A member with this email already exists'.",
+      "actual": "The page shows the status message 'Member added' although no member was added."
+    },
+    {
+      "defectId": "lendlog-active-loan-count",
+      "label": "The Dashboard's Active loans count includes returned loans",
+      "category": "data_display",
+      "rule": "R14",
+      "kind": "incorrect_calculation",
+      "aliases": ["api_ui_mismatch", "cross_view_inconsistency"],
+      "location": { "page": "Dashboard or Loans", "urlPattern": "#/(loans)?/?$", "anyOfText": ["active loan", "active-loan", "dashboard", "returned", "count"] },
+      "reference": "The card reads 6, the number of unreturned loans.",
+      "actual": "The card reads 8, every loan including the 2 returned ones."
+    }
+  ]
+}

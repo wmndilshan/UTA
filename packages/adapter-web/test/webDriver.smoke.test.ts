@@ -1,10 +1,10 @@
-import { existsSync, mkdtempSync, readFileSync, symlinkSync, unlinkSync } from "node:fs"
+import { existsSync, readFileSync, symlinkSync, unlinkSync } from "node:fs"
 import type { Server } from "node:http"
 import type { AddressInfo } from "node:net"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { tempDir } from "../../tools/test/tempDir"
 import { AppTarget, flatten, resolveQuery, type Action, type ArtifactRef, type ArtifactStore, type ElementQuery, type Observation } from "@uta/core"
 import { startFixtureServer } from "../../../fixtures/web/server.mjs"
 import { WebDriver } from "../src"
@@ -13,7 +13,7 @@ import { WebDriver } from "../src"
 const uploads = fileURLToPath(new URL("../../../fixtures/uploads", import.meta.url))
 
 class TempArtifacts implements ArtifactStore {
-  readonly dir = mkdtempSync(join(tmpdir(), "uta-web-"))
+  readonly dir = tempDir("uta-web-")
   pathFor(name: string) { return join(this.dir, name) }
   async put(name: string, data: Buffer | string, kind: ArtifactRef["kind"]): Promise<ArtifactRef> {
     const { writeFileSync } = await import("node:fs")
@@ -174,8 +174,18 @@ describe("WebDriver against local fixtures", () => {
     expect(result).toMatchObject({ ok: true, detail: expect.stringMatching(/closed overlay/) })
     const after = await driver.observe()
     expect(resolveQuery(after.root, { role: "button", name: "Continue shopping" }).ok).toBe(true)
+    // Nothing is open now: the page's own "Continue shopping" button must be left alone.
     expect(await driver.perform({ type: "dismissOverlay", escape: true })).toMatchObject({ ok: true, detail: expect.stringMatching(/Escape/) })
+    expect(text(await driver.observe())).toContain("Behind the notice")
     await driver.perform({ type: "navigate", url: "/features.html" })
+  })
+
+  it("dismisses an in-flow snackbar by its label, not by reaching for page buttons", async () => {
+    await driver.perform({ type: "navigate", url: "/snackbar.html" })
+    expect(await driver.perform({ type: "dismissOverlay", escape: true })).toMatchObject({ ok: true, detail: expect.stringMatching(/closed overlay via Got it/) })
+    const after = await driver.observe()
+    expect(resolveQuery(after.root, { role: "button", name: "Got it" }).ok).toBe(false)
+    expect(text(after)).toContain("Snackbar")
   })
 
   it("refuses to act on an element whose content changed after the snapshot", async () => {

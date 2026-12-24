@@ -1,25 +1,9 @@
-import { readFileSync, existsSync } from "node:fs"
-import { resolve } from "node:path"
 import { crc32, deflateSync } from "node:zlib"
-import { describe, expect, it } from "vitest"
+import { describe, expect } from "vitest"
 import { z } from "zod"
 import { completeJson, type LlmUsage, type ModelSpec } from "../src"
+import { liveTest } from "./liveTest"
 
-function getApiKey(): string | undefined {
-  if (process.env.OPENAI_API_KEY) return process.env.OPENAI_API_KEY
-  const envPath = resolve(__dirname, "../../../.env")
-  if (existsSync(envPath)) {
-    const content = readFileSync(envPath, "utf-8")
-    const match = content.match(/OPENAI_API_KEY=([^\r\n]+)/)
-    if (match && match[1]) {
-      process.env.OPENAI_API_KEY = match[1].trim()
-      return process.env.OPENAI_API_KEY
-    }
-  }
-  return undefined
-}
-
-const apiKey = getApiKey()
 
 function buildPngChunk(type: string, data: Buffer): Buffer {
   const len = data.length
@@ -79,7 +63,7 @@ function createTestButtonPng(width: number, height: number, box: { x: number; y:
 }
 
 describe("Milestone K: Phase 8 Real LLM and Vision Fallback Evaluation", () => {
-  it.skipIf(!apiKey)("executes 7 rigorous AI testing scenarios under strict expenditure bounds", async () => {
+  liveTest("executes 7 rigorous AI testing scenarios under strict expenditure bounds", async () => {
     const usage: LlmUsage = { calls: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0 }
     const model: ModelSpec = "openai:gpt-4o-mini"
     const callLatencies: number[] = []

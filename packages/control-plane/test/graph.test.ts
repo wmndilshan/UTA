@@ -1,5 +1,4 @@
-import { mkdtempSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { tempDir } from "../../tools/test/tempDir"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { TestCase, type HumanChannel, type HumanRequest, type HumanResponse, type TestCaseInput } from "@uta/core"
@@ -33,7 +32,7 @@ class ScriptedHuman implements HumanChannel {
 
 describe("control plane graph", () => {
   it("runs plain-language steps deterministically and replays them as skills next time", async () => {
-    const skills = new SkillStore(join(mkdtempSync(join(tmpdir(), "uta-")), "skills.json"))
+    const skills = new SkillStore(join(tempDir("uta-graph-"), "skills.json"))
     const testCase = ir({
       steps: [
         { action: 'Tap "Login"', expected: '"Sign in" is shown' },
@@ -170,7 +169,7 @@ describe("control plane graph", () => {
   })
 
   it("persists checkpoints to SQLite", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "uta-"))
+    const dir = tempDir("uta-graph-")
     const report = await runCase({ ir: ir({ steps: [{ action: 'Tap "Login"' }] }), driver: app(), appId: "fake", checkpointPath: join(dir, "cp.sqlite"), runId: "r1", screenshots: false })
     expect(report.status).toBe("passed")
   })

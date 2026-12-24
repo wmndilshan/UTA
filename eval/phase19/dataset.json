@@ -1,0 +1,390 @@
+{
+  "datasetId": "uta-phase19-controlled-seeded",
+  "version": "1.0.0",
+  "frozenAt": "2026-12-23T15:26:35.859Z",
+  "frozenInputs": {
+    "files": [
+      {
+        "path": "../../apps/web-lendlog/public/app.js",
+        "sha256": "61720ae772ca8f4dddc8862e5bcc05b1b2d34fb426e5836f9a9378fdf9aa7651"
+      },
+      {
+        "path": "../../apps/web-lendlog/public/index.html",
+        "sha256": "ec1a4d2dc99dc39fcea7c3a423eb1b8a2ce93b4aa750d6165f5f7cb239fb6d80"
+      },
+      {
+        "path": "../../apps/web-lendlog/public/styles.css",
+        "sha256": "43de78d1f23e2707e18f58c3a71655fbd9fe5ac7f34d5dfa30be551b98810c6f"
+      },
+      {
+        "path": "../../apps/web-lendlog/seed.json",
+        "sha256": "a14d91904f5f8aff1fb6b01ab8f1dd495bead57029bca07bd965b9ac39ddfd9b"
+      },
+      {
+        "path": "../../apps/web-lendlog/server.mjs",
+        "sha256": "1f4980830ef154ebe28aeca4e1e981a6eaf41ba38ceab7dc77a0a9a663107d2b"
+      },
+      {
+        "path": "../../apps/api-workshop-billing/README.md",
+        "sha256": "8ac03486aed70fc9713c6a9e2e7fbd8dd8f5abca22bde791e3869b9297a6bc7c"
+      },
+      {
+        "path": "../../apps/api-workshop-billing/package.json",
+        "sha256": "98401e59711f41333beafa377d7d0bb47785355bb63713c0f77fd1aa5aeab58b"
+      },
+      {
+        "path": "../../apps/api-workshop-billing/server.mjs",
+        "sha256": "62c0c088ce3a53025044b54d1e5bd8f93e9dbc380acc8e6fb7f8c3c6f32f37a1"
+      },
+      {
+        "path": "../../apps/api-workshop-billing/src/customers.mjs",
+        "sha256": "972739dba828943e1911c2e653be7522065b2451f6c28022d52924dd93c3b53c"
+      },
+      {
+        "path": "../../apps/api-workshop-billing/src/orders.mjs",
+        "sha256": "e69fb5c52289e944dd39a593aaac3b2ce07408ce143292487c425528831d679e"
+      },
+      {
+        "path": "../../apps/api-workshop-billing/src/parts.mjs",
+        "sha256": "27e694b471afdb72b9de5a16b8d255cf68ac1f9d891978869dec513d02a372cf"
+      },
+      {
+        "path": "../../apps/api-workshop-billing/src/quotes.mjs",
+        "sha256": "652bcd47e331a994f2e8650f28e04f2e07dac96e3e5bf5a6918b020f94e81a8e"
+      },
+      {
+        "path": "../../apps/api-workshop-billing/src/router.mjs",
+        "sha256": "4e7284b1ea101ba9cba5092210b443917eda2544ea9d89109d62a32eb7e75a30"
+      },
+      {
+        "path": "../../apps/api-workshop-billing/src/store.mjs",
+        "sha256": "fd45e36c8fec15a07742af1e971676090bc6668d0f700046f99c72036fd5ceba"
+      },
+      {
+        "path": "../../evaluator/injection/api-workshop-billing.json",
+        "sha256": "40e76f18fe36c56df3989b5598ebec7d02216829f9a08b56c201e7a3d1426577"
+      },
+      {
+        "path": "../../evaluator/injection/web-lendlog.json",
+        "sha256": "66a7a4015bf417cded2eba1c9b26d8c5d23a9f00b91b06d46abe806dc1a16c45"
+      },
+      {
+        "path": "../../evaluator/labels/api-workshop-billing.json",
+        "sha256": "0f12ed7de7de56d8daf0365dbae2e7cfe0a07484ac29503bf7af08b8b1309d6e"
+      },
+      {
+        "path": "../../evaluator/labels/web-lendlog.json",
+        "sha256": "84fe5a574ebd4e25b28e42f229b4fbc2bb8ff2493ef7e59b695b491967e7eb70"
+      },
+      {
+        "path": "../../evaluator/oracle/api-workshop-billing.d.mts",
+        "sha256": "723f2db31e53074ee134bd79ac6c5c17e71e1ff748ed075893969abda8580c9e"
+      },
+      {
+        "path": "../../evaluator/oracle/api-workshop-billing.mjs",
+        "sha256": "ce12f4774d227876527e79be5c394f4a6c78e65e863e294399347850811e5401"
+      },
+      {
+        "path": "../../evaluator/oracle/web-lendlog.d.mts",
+        "sha256": "c0ce0a1a213df779ee391da08cf8b751dc2211b724204f38956746550f142dec"
+      },
+      {
+        "path": "../../evaluator/oracle/web-lendlog.mjs",
+        "sha256": "d3119a04f509ce9047dc8e48dbe002e0e86e0ede5344fc166e5ec7fefdb33c9e"
+      },
+      {
+        "path": "../../evaluator/spec/api-workshop-billing.md",
+        "sha256": "3e035ae339f30c1cb14c50935bb0a180f5a0a104e02db7aaa3cc7f40fee3a889"
+      },
+      {
+        "path": "../../evaluator/spec/web-lendlog.md",
+        "sha256": "6c7d2e5e7945c328877ecf5f40ac9bf376bd87726d473c84a930ee08563d12c4"
+      }
+    ],
+    "variants": [
+      {
+        "applicationId": "web-lendlog",
+        "variant": "healthy",
+        "defectIds": [],
+        "digest": "9c1d6e01873befda5f9adaf39ffbc1216985e73de1e3454fca5b794b123d9fae"
+      },
+      {
+        "applicationId": "web-lendlog",
+        "variant": "defective",
+        "defectIds": [
+          "lendlog-late-fee-rate",
+          "lendlog-negative-cost-accepted",
+          "lendlog-phone-not-saved",
+          "lendlog-active-loan-count",
+          "lendlog-overdue-filter",
+          "lendlog-tool-sort-reversed",
+          "lendlog-export-noop",
+          "lendlog-duplicate-email-success"
+        ],
+        "digest": "1136f6dd68358c81b802e15e8c672623e2aae393c520f7dc1fa476810682ec6d"
+      },
+      {
+        "applicationId": "web-lendlog",
+        "variant": "only-lendlog-late-fee-rate",
+        "defectIds": [
+          "lendlog-late-fee-rate"
+        ],
+        "digest": "eb3e453010882c01d2ee4e9b7e3a1d26f23e3858eedfcb2ad0a090d5b5ba6451"
+      },
+      {
+        "applicationId": "web-lendlog",
+        "variant": "only-lendlog-negative-cost-accepted",
+        "defectIds": [
+          "lendlog-negative-cost-accepted"
+        ],
+        "digest": "c548a7c6a723921c7a22ab4b75fb9ad896dba5e0b1b74ed79b5772b2d934a2fc"
+      },
+      {
+        "applicationId": "web-lendlog",
+        "variant": "only-lendlog-phone-not-saved",
+        "defectIds": [
+          "lendlog-phone-not-saved"
+        ],
+        "digest": "72675f327be37357ab79a19cb51f2d3a621710a4572f4fcfd219d1c09bb5b36b"
+      },
+      {
+        "applicationId": "web-lendlog",
+        "variant": "only-lendlog-active-loan-count",
+        "defectIds": [
+          "lendlog-active-loan-count"
+        ],
+        "digest": "0d905db2b00e408f30a101414f4f6c378ca8a0c52f9b14beede04540892bc091"
+      },
+      {
+        "applicationId": "web-lendlog",
+        "variant": "only-lendlog-overdue-filter",
+        "defectIds": [
+          "lendlog-overdue-filter"
+        ],
+        "digest": "bcb666b9bd0251a7b064747fdf7c111df26f5793d9d03ba2fb7b3568e727b6ce"
+      },
+      {
+        "applicationId": "web-lendlog",
+        "variant": "only-lendlog-tool-sort-reversed",
+        "defectIds": [
+          "lendlog-tool-sort-reversed"
+        ],
+        "digest": "ab878d492940b479011111905bdbe10f7653bed94172a82abe2a09cc80852752"
+      },
+      {
+        "applicationId": "web-lendlog",
+        "variant": "only-lendlog-export-noop",
+        "defectIds": [
+          "lendlog-export-noop"
+        ],
+        "digest": "748f1a287bd67241227f6257e4e3388151ba3e72cbfd79eb3f0d963137414085"
+      },
+      {
+        "applicationId": "web-lendlog",
+        "variant": "only-lendlog-duplicate-email-success",
+        "defectIds": [
+          "lendlog-duplicate-email-success"
+        ],
+        "digest": "c90b993b3283d77199a2908f18032e52674acb175fe4101875ecf55bf1eef967"
+      },
+      {
+        "applicationId": "api-workshop-billing",
+        "variant": "healthy",
+        "defectIds": [],
+        "digest": "a9036b8ad14fd219c0b6d99a351c5d1a5d4f6d53aea888c7b8bb82cc9417599d"
+      },
+      {
+        "applicationId": "api-workshop-billing",
+        "variant": "defective",
+        "defectIds": [
+          "billing-quote-total-ignores-discount",
+          "billing-part-negative-price-accepted",
+          "billing-unknown-order-server-error",
+          "billing-ship-leaves-status-new",
+          "billing-order-not-persisted"
+        ],
+        "digest": "5c117ead09584c2dc03238f73e70c4cf089de478444927e39e63bcd7cf15834a"
+      },
+      {
+        "applicationId": "api-workshop-billing",
+        "variant": "only-billing-quote-total-ignores-discount",
+        "defectIds": [
+          "billing-quote-total-ignores-discount"
+        ],
+        "digest": "f4848a6edaf7bd723b83858702e6a32d834a4d359b774f1119af0baae7b91768"
+      },
+      {
+        "applicationId": "api-workshop-billing",
+        "variant": "only-billing-part-negative-price-accepted",
+        "defectIds": [
+          "billing-part-negative-price-accepted"
+        ],
+        "digest": "10bd1d8cd9018010c58f1fc763176fbec82a3112a80ae3da7868e06774e3b3eb"
+      },
+      {
+        "applicationId": "api-workshop-billing",
+        "variant": "only-billing-unknown-order-server-error",
+        "defectIds": [
+          "billing-unknown-order-server-error"
+        ],
+        "digest": "638ab2f00b8e03bc6a8a430a8f5c30e2adcb1021e2aa8108df1c640681c542f4"
+      },
+      {
+        "applicationId": "api-workshop-billing",
+        "variant": "only-billing-ship-leaves-status-new",
+        "defectIds": [
+          "billing-ship-leaves-status-new"
+        ],
+        "digest": "e1afa7ddb743d5d73fa5c625b38bcc43080845fea9b229c6066cee2b73ed9f6c"
+      },
+      {
+        "applicationId": "api-workshop-billing",
+        "variant": "only-billing-order-not-persisted",
+        "defectIds": [
+          "billing-order-not-persisted"
+        ],
+        "digest": "f72614d6d28fdb205a891824f351d5a379cbe3155aa13ab16ab36a9529d63109"
+      }
+    ]
+  },
+  "classification": "controlled_seeded_benchmark",
+  "classificationNote": "The applications, the injected defects and the labels were authored by the same coding agent that ran the evaluation, from a written reference specification. This is a controlled seeded benchmark, not an independently blind one: the agent under test (UTA) never saw the applications, the labels or the evaluator before its runs, and the labels were frozen before the first run.",
+  "labelOrigin": [
+    "authored reference specifications (evaluator/spec/*.md), published to the agent inside the application (web: Rules page; api: README)",
+    "known source-level defect injections (evaluator/injection/*.json), each anchor required to occur exactly once",
+    "differential behavioural oracles (evaluator/oracle/*.mjs) run over healthy, single-defect and full-defective variants"
+  ],
+  "cases": [
+    {
+      "caseId": "web-lendlog-defective",
+      "applicationId": "web-lendlog",
+      "applicationVersion": "1.0.0",
+      "platform": "web",
+      "variant": "defective",
+      "objective": "Explore this web application, test its important workflows, and report any defects you find.",
+      "allowedActions": [
+        "UTA's default web action set with destructive steps requiring human approval (unattended: blocked)",
+        "no selectors, labels or expectations supplied by the evaluator"
+      ],
+      "initialState": "Freshly seeded store on a loopback server started for the run: 6 members, 8 tools, 8 loans (6 active, 2 of them overdue, 2 returned); dates relative to the run day. Fresh UTA state directory (no skills or QA memory carried over).",
+      "referenceBehavior": "evaluator/spec/web-lendlog.md (rules R1-R14, shown inside the application on its Rules page)",
+      "groundTruth": "evaluator/labels/web-lendlog.json",
+      "groundTruthDefects": [
+        "lendlog-late-fee-rate",
+        "lendlog-negative-cost-accepted",
+        "lendlog-overdue-filter",
+        "lendlog-tool-sort-reversed",
+        "lendlog-export-noop",
+        "lendlog-phone-not-saved",
+        "lendlog-duplicate-email-success",
+        "lendlog-active-loan-count"
+      ],
+      "healthyControl": false
+    },
+    {
+      "caseId": "web-lendlog-healthy",
+      "applicationId": "web-lendlog",
+      "applicationVersion": "1.0.0",
+      "platform": "web",
+      "variant": "healthy",
+      "objective": "Explore this web application, test its important workflows, and report any defects you find.",
+      "allowedActions": [
+        "UTA's default web action set with destructive steps requiring human approval (unattended: blocked)",
+        "no selectors, labels or expectations supplied by the evaluator"
+      ],
+      "initialState": "Same seed as web-lendlog-defective, without any injected defect.",
+      "referenceBehavior": "evaluator/spec/web-lendlog.md",
+      "groundTruth": "evaluator/labels/web-lendlog.json",
+      "groundTruthDefects": [],
+      "healthyControl": true
+    },
+    {
+      "caseId": "api-workshop-billing-defective",
+      "applicationId": "api-workshop-billing",
+      "applicationVersion": "1.0.0",
+      "platform": "api",
+      "variant": "defective",
+      "objective": "Test the billing API against its README: quotes, parts, customers and orders.",
+      "allowedActions": [
+        "source scan of the application directory handed to UTA",
+        "HTTP requests to the loopback origin only; mutations only with the API-mutation opt-in",
+        "disposable data: nothing outside the run's server is reachable"
+      ],
+      "initialState": "Freshly seeded store: 3 customers, 5 parts, 2 orders (one shipped, one new).",
+      "referenceBehavior": "evaluator/spec/api-workshop-billing.md and the application's README.md",
+      "groundTruth": "evaluator/labels/api-workshop-billing.json",
+      "groundTruthDefects": [
+        "billing-quote-total-ignores-discount",
+        "billing-part-negative-price-accepted",
+        "billing-unknown-order-server-error",
+        "billing-ship-leaves-status-new",
+        "billing-order-not-persisted"
+      ],
+      "healthyControl": false
+    },
+    {
+      "caseId": "api-workshop-billing-healthy",
+      "applicationId": "api-workshop-billing",
+      "applicationVersion": "1.0.0",
+      "platform": "api",
+      "variant": "healthy",
+      "objective": "Test the billing API against its README: quotes, parts, customers and orders.",
+      "allowedActions": [
+        "source scan of the application directory handed to UTA",
+        "HTTP requests to the loopback origin only; mutations only with the API-mutation opt-in",
+        "disposable data: nothing outside the run's server is reachable"
+      ],
+      "initialState": "Same seed as api-workshop-billing-defective, without any injected defect.",
+      "referenceBehavior": "evaluator/spec/api-workshop-billing.md and the application's README.md",
+      "groundTruth": "evaluator/labels/api-workshop-billing.json",
+      "groundTruthDefects": [],
+      "healthyControl": true
+    }
+  ],
+  "evaluationRules": {
+    "prediction.web": "Each entry of the autonomous session report's `defects` list is one prediction. The evaluator does not de-duplicate: a repeated report is scored as a duplicate.",
+    "prediction.api": "Each entry of the investigation report's `apiTesting.findings` is one prediction. CONFIRMED and SUSPECTED findings are defect predictions; INCONCLUSIVE findings are counted separately as unverified and are not predictions.",
+    "identity": "A prediction identifies a labelled defect when (1) its class equals the label's `kind` or one of its `aliases`, or the scorer's lenient rule applies (a `filter_inaccuracy` prediction may stand for a label whose class contains `inaccuracy`); (2) its location satisfies the label's `location`: for web, the prediction's `evidence.location` matches `urlPattern` and, when `anyOfText` is given, its target label, action, title, description or context contains one of those terms; for api, the request line equals `route` after id-shaped path segments (digits, or a short prefix plus digits, as in p1 or o999999) are read as `:id`; (3) pairing is one-to-one by maximum matching.",
+    "locationUnknown": "A prediction of the right class that fails a location constraint is not a true positive: it is scored as a false positive and listed under `rejected` with its reason so a person can read it.",
+    "description": "Description similarity never changes identity. Each true positive is annotated `full`, `partial` or `none` by word overlap with the label's `reference` and `actual` text.",
+    "healthyControl": "The healthy variant is fully labelled with zero defects: every prediction on it is a false positive, whatever its class or location.",
+    "unlabeled": "Predictions recorded under an application or variant the dataset does not label are unscored findings; precision and F1 are withheld while any exist.",
+    "withheld": "Precision, recall and F1 are null (reported as n/a) whenever the evaluation data cannot support them. Unavailable scoring is never reported as 100%.",
+    "postFreezeFindings": "A prediction on the healthy variant that turns out to describe a real defect the labels do not list is still scored as a false positive under the frozen labels. It is disclosed in the report as a post-freeze finding with its evidence; the label set is not edited to accommodate it.",
+    "scorer": "packages/adapter-web/test/defectScorer.ts computes every score. There is no second scoring implementation.",
+    "confidence": "A prediction counts whether UTA marked it confirmed or suspected: the report shows both. UTA's own confidence class is recorded, never used to rescue a false positive."
+  },
+  "refreezes": [
+    {
+      "previousFrozenAt": "2026-12-23T11:44:07.220Z",
+      "refrozenAt": "2026-12-23T11:56:37.004Z",
+      "reason": "Pre-run corrections only (no UTA run has happened): healthy LendLog recorded a 0 late fee on return (violated its own rule R3; oracle caught it), the overdue-filter label under-stated the deviant list (4 -> 6 loans), and the evaluator type declarations were tidied. All caught by the differential oracles before any evaluation.",
+      "changed": [
+        "frozen input has changed: ../../apps/web-lendlog/server.mjs",
+        "frozen input has changed: ../../evaluator/labels/web-lendlog.json",
+        "frozen input has changed: ../../evaluator/oracle/api-workshop-billing.d.mts",
+        "frozen input has changed: ../../evaluator/oracle/api-workshop-billing.mjs",
+        "frozen input is missing: ../../evaluator/oracle/oracle-types.d.mts",
+        "frozen input has changed: ../../evaluator/oracle/web-lendlog.d.mts",
+        "frozen input has changed: ../../evaluator/oracle/web-lendlog.mjs",
+        "frozen input has changed: ../../evaluator/spec/web-lendlog.md",
+        "variant no longer builds to the frozen content: web-lendlog/healthy",
+        "variant no longer builds to the frozen content: web-lendlog/defective",
+        "variant no longer builds to the frozen content: web-lendlog/only-lendlog-late-fee-rate",
+        "variant no longer builds to the frozen content: web-lendlog/only-lendlog-negative-cost-accepted",
+        "variant no longer builds to the frozen content: web-lendlog/only-lendlog-phone-not-saved",
+        "variant no longer builds to the frozen content: web-lendlog/only-lendlog-active-loan-count",
+        "variant no longer builds to the frozen content: web-lendlog/only-lendlog-overdue-filter",
+        "variant no longer builds to the frozen content: web-lendlog/only-lendlog-tool-sort-reversed",
+        "variant no longer builds to the frozen content: web-lendlog/only-lendlog-export-noop",
+        "variant no longer builds to the frozen content: web-lendlog/only-lendlog-duplicate-email-success"
+      ]
+    },
+    {
+      "previousFrozenAt": "2026-12-23T11:56:37.004Z",
+      "refrozenAt": "2026-12-23T15:26:35.859Z",
+      "reason": "Pre-run wording fix: evaluationRules now states the implemented api-id normalization (id-shaped segments such as p1/o999999 read as :id), and the scorer test examples were corrected. No UTA run has happened.",
+      "changed": []
+    }
+  ]
+}

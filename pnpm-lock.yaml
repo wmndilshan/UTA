@@ -146,6 +146,9 @@ importers:
       '@uta/llm':
         specifier: workspace:*
         version: link:../llm
+      '@uta/reporting':
+        specifier: workspace:*
+        version: link:../reporting
       '@uta/testgen':
         specifier: workspace:*
         version: link:../testgen

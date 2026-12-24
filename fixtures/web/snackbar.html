@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Snackbar · Fixture Shop</title></head>
+<body>
+  <!-- In flow, not fixed, not a dialog: only its container marks it as an overlay layer. -->
+  <div class="snackbar" id="snack" role="status"><span>Saved 3 items for later.</span><button onclick="document.getElementById('snack').remove()">Got it</button></div>
+  <!-- Page content with a dismiss-safe label; leaves a trace if anything ever clicks it. -->
+  <main><h1 id="title">Snackbar</h1><button onclick="document.getElementById('title').textContent='CONTINUED'">Continue shopping</button></main>
+</body></html>

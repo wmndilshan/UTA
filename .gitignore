@@ -52,3 +52,6 @@ Thumbs.db
 fixtures/**/.git/
 fixtures/**/.git.__aside/
 fixtures/**/.setup.lock
+# Per-run commit SHAs written by the fixture setup scripts
+fixtures/**/.baseline-sha
+fixtures/**/.regression-sha

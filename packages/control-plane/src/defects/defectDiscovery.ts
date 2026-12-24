@@ -4,6 +4,7 @@ import {
   flatten,
   isSortedNumerically,
   labelOf,
+  leadsToCurrentPage,
   parseNumericValue,
   resolveQuery,
   screenSimilarity,
@@ -67,6 +68,20 @@ function findNodeById(root: UiNode, id: string): UiNode | undefined {
     if (found) return found
   }
   return undefined
+}
+
+/**
+ * Everything a person could see change: each node's role, text, value and state, in tree order.
+ * The screen-identity similarity ignores data on purpose (it must survive data changes), so on
+ * its own it cannot tell a control that did nothing from one that added a row or showed a
+ * message.
+ */
+function visibleContent(root: UiNode): string {
+  return flatten(root)
+    .map(node =>
+      [node.role, labelOf(node), node.value ?? "", node.checked === undefined ? "" : String(node.checked), node.selected ? "selected" : "", node.enabled ? "" : "disabled"].join("\u0001"),
+    )
+    .join("\u0002")
 }
 
 /**
@@ -192,7 +207,13 @@ export function detectDefectsInTransition(params: {
     const targetLabel = targetNode ? labelOf(targetNode).trim() : ""
     const lowerLabel = targetLabel.toLowerCase()
 
-    if (similarity >= 0.99 && sameLocation && noDialog && noBlocked && noDownloads) {
+    // A control that leads to the page it is already on is expected to change nothing, so an
+    // unchanged screen after tapping it is not evidence of a dead control.
+    const alreadyThere = leadsToCurrentPage(targetNode, preObs.app.location)
+    // A control is only dead if nothing at all changed — not merely the screen's identity.
+    const changedNothing = visibleContent(preObs.root) === visibleContent(postObs.root)
+
+    if (similarity >= 0.99 && sameLocation && noDialog && noBlocked && noDownloads && !alreadyThere && changedNothing) {
       const isExternalIntent = /\b(copy|clipboard|share|print|help|about)\b/i.test(lowerLabel)
       const isDirectFunctionalIntent = /\b(save|submit|create|delete|remove|export|filter|apply|add|checkout|confirm|update|sort|buy|login|sign in)\b/i.test(lowerLabel)
 

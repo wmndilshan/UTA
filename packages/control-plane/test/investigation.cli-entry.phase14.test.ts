@@ -2,24 +2,25 @@
  * Phase 14 acceptance: investigation must run through public orchestration entry
  * (runQaToolWorkflow with investigate objective), not only the helper directly.
  */
-import { execFileSync } from "node:child_process"
-import { mkdtempSync, readFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { beforeAll, describe, expect, it } from "vitest"
+import { tempDir } from "../../tools/test/tempDir"
+import { materializeFixture } from "../../tools/test/materializeFixture"
 import { runQaToolWorkflow } from "../src/autonomy/toolOrchestration"
 
-const ROOT = join(process.cwd(), "fixtures/phase14")
+// Disposable copy, made in beforeAll rather than here: a throw during collection skips teardown.
+let root = ""
 
 describe("Phase 14 public orchestration entry", () => {
   beforeAll(() => {
-    execFileSync("bash", [join(ROOT, "scripts/setup-git-fixtures.sh")], { stdio: "pipe" })
+    root = materializeFixture("phase14")
   })
 
   it("runQaToolWorkflow delegates investigate objectives to failure investigation", async () => {
-    const workspace = join(ROOT, "c-git-regression")
+    const workspace = join(root, "c-git-regression")
     const baseline = readFileSync(join(workspace, ".baseline-sha"), "utf8").trim()
-    const stateDir = mkdtempSync(join(tmpdir(), "uta-p14-orch-"))
+    const stateDir = tempDir("uta-p14-orch-")
     const report = await runQaToolWorkflow({
       workspaceRoot: workspace,
       stateDir,

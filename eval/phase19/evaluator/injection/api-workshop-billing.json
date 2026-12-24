@@ -1,0 +1,41 @@
+{
+  "$comment": "Evaluator-only. Exact source edits that turn the healthy Workshop Billing API into its defective variant. Each `find` must occur exactly once in its file; the injector refuses anything else.",
+  "applicationId": "api-workshop-billing",
+  "defects": [
+    {
+      "defectId": "billing-quote-total-ignores-discount",
+      "file": "src/quotes.mjs",
+      "edits": [
+        { "find": "const total = round2(subtotal + tax - discount)", "replace": "const total = round2(subtotal + tax)" }
+      ]
+    },
+    {
+      "defectId": "billing-part-negative-price-accepted",
+      "file": "src/parts.mjs",
+      "edits": [
+        { "find": "|| unitPrice < 0) {", "replace": ") {" }
+      ]
+    },
+    {
+      "defectId": "billing-unknown-order-server-error",
+      "file": "src/orders.mjs",
+      "edits": [
+        { "find": "if (!found) throw notFound(\"Order\")", "replace": "if (!found) throw new Error(\"Order lookup failed\")" }
+      ]
+    },
+    {
+      "defectId": "billing-ship-leaves-status-new",
+      "file": "src/orders.mjs",
+      "edits": [
+        { "find": "  order.status = \"shipped\"\n", "replace": "" }
+      ]
+    },
+    {
+      "defectId": "billing-order-not-persisted",
+      "file": "src/orders.mjs",
+      "edits": [
+        { "find": "  data().orders.push(order)\n", "replace": "" }
+      ]
+    }
+  ]
+}

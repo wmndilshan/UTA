@@ -45,6 +45,16 @@ export interface FunctionalCoverageReport {
 }
 
 /**
+ * Whether a case exercises a feature category: one of its tags names the category or one of its
+ * words (a case tagged "search" exercises "search_filter"). Generated cases carry category tags,
+ * not feature ids, so without this no generated case is ever counted.
+ */
+export function caseExercisesCategory(testCase: TestCase, category: string | undefined): boolean {
+  const words = new Set(String(category ?? "").toLowerCase().split(/[^a-z]+/).filter(Boolean))
+  return (testCase.tags ?? []).some(tag => words.has(tag.toLowerCase()))
+}
+
+/**
  * Computes multi-dimensional functional coverage metrics across the discovered application model.
  */
 export function calculateFunctionalCoverage(params: {
@@ -53,8 +63,10 @@ export function calculateFunctionalCoverage(params: {
   executedCases: TestCase[]
   caseOutcomes: Array<{ key: string; status: "pass" | "fail" | "error" }>
   budgetExhausted?: boolean
+  /** Screens the session actually reached, when the knowledge model does not list screens. */
+  visitedScreens?: string[]
 }): FunctionalCoverageReport {
-  const { knowledgeModel, discoveredFeatures = [], executedCases, caseOutcomes, budgetExhausted } = params
+  const { knowledgeModel, discoveredFeatures = [], executedCases, caseOutcomes, budgetExhausted, visitedScreens } = params
 
   const modelFeatures = (knowledgeModel?.workflows ?? []).map(w => ({ id: w.id, name: w.title, category: w.category }))
   const allFeatures = modelFeatures.length > 0
@@ -71,7 +83,8 @@ export function calculateFunctionalCoverage(params: {
       c =>
         c.key.toLowerCase().includes(f.id.toLowerCase()) ||
         c.title.toLowerCase().includes(f.name.toLowerCase()) ||
-        c.tags?.some(t => t.toLowerCase() === f.id.toLowerCase()),
+        c.tags?.some(t => t.toLowerCase() === f.id.toLowerCase()) ||
+        caseExercisesCategory(c, f.category),
     )
     const isTested = matchingCases.some(c => executedCaseKeys.has(c.key))
     const isCritical = /auth|login|checkout|payment|delete|order|credit/i.test(f.name + f.id)
@@ -104,12 +117,12 @@ export function calculateFunctionalCoverage(params: {
     ((testedRiskWeight / (totalRiskWeight || 1)) * 100).toFixed(1),
   )
 
-  // Screen coverage
+  // Screen coverage: from the knowledge model when it lists screens, else from where the session went
   const screens = (knowledgeModel?.screens ?? []) as any[]
-  const totalScreens = screens.length || 1
-  const visitedScreens = screens.filter((s: any) => s.visited !== false).map((s: any) => String(s.screenId))
-  const unvisitedScreens = screens.filter((s: any) => s.visited === false).map((s: any) => String(s.screenId))
-  const screenCoveragePercent = Number(((visitedScreens.length / totalScreens) * 100).toFixed(1))
+  const screensReached = screens.length > 0 ? screens.filter((s: any) => s.visited !== false).map((s: any) => String(s.screenId)) : [...new Set(visitedScreens ?? [])]
+  const screensNotReached = screens.filter((s: any) => s.visited === false).map((s: any) => String(s.screenId))
+  const totalScreens = screens.length || screensReached.length || 1
+  const screenCoveragePercent = Number(((screensReached.length / totalScreens) * 100).toFixed(1))
 
   // Workflow rates
   const totalWorkflows = executedCases.length || 1
@@ -137,7 +150,7 @@ export function calculateFunctionalCoverage(params: {
       screenCoveragePercent,
       workflowCompletionRate,
       riskWeightedCoveragePercent,
-      denominatorDescription: `${testedFeaturesCount} of ${totalFeatures} discovered features tested across ${visitedScreens.length} of ${totalScreens} screens`,
+      denominatorDescription: `${testedFeaturesCount} of ${totalFeatures} discovered features tested across ${screensReached.length} of ${totalScreens} screens`,
     },
     features: {
       discoveredCount: totalFeatures,
@@ -147,10 +160,10 @@ export function calculateFunctionalCoverage(params: {
     },
     screens: {
       discoveredCount: totalScreens,
-      visitedCount: visitedScreens.length,
-      unvisitedCount: unvisitedScreens.length,
-      visitedScreens,
-      unvisitedScreens,
+      visitedCount: screensReached.length,
+      unvisitedCount: screensNotReached.length,
+      visitedScreens: screensReached,
+      unvisitedScreens: screensNotReached,
     },
     workflows: {
       totalWorkflows,
@@ -160,7 +173,7 @@ export function calculateFunctionalCoverage(params: {
     },
     coverageGaps: {
       unreachedFeatures: unreached,
-      unverifiedStateTransitions: unvisitedScreens.map((s: string) => `Transition to screen: ${s}`),
+      unverifiedStateTransitions: screensNotReached.map((s: string) => `Transition to screen: ${s}`),
       budgetExhaustedFeatures: budgetExhausted ? unreached.map(u => u.featureId) : [],
       requiresHumanAuthentication: requiresAuth,
     },

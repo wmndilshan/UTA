@@ -30,8 +30,9 @@ const STATUS_COLORS: Record<string, string> = {
   passed: "#1a7f37", failed: "#cf222e", incomplete: "#9a6700", blocked: "#8250df", error: "#cf222e", skipped: "#6e7781",
 }
 
+const badge = (status: string) => `<span class="badge" style="background:${STATUS_COLORS[status] ?? "#6e7781"}">${status.toUpperCase()}</span>`
+
 export function toHtml(report: RunReport, runDir: string): string {
-  const badge = (status: string) => `<span class="badge" style="background:${STATUS_COLORS[status] ?? "#6e7781"}">${status.toUpperCase()}</span>`
   const rows = report.steps.map(step => {
     const assertions = step.assertions.map(result => `<li>${badge(result.status === "pass" ? "passed" : result.status === "fail" ? "failed" : "incomplete")} <code>${html(result.assertion.kind)}</code> ${html(result.detail)} <small>(${result.by})</small></li>`).join("")
     const approvals = step.approvals.map(record => `<li>${html(record.decision)} by ${html(record.source)} (${html(record.risk)})${record.note ? `: ${html(record.note)}` : ""}</li>`).join("")
@@ -57,6 +58,46 @@ export function writeRunReport(report: RunReport, runDir: string): { json: strin
   writeFileSync(junit, toJUnit([report]))
   writeFileSync(page, toHtml(report, runDir))
   return { json, junit, html: page }
+}
+
+/**
+ * Writes aggregate suite artifacts for a session (e.g. an autonomous run) into `dir`:
+ * a single JUnit XML covering every case (CI ingestion) and an index.html linking the
+ * per-case pages. Call `writeRunReport` per case first so the links resolve.
+ */
+export function writeSessionReports(
+  reports: RunReport[],
+  dir: string,
+  suiteName = "universal-testing-agent-session",
+): { junit: string; index: string } {
+  mkdirSync(dir, { recursive: true })
+  const junit = join(dir, "junit.xml")
+  writeFileSync(junit, toJUnit(reports, suiteName))
+  const index = join(dir, "index.html")
+  writeFileSync(index, toSessionIndexHtml(reports, suiteName))
+  return { junit, index }
+}
+
+const STATUS_ORDER = ["failed", "error", "environment_error", "incomplete", "blocked", "skipped", "passed"] as const
+
+function toSessionIndexHtml(reports: RunReport[], suiteName: string): string {
+  const passed = reports.filter(r => r.status === "passed").length
+  const failed = reports.filter(r => r.status === "failed" || r.status === "error").length
+  const other = reports.length - passed - failed
+  const rows = [...reports]
+    .sort((a, b) => STATUS_ORDER.indexOf(a.status as (typeof STATUS_ORDER)[number]) - STATUS_ORDER.indexOf(b.status as (typeof STATUS_ORDER)[number]))
+    .map(report => {
+      const seconds = (Date.parse(report.endedAt) - Date.parse(report.startedAt)) / 1000
+      const slug = report.caseKey.replace(/[^A-Za-z0-9_.-]/g, "_")
+      return `<tr><td>${badge(report.status)}</td><td><a href="cases/${html(slug)}/report.html"><b>${html(report.caseKey)}</b></a> ${html(report.title)}</td><td>${html(report.platform)}</td><td>${seconds.toFixed(1)}s</td><td>${html(report.summary)}</td></tr>`
+    })
+    .join("\n")
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${html(suiteName)}</title>
+<style>body{font:14px system-ui,sans-serif;margin:24px;color:#1f2328}table{border-collapse:collapse;width:100%}td,th{border-top:1px solid #d0d7de;padding:8px;text-align:left;vertical-align:top}
+.badge{color:#fff;border-radius:4px;padding:1px 6px;font-size:11px;font-weight:600}a{color:#0969da;text-decoration:none}</style></head>
+<body><h1>${html(suiteName)}</h1>
+<p>${reports.length} cases · <span style="color:#1a7f37">${passed} passed</span> · <span style="color:#cf222e">${failed} failed</span> · <span style="color:#6e7781">${other} other</span></p>
+<table><tr><th>status</th><th>case</th><th>platform</th><th>time</th><th>summary</th></tr>${rows}</table></body></html>`
 }
 
 export function listRuns(runsRoot: string): { runId: string; dir: string; report?: RunReport }[] {

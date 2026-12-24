@@ -282,7 +282,27 @@ export async function runFailureInvestigation(
     apiTesting = {
       routeCount: (apiDiscover.data as { count?: number })?.count ?? 0,
       resultsSummary: (apiRun.data as { summary?: string })?.summary,
-      findings: findings.map(f => ({ kind: f.kind, confidence: f.confidence, summary: f.summary })),
+      probes: apiResults.map(r => ({
+        id: r.test.id,
+        title: r.test.title,
+        method: r.test.method,
+        path: r.test.path,
+        ...(r.test.businessRule ? { businessRule: r.test.businessRule } : {}),
+        status: r.status,
+        confidence: r.confidence,
+        detail: r.detail,
+        ...(r.requests ? { requests: r.requests.map(request => ({ method: request.method, path: request.path })) } : {}),
+      })),
+      findings: findings.map(f => ({
+        kind: f.kind,
+        confidence: f.confidence,
+        summary: f.summary,
+        method: f.request?.method,
+        path: f.request?.path,
+        businessRule: f.businessRule,
+        detail: f.detail,
+        ...(f.probe ? { probe: f.probe } : {}),
+      })),
     }
     for (const f of findings.filter(x => x.confidence === "CONFIRMED")) confirmedFindings.push(f.summary)
     for (const f of findings.filter(x => x.confidence === "SUSPECTED")) uncertainty.push(f.summary)

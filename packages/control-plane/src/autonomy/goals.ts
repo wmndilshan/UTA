@@ -42,8 +42,17 @@ const COLLECTION_RE =
   /\b(inspect|extract|enumerate|scrape|collect|verify)\b.*\b(record|offer|item|card|row|listing|product)s?\b|\b(first|top)?\s*(\d+)\s+(record|offer|item|card|row|listing|product)s?\b|\bdetail\s+pages?\b|\bgenerate\s+a?\s*csv\b/i
 
 const EXPLORE_RE = /\b(explore|crawl|discover|map)\b/i
-const DEFECT_RE = /\b(find\s+bugs?|find\s+defects?|bug\s*hunt|defect)\b/i
-const WORKFLOW_RE = /\b(test\s+workflow|crud|login|checkout|form)\b/i
+// "find bugs", "report any defects you find", "look for defects", "bug hunting"
+const DEFECT_RE =
+  /\b(?:find|report|detect|hunt(?:ing)?(?:\s+for)?|look\s+for|check\s+for|spot|identify|discover)\b[^.;]{0,40}?\b(?:bugs?|defects?)\b|\b(?:bugs?|defects?)\b[^.;]{0,30}?\b(?:you\s+)?(?:find|found|encounter|notice|see)\b|\bbug\s*hunt(?:ing)?\b/i
+// Words that may sit between "test" and what is tested: "test its important workflows"
+const TESTED_QUALIFIERS =
+  "(?:(?:the|this|these|its|their|a|an|all|any|important|critical|key|main|core|major|basic|primary|essential|entire|whole|new|updated|user|business|functional|end[- ]to[- ]end|e2e)\\s+)*"
+// "test its important workflows", "test the app", "run tests", "exercise the checkout flow"
+const WORKFLOW_RE = new RegExp(
+  String.raw`\b(?:tests?|testing)\s+${TESTED_QUALIFIERS}(?:workflows?|flows?|features?|functionality|functions?|scenarios?|journeys?|paths?|use\s+cases?|app(?:lication)?s?|sites?|webs?|uis?|pages?|screens?|forms?|crud|logins?|checkouts?|search(?:es|ing)?|filters?|filtering|sorting|validations?|interactions?|behavio(?:u)?r)\b|\brun\s+tests?\b|\bexercise\b|\bcrud\b|\blogins?\b|\bcheckouts?\b|\bforms?\b|\bend[- ]to[- ]end\b|\be2e\b|\buser\s+(?:journeys?|flows?)\b|\bsmoke\s+tests?\b`,
+  "i",
+)
 const REGRESSION_RE = /\b(regression|export\s+playwright|generate\s+test)\b/i
 const BUSINESS_RE = /\b(business\s+rule|invariant|persistenc[ey]|cross[- ]view|api\s*(validat|contract|test)|checkout\s*totals?|discount)\b/i
 const API_RE = /\b(api\s*(test|validat|contract|endpoint)|http\s*(get|post|put|patch|delete)|cross[- ]?layer)\b/i

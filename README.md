@@ -14,7 +14,7 @@ Unverified expectations yield `INCOMPLETE`, never `PASSED`. Destructive risk can
 
 ## Features
 
-- **Multi-platform drivers** — web, Android (primary mobile path), iOS (driver present; live wiring needs macOS)
+- **Multi-platform drivers** — web, Android (primary mobile path), iOS (live on macOS with `idb`; fail-closed elsewhere)
 - **Trusted control loop** — LangGraph spine with risk policy and human-in-the-loop
 - **YAML / JSON test cases** — plain-language steps or structured Action IR
 - **Autonomous sessions** — explore, generate grounded cases, execute, attribute defects
@@ -30,7 +30,7 @@ Unverified expectations yield `INCOMPLETE`, never `PASSED`. Destructive risk can
 - [pnpm](https://pnpm.io/)
 - Web: Chromium/Chrome (Playwright)
 - Android: `adb` and a connected device/emulator
-- iOS: macOS + `idb` (optional; fail-closed on Linux)
+- iOS: macOS + `idb` on `PATH` (optional; every capability is fail-closed on other hosts)
 
 ---
 
@@ -116,6 +116,13 @@ pnpm uta autonomous-test -p android \
   --objective "Explore this Android app and execute functional tests"
 ```
 
+Budgets: `--max-actions`, `--max-cases`, `--max-time`, `--max-llm-calls`, `--max-cost <usd>`. A session
+stops before the next case once one is reached and says which (`stoppingReason`).
+
+A session writes its evidence under `.runs/<run>/phase11/`: `reports/index.html` links the per-case
+`report.html` pages, and `reports/junit.xml` holds every executed case for CI. `budgetUsage.estimatedCostUsd`
+is the summed LLM spend of the executed cases.
+
 ### Other commands
 
 ```bash
@@ -140,7 +147,7 @@ apps/mcp                 MCP stdio server (`pnpm mcp`)
 packages/core            Domain + ports (zod). No I/O.
 packages/adapter-web     Playwright DeviceDriver
 packages/adapter-android ADB + UiAutomator DeviceDriver
-packages/adapter-ios     idb DeviceDriver (fail-closed without client)
+packages/adapter-ios     idb DeviceDriver (live with `idb` on macOS, fail-closed elsewhere)
 packages/control-plane   LangGraph spine, autonomy, defects, runner
 packages/testgen         Case store, generators, exporters
 packages/code-intel      Tree-sitter scan + impact
@@ -234,8 +241,16 @@ pnpm install
 pnpm typecheck
 pnpm lint:arch
 pnpm test:unit
-pnpm check          # typecheck + arch + tests
+pnpm check          # typecheck + arch + every deterministic test (offline, no API spend)
 ```
+
+`pnpm check` is the default gate: unit tests plus the browser tests that run against local fixtures (Chromium required). It makes no network calls except to loopback, and it never runs the suites that cost money or need extra inputs:
+
+| Command | Runs | When it is blocked |
+|---|---|---|
+| `pnpm test:benchmark` | Ground-truth defect benchmarks | Fails with `[BLOCKED]` if a ground-truth file in `fixtures/` is missing |
+| `pnpm test:live` | Tests that call the paid OpenAI API | Fails with `[BLOCKED]` if `OPENAI_API_KEY` is not set |
+| `pnpm check:all` | Every gate in turn, each one reported | — |
 
 ---
 
@@ -245,7 +260,7 @@ pnpm check          # typecheck + arch + tests
 |---|---|
 | Web (Chromium / Chrome) | Production path — fixtures and live sites |
 | Android (adb) | Primary mobile path — UiAutomator, gestures, crash/ANR, recovery |
-| iOS (idb) | Driver present; live client wiring needs macOS — fail-closed by default here |
+| iOS (idb) | Live on macOS with `idb` on `PATH`; fail-closed on other hosts. Not yet verified on a real simulator from this repo |
 
 ### Known limits
 

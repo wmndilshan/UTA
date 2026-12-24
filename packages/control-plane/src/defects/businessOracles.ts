@@ -3,7 +3,7 @@
  * persistence evidence levels, and temporal correctness.
  */
 
-import { flatten, labelOf, visibleText, type Observation } from "@uta/core"
+import { declaredSortOrder, flatten, isTextSorted, labelOf, tableColumns, visibleText, type Observation } from "@uta/core"
 import type { DiscoveredDefect } from "./defectDiscovery"
 
 export type OracleCertainty = "confirmed" | "suspected" | "insufficient_evidence" | "not_applicable"
@@ -206,8 +206,12 @@ export function evaluateRequiredFieldValidation(params: {
 export function evaluateSortOrder(params: {
   values: number[]
   order: "asc" | "desc"
+  /** Name of the column the values were read from, when known. */
+  column?: string
   context?: string
 }): BusinessOracleResult {
+  const direction = params.order === "asc" ? "ascending" : "descending"
+  const { column } = params
   if (params.values.length < 2) {
     return {
       id: `oracle-sort-na-${Date.now()}`,
@@ -231,8 +235,14 @@ export function evaluateSortOrder(params: {
     kind: "sort_order",
     certainty: "confirmed",
     passed: ok,
-    title: ok ? `Values sorted ${params.order}` : `Values not sorted ${params.order}`,
-    detail: `values=[${params.values.join(", ")}] (${params.context ?? ""})`,
+    title: column
+      ? ok
+        ? `Column "${column}" is sorted ${direction}`
+        : `Column "${column}" says ${direction} but is not sorted`
+      : ok
+        ? `Values sorted ${params.order}`
+        : `Values not sorted ${params.order}`,
+    detail: `values=[${params.values.join(", ")}]${column ? ` column="${column}"` : ""} (${params.context ?? ""})`,
     evidence: params.values.map(String),
   }
   if (!ok) {
@@ -247,6 +257,7 @@ export function evaluateSortOrder(params: {
       evidence: {
         action: "sort_oracle",
         location: params.context ?? "",
+        ...(column ? { targetLabel: column } : {}),
         context: result.detail,
       },
     }
@@ -254,30 +265,105 @@ export function evaluateSortOrder(params: {
   return result
 }
 
-/** Pull numeric price-like cells from a table observation. */
-export function extractNumericColumn(obs: Observation, hint = /price|total|amount|stock/i): number[] {
-  const nodes = flatten(obs.root)
-  const headers = nodes.filter(n => n.role === "columnheader" || n.role === "header")
-  const values: number[] = []
-  // Prefer cells with data-price or matching header context via text nodes under table
-  for (const n of nodes) {
-    if (n.role === "cell" || n.role === "gridcell" || n.role === "text" || n.role === "generic") {
-      const label = labelOf(n)
-      if (!label) continue
-      if (hint.test(label) && /\d/.test(label)) {
-        const v = parseMoney(label)
-        if (v !== null) values.push(v)
-        continue
-      }
-      // bare money cells
-      if (/^\s*\d+(?:\.\d{1,2})?\s*$/.test(label)) {
-        values.push(Number(label.trim()))
-      }
+/**
+ * Text sort order over extracted cell values.
+ *
+ * Which text comes first depends on the application's collation (case, accents, digits), so a
+ * column is reported only when no common ordering explains it — and as suspected, not confirmed.
+ */
+export function evaluateTextSortOrder(params: {
+  texts: string[]
+  order: "asc" | "desc"
+  column?: string
+  context?: string
+}): BusinessOracleResult {
+  const { column, texts } = params
+  if (texts.length < 2) {
+    return {
+      id: `oracle-sort-text-na-${Date.now()}`,
+      kind: "sort_order",
+      certainty: "not_applicable",
+      passed: null,
+      title: "Sort oracle not applicable",
+      detail: "Fewer than 2 text values",
+      evidence: [],
     }
   }
-  // If header mentioned price, still return collected values
-  void headers
-  return values
+  const ok = isTextSorted(texts, params.order)
+  const direction = params.order === "asc" ? "ascending" : "descending"
+  const result: BusinessOracleResult = {
+    id: `oracle-sort-text-${Date.now()}`,
+    kind: "sort_order",
+    certainty: "suspected",
+    passed: ok,
+    title: column
+      ? ok
+        ? `Column "${column}" is in ${direction} order`
+        : `Column "${column}" says ${direction} but its rows are not in that order`
+      : ok
+        ? `Text values sorted ${params.order}`
+        : `Text values not sorted ${params.order}`,
+    detail: `values=[${texts.join(", ")}]${column ? ` column="${column}"` : ""} (${params.context ?? ""}); text order depends on the application's collation`,
+    evidence: texts,
+  }
+  if (!ok) {
+    result.defect = {
+      id: result.id,
+      kind: "sorting_inaccuracy",
+      status: "suspected",
+      title: result.title,
+      severity: "medium",
+      confidence: 0.6,
+      description: result.detail,
+      evidence: {
+        action: "sort_oracle",
+        location: params.context ?? "",
+        ...(column ? { targetLabel: column } : {}),
+        context: result.detail,
+      },
+    }
+  }
+  return result
+}
+
+/**
+ * The columns whose header states a sort order, with what is shown under each.
+ * `values` is filled when every cell reads as a number, otherwise `texts` is.
+ */
+export function declaredSortedColumns(observation: Observation): Array<{
+  header: string
+  order: "asc" | "desc"
+  values: number[]
+  texts: string[]
+}> {
+  const out: Array<{ header: string; order: "asc" | "desc"; values: number[]; texts: string[] }> = []
+  for (const { header, cells } of tableColumns(observation.root)) {
+    const order = declaredSortOrder(header)
+    if (!order) continue
+    const labels = cells.map(cell => labelOf(cell).trim()).filter(Boolean)
+    const parsed = labels.map(label => parseMoney(label))
+    out.push({
+      header: labelOf(header).trim(),
+      order,
+      values: parsed.length > 0 && parsed.every((value): value is number => value !== null) ? (parsed as number[]) : [],
+      texts: labels,
+    })
+  }
+  return out
+}
+
+/**
+ * Numeric values of the column whose header matches `hint` (a pattern, or the header's exact text).
+ * Values scattered outside a table — summary tiles, badges, free text — are never a column.
+ */
+export function extractNumericColumn(obs: Observation, hint: RegExp | string = /price|total|amount|stock/i): number[] {
+  return tableColumns(obs.root)
+    .filter(({ header }) => {
+      const label = labelOf(header).trim()
+      return typeof hint === "string" ? label === hint : hint.test(label)
+    })
+    .flatMap(({ cells }) => cells.map(cell => parseMoney(labelOf(cell))))
+    .filter((value): value is number => value !== null)
 }
 
 export function classifyPersistenceEvidence(params: {
@@ -439,9 +525,15 @@ export function runBusinessOracles(params: {
   if (params.sort) {
     out.push(evaluateSortOrder({ ...params.sort, context: params.observation.app.location }))
   } else {
-    const values = extractNumericColumn(params.observation)
-    if (values.length >= 3) {
-      out.push(evaluateSortOrder({ values, order: "asc", context: params.observation.app.location }))
+    // Only a column that says it is sorted is held to an order. Anything else on the screen —
+    // summary tiles, status badges, a table with no sorted header — is not evidence of sorting.
+    const { location } = params.observation.app
+    for (const column of declaredSortedColumns(params.observation)) {
+      if (column.values.length >= 2) {
+        out.push(evaluateSortOrder({ values: column.values, order: column.order, column: column.header, context: location }))
+      } else if (column.texts.length >= 2) {
+        out.push(evaluateTextSortOrder({ texts: column.texts, order: column.order, column: column.header, context: location }))
+      }
     }
   }
   if (params.persistence) {

@@ -4,7 +4,7 @@
 import type { Action, NetworkEvent, Observation, Signals } from "@uta/core"
 import { correlateActionToNetwork, detectApiUiMismatches } from "../defects/networkCorrelation"
 import type { DiscoveredDefect } from "../defects/defectDiscovery"
-import type { ApiTestResult } from "@uta/tools"
+import type { ApiProbeCheck, ApiProbeRequest, ApiTestResult } from "@uta/tools"
 
 export interface CrossLayerFinding {
   kind: "ui_success_api_fail" | "api_ok_ui_stale" | "duplicate_mutation" | "validation_mismatch" | "api_contract"
@@ -12,6 +12,12 @@ export interface CrossLayerFinding {
   summary: string
   evidence: string[]
   relatedEndpoint?: string
+  /** An API probe's request line, the rule it held the application to, and what it observed. */
+  request?: { method: string; path: string }
+  businessRule?: string
+  detail?: string
+  /** The probe's exact requests and its check, so it can be replayed as a regression. */
+  probe?: { requests: ApiProbeRequest[]; check: ApiProbeCheck }
 }
 
 export function analyzeCrossLayer(params: {
@@ -69,20 +75,35 @@ export function analyzeCrossLayer(params: {
   return { network, defects, findings }
 }
 
+/** The responses a check reads, by their position among the probe's requests. */
+function responsesReadBy(check: ApiProbeCheck): number[] {
+  return check.kind === "statusIn" || check.kind === "arithmeticTotal" ? [check.request] : [check.reported, check.read]
+}
+
 export function apiResultsToFindings(results: ApiTestResult[]): CrossLayerFinding[] {
   return results
     .filter(r => r.status === "failed")
-    .map(r => ({
-      kind: "api_contract" as const,
-      confidence: r.confidence === "CONFIRMED" || r.confidence === "SUSPECTED" ? r.confidence : "INCONCLUSIVE",
-      summary: `${r.test.title}: ${r.detail}`,
-      evidence: [
-        `${r.test.method} ${r.test.path}`,
-        r.response ? `status=${r.response.status}` : "no response",
-        r.detail,
-      ],
-      relatedEndpoint: r.test.path,
-    }))
+    .map(r => {
+      const requests = r.requests
+      const check = r.check
+      // Replayable only when every response the check reads was actually recorded.
+      const probe = requests && check && responsesReadBy(check).every(index => index >= 0 && index < requests.length) ? { requests, check } : undefined
+      return {
+        kind: "api_contract" as const,
+        confidence: r.confidence === "CONFIRMED" || r.confidence === "SUSPECTED" ? r.confidence : "INCONCLUSIVE",
+        summary: `${r.test.title}: ${r.detail}`,
+        evidence: [
+          `${r.test.method} ${r.test.path}`,
+          r.response ? `status=${r.response.status}` : "no response",
+          r.detail,
+        ],
+        relatedEndpoint: r.test.path,
+        request: { method: r.test.method, path: r.test.path },
+        ...(r.test.businessRule ? { businessRule: r.test.businessRule } : {}),
+        detail: r.detail,
+        ...(probe ? { probe } : {}),
+      }
+    })
 }
 
 function formatNet(r: NetworkEvent): string {

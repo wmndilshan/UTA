@@ -40,12 +40,31 @@ Run `pnpm lint:arch`.
 
 ```bash
 pnpm install
-pnpm check          # typecheck + lint:arch + tests
-pnpm test:unit
+pnpm check          # typecheck + lint:arch + every deterministic test (offline, no API spend)
+pnpm test:unit      # unit tests only, no browser
+pnpm test:smoke     # browser tests against local fixtures (needs Chromium)
+pnpm test:benchmark # ground-truth benchmarks; fails with [BLOCKED] when a ground-truth file is missing
+pnpm test:live      # calls the paid OpenAI API: opt-in, never run by check
+pnpm check:all      # every gate in turn, each one reported
 pnpm uta run <case> -p web --url … --headed
 pnpm uta autonomous-test -p android --serial … --package …
 pnpm mcp
 ```
+
+Test suites are selected by file name in `vitest.config.ts`:
+
+| Suffix | Runs under | Needs |
+|---|---|---|
+| `.test.ts` | `check` | nothing |
+| `.smoke.test.ts` | `check` | local Chromium |
+| `.benchmark.test.ts` | `test:benchmark` only | authored ground truth in `fixtures/` |
+| `.live.test.ts` | `test:live` only | `OPENAI_API_KEY`; costs money |
+
+`check` never collects `.live` or `.benchmark` files and blocks any `fetch` to a non-loopback host. Do not run `test:live` or `check:all` without the user's explicit go-ahead. An opt-in suite never skips silently: fail with `[BLOCKED]` and say what is missing, and never substitute or weaken ground truth.
+
+Tests must leave the checkout untouched. The fixture setup scripts rewrite sources and re-init
+nested git repos, so run them on a disposable copy — `fixtures/scripts/materialize.sh <phase>`
+prints a temp dir — never in place under `fixtures/`.
 
 ## Env knobs
 

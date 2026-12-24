@@ -11,4 +11,3 @@ export const authRoutes = [
   // suspicious typo route kept for discovery exercises
   { method: "GET", path: "/auth/gitub" },
 ]
-// dirty note

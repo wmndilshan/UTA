@@ -8,6 +8,7 @@ import {
   flatten,
   isInteractive,
   labelOf,
+  leadsToCurrentPage,
   resolveQuery,
   type Assertion,
   type ElementQuery,
@@ -103,6 +104,30 @@ function withOptionalNav(hubNav: UiNode | undefined, steps: TestStep[]): TestSte
     },
     ...steps,
   ]
+}
+
+/**
+ * A first step that opens `screen` from the application's start, for cases built from what that
+ * screen shows. Undefined when no observed control is known to lead there.
+ */
+export function openScreenStep(observations: Observation[], screen: Observation): TestStep | undefined {
+  const nav = findHubNavToScreen(observations, screen)
+  if (!nav) return undefined
+  return {
+    action: `Open ${headingText(screen) || "the target screen"} via ${labelOf(nav) || shortId(nav)}`,
+    do: { type: "tap", target: targetFor(nav) },
+    expect: [{ kind: "appInForeground" }],
+  }
+}
+
+/** How much there is to fill in on a screen: fields, toggles and send controls. */
+export function formRichness(observation: Observation): number {
+  const nodes = flatten(observation.root)
+  return (
+    nodes.filter(node => isField(node)).length * 10 +
+    nodes.filter(node => node.role === "switch").length * 8 +
+    nodes.filter(node => node.role === "button" && /submit|save|create|compute|apply/i.test(labelOf(node) + " " + (node.testId ?? ""))).length * 6
+  )
 }
 
 function safeKey(prefix: string, raw: string, index: number): string {
@@ -363,6 +388,8 @@ export function generateObservationGroundedCases(
     const navs = flatten(obs.root).filter(isNavControl)
     for (const nav of navs.slice(0, 8)) {
       if (navEmitted >= maxNav || out.length >= maxCases) break
+      // A control that leads to the screen it sits on verifies nothing: tapping it should change nothing.
+      if (leadsToCurrentPage(nav, obs.app.location)) continue
       const id = shortId(nav) || labelOf(nav)
       const label = labelOf(nav).trim() || id
       const target = targetFor(nav)

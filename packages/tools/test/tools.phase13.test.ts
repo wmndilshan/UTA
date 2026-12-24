@@ -1,5 +1,4 @@
-import { mkdtempSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
 import { classifyCommand, riskClassNeedsApproval } from "../src/policy/commandPolicy"
@@ -10,11 +9,12 @@ import { memoryStore, memorySearch, memoryList } from "../src/memory/qaMemory"
 import { QAToolRegistry } from "../src/registry"
 import { processStart, processCleanupOwned } from "../src/process/autProcess"
 import type { ToolExecutionContext } from "../src/types"
+import { tempDir } from "./tempDir"
 
 const FIXTURES = join(process.cwd(), "fixtures/phase13")
 
 function ctx(root: string, state?: string): ToolExecutionContext {
-  const stateDir = state ?? mkdtempSync(join(tmpdir(), "uta-tools-state-"))
+  const stateDir = state ?? tempDir("uta-tools-state-")
   mkdirSync(stateDir, { recursive: true })
   return { workspaceRoot: root, stateDir, allowInteractiveApproval: false }
 }
@@ -35,8 +35,8 @@ describe("Phase 13 command policy", () => {
 
 describe("Phase 13 workspace paths", () => {
   it("rejects symlink escapes", () => {
-    const root = mkdtempSync(join(tmpdir(), "uta-ws-"))
-    const outside = mkdtempSync(join(tmpdir(), "uta-out-"))
+    const root = tempDir("uta-ws-")
+    const outside = tempDir("uta-out-")
     writeFileSync(join(outside, "secret.txt"), "nope")
     symlinkSync(outside, join(root, "escape"))
     const result = resolveInWorkspace(root, "escape/secret.txt")
@@ -46,7 +46,7 @@ describe("Phase 13 workspace paths", () => {
 
 describe("Phase 13 command runner", () => {
   it("runs echo and captures output", async () => {
-    const root = mkdtempSync(join(tmpdir(), "uta-cmd-"))
+    const root = tempDir("uta-cmd-")
     const result = await runCommand({ executable: "echo", args: ["hello-uta"], purpose: "unit" }, ctx(root))
     expect(result.status).toBe("success")
     expect(result.data?.stdout.trim()).toBe("hello-uta")
@@ -54,14 +54,14 @@ describe("Phase 13 command runner", () => {
   })
 
   it("classifies nonzero exit without crashing", async () => {
-    const root = mkdtempSync(join(tmpdir(), "uta-cmd-"))
+    const root = tempDir("uta-cmd-")
     const result = await runCommand({ executable: "node", args: ["-e", "process.exit(7)"] }, ctx(root))
     expect(result.status).toBe("success")
     expect(result.data?.exitCode).toBe(7)
   })
 
   it("times out and cancels long-running process", async () => {
-    const root = mkdtempSync(join(tmpdir(), "uta-cmd-"))
+    const root = tempDir("uta-cmd-")
     const result = await runCommand({
       executable: "node",
       args: ["-e", "setTimeout(()=>{}, 60000)"],
@@ -72,14 +72,20 @@ describe("Phase 13 command runner", () => {
   })
 
   it("blocks destructive commands without HITL", async () => {
-    const root = mkdtempSync(join(tmpdir(), "uta-cmd-"))
-    const result = await runCommand({ executable: "rm", args: ["-rf", "/tmp/x"] }, ctx(root))
+    const root = tempDir("uta-cmd-")
+    // Aimed at a sentinel inside our own disposable directory. Should the block ever regress,
+    // nothing real is destroyed, and the surviving sentinel is what proves the command never ran.
+    const victim = join(root, "victim")
+    mkdirSync(victim)
+    writeFileSync(join(victim, "sentinel"), "still here")
+    const result = await runCommand({ executable: "rm", args: ["-rf", victim] }, ctx(root))
     expect(result.status).toBe("blocked")
     expect(result.error?.code).toBe("approval_required")
+    expect(existsSync(join(victim, "sentinel"))).toBe(true)
   })
 
   it("cancels a background process", async () => {
-    const root = mkdtempSync(join(tmpdir(), "uta-cmd-"))
+    const root = tempDir("uta-cmd-")
     const started = await runCommand({
       executable: "node",
       args: ["-e", "setInterval(()=>{}, 1000)"],
@@ -118,7 +124,7 @@ describe("Phase 13 test discovery", () => {
 
 describe("Phase 13 QA memory", () => {
   it("stores, retrieves, and marks stale on revision change", () => {
-    const root = mkdtempSync(join(tmpdir(), "uta-mem-"))
+    const root = tempDir("uta-mem-")
     const c = ctx(root)
     const stored = memoryStore(c, {
       scope: "qa",
@@ -139,7 +145,7 @@ describe("Phase 13 QA memory", () => {
   })
 
   it("redacts secrets from stored content", () => {
-    const root = mkdtempSync(join(tmpdir(), "uta-mem-"))
+    const root = tempDir("uta-mem-")
     const stored = memoryStore(ctx(root), {
       scope: "session",
       title: "creds",

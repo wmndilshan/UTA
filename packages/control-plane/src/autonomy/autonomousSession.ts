@@ -18,9 +18,11 @@ import {
   compileCase,
   discoverFeatures,
   exportToPlaywrightScript,
+  formRichness,
   generateBusinessWorkflows,
   generateObservationGroundedCases,
   generateStatefulSuite,
+  openScreenStep,
   TestDataGenerator,
   type DiscoveredFeature,
   type GeneratedCaseSource,
@@ -28,6 +30,7 @@ import {
   type ProvenancedTestCase,
 } from "@uta/testgen"
 import type { ModelTiers } from "@uta/llm"
+import { writeRunReport, writeSessionReports } from "@uta/reporting"
 import { runCase } from "../runner"
 import { exploreApp, type ExploredScreen } from "./explore"
 import {
@@ -49,12 +52,13 @@ import {
 } from "../defects/networkCorrelation"
 import {
   evaluateTemporalCorrectness,
-  extractNumericColumn,
   runBusinessOracles,
   type BusinessOracleResult,
 } from "../defects/businessOracles"
+import { declaredSortOrder } from "@uta/core"
 import {
   calculateFunctionalCoverage,
+  caseExercisesCategory,
   type FunctionalCoverageReport,
 } from "./coverageIntelligence"
 import {
@@ -164,7 +168,10 @@ export interface AutonomousSessionReport {
     | "budget_exhausted_actions"
     | "budget_exhausted_time"
     | "budget_exhausted_cases"
+    | "budget_exhausted_llm_calls"
+    | "budget_exhausted_cost"
     | "blocked"
+    | "driver_lost"
     | "partial_objectives"
   /** Raw objective string (may be empty). */
   goal: string
@@ -195,6 +202,8 @@ export interface AutonomousSessionReport {
     deferredReasons: Array<{ key: string; reason: string }>
   }
   checkpointPath?: string
+  /** Aggregate HTML/JUnit artifacts written under artifactDir/reports. */
+  sessionArtifacts?: { reportsDir: string; junit: string; index: string }
   coverage: {
     featureCoverage: Record<string, { total: number; tested: number; percent: number }>
     screenCoverage: { visited: number; known: number; percent: number }
@@ -270,6 +279,7 @@ export async function runAutonomousTestingSession(
   const { driver, appId } = options
   const artifactDir = options.artifactDir ?? join(".uta", "phase11", sessionId)
   mkdirSync(artifactDir, { recursive: true })
+  const reportsDir = join(artifactDir, "reports")
 
   let qaToolWorkflow: ToolOrchestrationReport | undefined
   if (options.workspaceRoot && options.enableQaTools !== false) {
@@ -317,14 +327,34 @@ export async function runAutonomousTestingSession(
     if (options.onEvent) options.onEvent({ type, message, data })
   }
 
+  // Durable per-case artifacts (report.json / junit.xml / report.html), written as
+  // soon as a case finishes so a crashed session still leaves its evidence behind.
+  const writeCaseReport = (report: RunReport) => {
+    try {
+      const slug = report.caseKey.replace(/[^A-Za-z0-9_.-]/g, "_")
+      writeRunReport(report, join(reportsDir, "cases", slug))
+    } catch (err) {
+      log("info", `Per-case report write failed (non-fatal): ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
+
   log("phase", `Starting Autonomous Testing Session [${sessionId}] for app "${appId}" (${driver.platform})`)
   if (parsed.raw) log("info", `Objective: ${parsed.raw} → kinds=[${parsed.kinds.join(", ")}]`)
 
   let actionsUsed = 0
   let screensVisitedCount = 0
+  let costUsedUsd = 0
   let stoppingReason: AutonomousSessionReport["stoppingReason"] = "all_objectives_completed"
   let collectionProgress: CollectionProgressReport | undefined
   let resumeAvailable = false
+  // Cases an earlier, interrupted session already executed. A resumed run keeps them: a second
+  // interruption must not forget them and repeat state-changing work on the next resume.
+  let priorCompletedKeys: string[] = []
+  let priorCaseProgress: AutonomousSessionCheckpoint["caseProgress"] = []
+  let remainingAdmittedCases: TestCase[] = []
+  // Attempted cases that never tested the application: the driver was gone before or during them.
+  // They stay pending, so a resume retries them instead of treating them as covered.
+  const notCompletedKeys = new Set<string>()
 
   const generatedCases: TestCase[] = []
   const generatedTestSources: Array<{ key: string; source: GeneratedCaseSource; rationale: string }> = []
@@ -587,16 +617,39 @@ export async function runAutonomousTestingSession(
   if (!parsed.prefersCollectionOnly) {
     log("phase", "Phase 2b: Generating business workflows + advanced generator suites")
     const dataGen = options.dataGenerator ?? new TestDataGenerator(42)
+    // Every screen observed, for anything that must be grounded on what the application shows.
+    const observedScreens = multiScreenResult?.observations?.length ? multiScreenResult.observations : [initialObs]
+    // The screen with the most to fill in is where the workflow templates are grounded and where
+    // their targets must resolve; a form is rarely on the application's first screen. Ties go to
+    // the richest screen (tables/forms), not merely to the last page navigated (often Settings).
+    const richness = (observation: Observation) => {
+      const nodes = observation.root ? (observation.nodeCount ?? 0) : 0
+      const text = `${observation.app.title ?? ""} ${observation.app.location ?? ""}`.toLowerCase()
+      return nodes + (/(product|order|customer|list|table|catalog)/.test(text) ? 50 : 0)
+    }
+    const workflowScreen = [...observedScreens].sort((a, b) => formRichness(b) - formRichness(a) || richness(b) - richness(a))[0]!
     const workflowSuite: GeneratedWorkflowSuite = generateBusinessWorkflows(discovery, {
       platform: driver.platform,
       dataGenerator: dataGen,
       appId,
       disposableEnv: options.disposableEnv ?? true,
-      rootNode: initialObs.root,
+      rootNode: workflowScreen.root,
     })
+    // A case built from what that screen shows has to start there. Each one starts the
+    // application afresh and, when the screen is not its first one, opens it through a control
+    // that was observed to lead there; otherwise it would run on whatever screen came before.
+    const openWorkflowScreen =
+      workflowScreen.app.location !== initialObs.app.location ? openScreenStep(observedScreens, workflowScreen) : undefined
+    const workflowCases = workflowSuite.allCases.map(testCase =>
+      TestCase.parse({
+        ...testCase,
+        setup: { ...testCase.setup, launch: true },
+        steps: [...(openWorkflowScreen ? [openWorkflowScreen] : []), ...testCase.steps],
+      }),
+    )
 
     const provenanced: ProvenancedTestCase[] = [
-      ...workflowSuite.allCases.map(testCase => ({
+      ...workflowCases.map(testCase => ({
         testCase,
         source: "workflow" as const,
         rationale: "Business workflow generator",
@@ -616,10 +669,8 @@ export async function runAutonomousTestingSession(
     provenanced.push(...advanced)
 
     // Observation-grounded cases (resource-id / testId first) from all discovered screens.
-    const groundedObs =
-      multiScreenResult?.observations?.length ? multiScreenResult.observations : [initialObs]
     const grounded = generateObservationGroundedCases({
-      observations: groundedObs,
+      observations: observedScreens,
       platform: driver.platform,
       maxCases: Math.min(12, Math.max(4, budgets.maxTestCases)),
     })
@@ -632,30 +683,8 @@ export async function runAutonomousTestingSession(
     }
     log("info", `Generated ${generatedCases.length} candidate cases (workflow+advanced)`)
 
-    // Phase 12: quality gates before execution — pick the richest observed screen
-    // (tables/forms), not merely the last navigated page (often Settings).
-    const latestObs = (() => {
-      const pool = multiScreenResult?.observations?.length
-        ? multiScreenResult.observations
-        : [initialObs]
-      return [...pool].sort((a, b) => {
-        const score = (o: Observation) => {
-          const nodes = o.root ? (o.nodeCount ?? 0) : 0
-          const text = `${o.app.title ?? ""} ${o.app.location ?? ""}`.toLowerCase()
-          const bonus = /(product|order|customer|list|table|catalog)/.test(text) ? 50 : 0
-          return nodes + bonus
-        }
-        return score(b) - score(a)
-      })[0]!
-    })()
-    const gated = admitGeneratedCases(generatedCases, {
-      observation: latestObs,
-      knowledge,
-      allowDestructive: options.allowDestructive,
-      disposableEnv: options.disposableEnv ?? true,
-    })
-    log("info", `Quality gate: admitted=${gated.admitted.length} skipped=${gated.skipped.length}`)
-
+    // Phase 12: screen oracles first. A defect one of them finds gets a case of its own here,
+    // before the quality gates, so that case is admitted, scheduled and executed like any other.
     // Phase 12: run business oracles across multi-screen observations (evidence-backed only)
     if (multiScreenResult?.observations?.length) {
       for (const screenObs of multiScreenResult.observations) {
@@ -672,6 +701,55 @@ export async function runAutonomousTestingSession(
         }
       }
     }
+
+    // A defect a screen oracle found has no failing case to show for it. Give it one — open the
+    // screen and assert what the oracle checked — so it is reproduced in this session and kept,
+    // exported, as a regression.
+    const oracleRegressions = new Map<string, TestCase>()
+    for (const oracle of businessOracleResults) {
+      const defect = oracle.defect
+      const header = defect?.evidence.targetLabel
+      const location = defect?.evidence.location ?? ""
+      if (oracle.kind !== "sort_order" || !defect || !header || oracleRegressions.has(`${location}|${header}`)) continue
+      const order = declaredSortOrder({ id: "header", role: "columnheader", name: header, enabled: true, children: [] })
+      if (!order) continue
+      const screen = observedScreens.find(observation => observation.app.location === location)
+      const open = screen && location !== initialObs.app.location ? openScreenStep(observedScreens, screen) : undefined
+      oracleRegressions.set(`${location}|${header}`, TestCase.parse({
+        key: `REG-SORT-${oracleRegressions.size + 1}`,
+        title: `Regression: ${defect.title}`,
+        platforms: [driver.platform],
+        tags: ["regression", "sorting", "grounded", "generated"],
+        setup: { launch: true },
+        steps: [
+          ...(open ? [open] : []),
+          { action: `Read the column "${header}" and check its order`, do: { type: "wait", ms: 300 }, expect: [{ kind: "columnSorted", header, order }] },
+        ],
+        invariants: [{ kind: "noCrash" }],
+        source: "heuristic",
+      }))
+    }
+    for (const testCase of oracleRegressions.values()) {
+      generatedCases.push(testCase)
+      generatedTestSources.push({ key: testCase.key, source: "observation", rationale: "Regression of a defect a screen oracle found" })
+    }
+    log("info", `Regression cases for oracle findings: ${oracleRegressions.size}`)
+
+    // Quality gates before execution, against the screen the workflow cases were
+    // built from (chosen above: the most to fill in, then the richest).
+    log("info", `Quality gates read the screen ${workflowScreen.app.location}`)
+    const gated = admitGeneratedCases(generatedCases, {
+      observation: workflowScreen,
+      knowledge,
+      allowDestructive: options.allowDestructive,
+      disposableEnv: options.disposableEnv ?? true,
+    })
+    log("info", `Quality gate: admitted=${gated.admitted.length} skipped=${gated.skipped.length}`)
+    // Generated cases the agent could not make runnable on the live UI. The feature was there to
+    // test and no case reached it, so they are not "not applicable": the objective is not done.
+    const ungroundedCaseKeys = gated.skipped
+      .filter(skipped => skipped.reasons.some(reason => /ungrounded targets do not resolve/.test(reason)))
+      .map(skipped => skipped.key)
 
     // Phase 18: budget-aware schedule — high-value grounded cases first, reserve wrap-up time.
     let admittedForSchedule = gated.admitted
@@ -694,6 +772,8 @@ export async function runAutonomousTestingSession(
       } else {
         const resumed = pendingCasesFromCheckpoint(priorCheckpoint, gated.admitted)
         admittedForSchedule = resumed.pending
+        priorCompletedKeys = resumed.alreadyCompleted
+        priorCaseProgress = priorCheckpoint.caseProgress ?? []
         log("info", `Resuming: ${resumed.alreadyCompleted.length} completed cases skipped, ${admittedForSchedule.length} pending`)
         resumeAvailable = true
         if (priorCheckpoint.subgoals?.length) subgoals = priorCheckpoint.subgoals
@@ -730,10 +810,20 @@ export async function runAutonomousTestingSession(
       // Admitted work remains after the case cap — record explicitly (Phase 18 audit gap).
       stoppingReason = "budget_exhausted_cases"
     }
+    if (schedulePlan.queue.length === 0 && schedulePlan.deferred.length > 0 && !stoppingReason.startsWith("budget_exhausted")) {
+      // The scheduler could not fit any admitted case. Say which budget ran out; reporting
+      // "partial_objectives" leaves the user guessing what to raise or wait for.
+      const reasons = schedulePlan.deferred.map(d => d.skipReason ?? "")
+      if (reasons.some(reason => /Insufficient remaining time/i.test(reason))) stoppingReason = "budget_exhausted_time"
+      else if (reasons.some(reason => /Insufficient remaining actions/i.test(reason))) stoppingReason = "budget_exhausted_actions"
+    }
 
     const candidateCases = schedulePlan.queue.map(item => item.testCase)
     const caseCheckpointDb = join(artifactDir, "case-checkpoints.sqlite")
     let llmCallsUsed = 0
+    // The call and cost limits bound LLM spending. Without a model no case can spend either, so
+    // they do not apply — a limit of 0 must not stop a session that was never going to pay.
+    const llmBudgetApplies = Boolean(options.tiers)
 
     generatorStats = {
       generated: generatedCases.length,
@@ -752,8 +842,9 @@ export async function runAutonomousTestingSession(
     const checkpointFile = checkpointPathFor(artifactDir)
     sessionCheckpointPath = checkpointFile
     const writeCheckpoint = (extra?: Partial<AutonomousSessionCheckpoint>) => {
-      const completedKeys = executedCases.map(c => c.key)
-      const pendingKeys = candidateCases.map(c => c.key).filter(k => !completedKeys.includes(k))
+      const completedKeys = [...new Set([...priorCompletedKeys, ...executedCases.filter(c => !notCompletedKeys.has(c.key)).map(c => c.key)])]
+      const admittedNow = [...candidateCases, ...schedulePlan.deferred.map(d => d.testCase)]
+      const pendingKeys = admittedNow.map(c => c.key).filter(k => !completedKeys.includes(k))
       saveAutonomousCheckpoint(checkpointFile, {
         version: 1,
         sessionId,
@@ -772,6 +863,7 @@ export async function runAutonomousTestingSession(
         completedCaseKeys: completedKeys,
         pendingCaseKeys: pendingKeys,
         caseProgress: [
+          ...priorCaseProgress.filter(p => priorCompletedKeys.includes(p.key) && !executedCases.some(c => c.key === p.key)),
           ...executedCases.map(c => {
             const report = runReports.find(r => r.caseKey === c.key || r.title === c.title)
             return {
@@ -790,7 +882,7 @@ export async function runAutonomousTestingSession(
             skipReason: d.skipReason,
           })),
         ],
-        pendingCases: candidateCases.filter(c => !completedKeys.includes(c.key)),
+        pendingCases: admittedNow.filter(c => !completedKeys.includes(c.key)),
         budget: {
           maxRuntimeMs: budgets.maxRuntimeMs,
           maxActions: budgets.maxActions,
@@ -799,7 +891,9 @@ export async function runAutonomousTestingSession(
           elapsedMs: Date.now() - startTime,
         },
         defectFingerprints: [...new Set(allDiscoveredDefects.map(d => `${d.kind}|${d.title}`))],
-        stoppingReason,
+        // "all_objectives_completed" is only the placeholder a running session starts with; a
+        // checkpoint written mid-run has not stopped and must not claim a completion reason.
+        stoppingReason: stoppingReason === "all_objectives_completed" ? undefined : stoppingReason,
         ...extra,
       })
       resumeAvailable = true
@@ -823,9 +917,15 @@ export async function runAutonomousTestingSession(
         writeCheckpoint({ stoppingReason })
         break
       }
-      if (llmCallsUsed >= budgets.maxLlmCalls) {
-        stoppingReason = "budget_exhausted_cases"
+      if (llmBudgetApplies && llmCallsUsed >= budgets.maxLlmCalls) {
+        stoppingReason = "budget_exhausted_llm_calls"
         log("budget", `LLM call budget of ${budgets.maxLlmCalls} reached before [${testCase.key}]`)
+        writeCheckpoint({ stoppingReason })
+        break
+      }
+      if (llmBudgetApplies && costUsedUsd >= budgets.maxCostUsd) {
+        stoppingReason = "budget_exhausted_cost"
+        log("budget", `Cost budget of $${budgets.maxCostUsd.toFixed(2)} reached before [${testCase.key}]`)
         writeCheckpoint({ stoppingReason })
         break
       }
@@ -852,7 +952,9 @@ export async function runAutonomousTestingSession(
         },
       })
       runReports.push(report)
+      writeCaseReport(report)
       llmCallsUsed += report.metrics?.llmCalls ?? 0
+      costUsedUsd += report.metrics?.estimatedCostUsd ?? 0
       if (generatorStats) {
         generatorStats.executed++
         if (report.status === "passed") generatorStats.passed++
@@ -860,7 +962,32 @@ export async function runAutonomousTestingSession(
         else generatorStats.incomplete++
       }
       log("test-end", `Finished [${testCase.key}]: ${report.status} (${report.summary})`)
+      // A case that errored, or whose app launch failed, did not test the application. It stays
+      // pending for the next resume. If the driver itself is gone, running the rest is pointless:
+      // stop with an explicit reason rather than marking every remaining case as executed.
+      const didNotTest =
+        report.status === "error" ||
+        /launch failed:|WebDriver not started|Target page, context or browser has been closed/i.test(report.summary)
+      if (didNotTest) {
+        notCompletedKeys.add(testCase.key)
+        let timer: NodeJS.Timeout | undefined
+        try {
+          await Promise.race([
+            driver.observe(),
+            new Promise<never>((_, reject) => {
+              timer = setTimeout(() => reject(new Error("driver health check timed out")), 10_000)
+              timer.unref?.()
+            }),
+          ])
+        } catch {
+          stoppingReason = "driver_lost"
+          log("info", `Driver is no longer available after [${testCase.key}]: stopping with the remaining cases pending`)
+        } finally {
+          if (timer) clearTimeout(timer)
+        }
+      }
       writeCheckpoint()
+      if (stoppingReason === "driver_lost") break
 
       // Assertion failures on arithmetic / business-rule cases → confirmed defects
       if (
@@ -908,12 +1035,6 @@ export async function runAutonomousTestingSession(
             requiredFields: testCase.tags.includes("negative") || testCase.tags.includes("boundary")
               ? ["required"]
               : undefined,
-            sort: testCase.tags.some(t => /sort|metamorphic/i.test(t))
-              ? (() => {
-                  const values = extractNumericColumn(lastStep.postObservation!)
-                  return values.length >= 2 ? { values, order: "asc" as const } : undefined
-                })()
-              : undefined,
           })
           for (const o of oracleBatch) {
             businessOracleResults.push(o)
@@ -946,11 +1067,15 @@ export async function runAutonomousTestingSession(
         const preObs = step.preObservation
         const postObs = step.postObservation
         if (!preObs || !postObs) continue
+        // Validation can only be bypassed by a step that sends invalid input and says so, by
+        // expecting a field to be rejected. Typing a value proves nothing — the form has not been
+        // asked to accept anything — and a rejection the step did observe is not a bypass.
+        const rejectionChecks = (step.assertions ?? []).filter(assertion => assertion.assertion.kind === "fieldInvalid")
         const transitionDefects = detectDefectsInTransition({
           action: step.action,
           preObs,
           postObs,
-          intendedFieldInvalid: testCase.tags.includes("negative") || testCase.tags.includes("boundary"),
+          intendedFieldInvalid: rejectionChecks.length > 0 && !rejectionChecks.some(assertion => assertion.status === "pass"),
           expectedOutcome: testCase.tags.includes("persistence")
             ? "persistence"
             : testCase.tags.includes("filter")
@@ -1047,14 +1172,32 @@ export async function runAutonomousTestingSession(
       }
     }
 
+    // Admitted cases this session did not finish: a budget stop, or the scheduler's deferral. Kept
+    // in the final checkpoint so a later resume knows what is still outstanding.
+    {
+      const completedSoFar = new Set([...priorCompletedKeys, ...executedCases.filter(c => !notCompletedKeys.has(c.key)).map(c => c.key)])
+      remainingAdmittedCases = [...candidateCases, ...schedulePlan.deferred.map(d => d.testCase)].filter(c => !completedSoFar.has(c.key))
+    }
+
+    // Queued cases a budget stop left unexecuted. While any remain, "test the workflows" is not
+    // done. Cases deferred under the user's own case cap are reported but not counted against the
+    // objective: the cap is the scope the user set for this session.
+    const testedCount = executedCases.filter(c => !notCompletedKeys.has(c.key)).length
+    const queuedNotRun = candidateCases.length - testedCount
+    const notGrounded = ungroundedCaseKeys.length > 0 ? `, ${ungroundedCaseKeys.length} could not be grounded on the live UI` : ""
     subgoals = updateSubgoal(subgoals, "execute-workflows", {
-      status: executedCases.length > 0 ? "COMPLETED" : "PARTIAL",
-      progress: `${executedCases.length} executed`,
-      evidence: executedCases.slice(0, 10).map(c => c.key),
+      status: testedCount > 0 && queuedNotRun === 0 && ungroundedCaseKeys.length === 0 ? "COMPLETED" : "PARTIAL",
+      progress: `${testedCount} executed${queuedNotRun > 0 ? `, ${queuedNotRun} not run (${stoppingReason})` : ""}${notGrounded}${schedulePlan.deferred.length > 0 ? `, ${schedulePlan.deferred.length} deferred by the scheduler` : ""}`,
+      evidence: executedCases.filter(c => !notCompletedKeys.has(c.key)).slice(0, 10).map(c => c.key),
+      ...(queuedNotRun > 0
+        ? { blockerReason: `${queuedNotRun} scheduled case(s) were not run: ${stoppingReason}` }
+        : ungroundedCaseKeys.length > 0
+          ? { blockerReason: `${ungroundedCaseKeys.length} generated case(s) could not be grounded on the live UI: ${ungroundedCaseKeys.slice(0, 8).join(", ")}` }
+          : {}),
     })
     subgoals = updateSubgoal(subgoals, "detect-defects", {
-      status: "COMPLETED",
-      progress: `${allDiscoveredDefects.length} defects`,
+      status: testedCount > 0 || allDiscoveredDefects.length > 0 ? "COMPLETED" : "PARTIAL",
+      progress: `${allDiscoveredDefects.length} defects${testedCount === 0 ? " (no case executed, so no transition was analysed)" : ""}`,
     })
     if (parsed.kinds.includes("verify_business_rule")) {
       subgoals = updateSubgoal(subgoals, "persistence-oracles", {
@@ -1128,7 +1271,7 @@ export async function runAutonomousTestingSession(
   for (const feat of discovery.features) {
     if (!featureCoverage[feat.category]) featureCoverage[feat.category] = { total: 0, tested: 0, percent: 0 }
     featureCoverage[feat.category]!.total++
-    const isTested = executedCases.some(tc => tc.tags.some(t => t.toLowerCase().includes(feat.category.toLowerCase())))
+    const isTested = executedCases.some(tc => caseExercisesCategory(tc, feat.category))
     if (isTested) featureCoverage[feat.category]!.tested++
   }
   for (const cat of Object.keys(featureCoverage)) {
@@ -1154,11 +1297,13 @@ export async function runAutonomousTestingSession(
   const functionalCoverage = calculateFunctionalCoverage({
     discoveredFeatures: discovery.features,
     executedCases,
+    // Keyed by case key: coverage looks executed cases up by key, so a title here never matched.
     caseOutcomes: runReports.map(r => ({
-      key: r.title,
+      key: r.caseKey,
       status: (r.status === "passed" ? "pass" : r.status === "failed" ? "fail" : "error") as "pass" | "fail" | "error",
     })),
     budgetExhausted: stoppingReason.startsWith("budget_exhausted"),
+    visitedScreens: exploredScreens.flatMap(screen => (screen.location ? [screen.location] : [])),
   })
 
   const exportedPlaywrightTests = executedCases.map(c => ({
@@ -1175,8 +1320,11 @@ export async function runAutonomousTestingSession(
   }
 
   const completion = evaluateObjectiveCompletion(subgoals)
-  if (completion.overallCompleted) stoppingReason = "all_objectives_completed"
-  else if (stoppingReason === "all_objectives_completed") stoppingReason = "partial_objectives"
+  if (completion.overallCompleted) {
+    // A session stopped by a budget, or blocked, keeps that as its reason: work may remain even
+    // when every subgoal's predicate is met, and the reason is what tells the user to resume.
+    if (!stoppingReason.startsWith("budget_exhausted") && stoppingReason !== "blocked" && stoppingReason !== "driver_lost") stoppingReason = "all_objectives_completed"
+  } else if (stoppingReason === "all_objectives_completed") stoppingReason = "partial_objectives"
 
   const deduped = dedupeDiscoveredDefects(allDiscoveredDefects)
   uniqueDefectReport = deduped.unique
@@ -1208,13 +1356,19 @@ export async function runAutonomousTestingSession(
         startedAt,
         updatedAt: endedAt,
         subgoals,
-        completedCaseKeys: executedCases.map(c => c.key),
-        pendingCaseKeys: [],
-        caseProgress: executedCases.map(c => ({
-          key: c.key,
-          status: (runReports.find(r => r.caseKey === c.key)?.status === "passed" ? "passed" : "failed") as "passed" | "failed",
-        })),
-        pendingCases: [],
+        completedCaseKeys: [...new Set([...priorCompletedKeys, ...executedCases.filter(c => !notCompletedKeys.has(c.key)).map(c => c.key)])],
+        pendingCaseKeys: remainingAdmittedCases.map(c => c.key),
+        caseProgress: [
+          ...priorCaseProgress.filter(p => priorCompletedKeys.includes(p.key) && !executedCases.some(c => c.key === p.key)),
+          ...executedCases.map(c => {
+            const status = runReports.find(r => r.caseKey === c.key)?.status
+            return {
+              key: c.key,
+              status: (status === "passed" ? "passed" : status === "failed" ? "failed" : "incomplete") as AutonomousSessionCheckpoint["caseProgress"][number]["status"],
+            }
+          }),
+        ],
+        pendingCases: remainingAdmittedCases,
         budget: {
           maxRuntimeMs: budgets.maxRuntimeMs,
           maxActions: budgets.maxActions,
@@ -1225,7 +1379,7 @@ export async function runAutonomousTestingSession(
         defectFingerprints: deduped.unique.map(u => u.fingerprint),
         stoppingReason,
       })
-      resumeAvailable = stoppingReason.startsWith("budget_exhausted") || completion.incompleteSubgoals.length > 0
+      resumeAvailable = stoppingReason.startsWith("budget_exhausted") || stoppingReason === "driver_lost" || completion.incompleteSubgoals.length > 0
     } catch (err) {
       log("info", `Final checkpoint note: ${String(err)}`)
     }
@@ -1261,6 +1415,17 @@ export async function runAutonomousTestingSession(
     checkpointPath: sessionCheckpointPath,
   }, null, 2) + "\n")
 
+  // Aggregate suite artifacts (single JUnit XML + index.html) over every executed case.
+  let sessionArtifacts: AutonomousSessionReport["sessionArtifacts"]
+  if (runReports.length > 0) {
+    try {
+      const suite = writeSessionReports(runReports, reportsDir)
+      sessionArtifacts = { reportsDir, junit: suite.junit, index: suite.index }
+    } catch (err) {
+      log("info", `Session report write failed (non-fatal): ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
+
   return {
     sessionId,
     appId,
@@ -1290,6 +1455,7 @@ export async function runAutonomousTestingSession(
     defectDedup: defectDedupReport,
     schedule: sessionSchedule,
     checkpointPath: sessionCheckpointPath,
+    sessionArtifacts,
     coverage: {
       featureCoverage,
       screenCoverage,
@@ -1325,7 +1491,7 @@ export async function runAutonomousTestingSession(
       testCases: executedCases.length,
       runtimeMs: durationMs,
       llmCalls: runReports.reduce((acc, r) => acc + (r.metrics?.llmCalls ?? 0), 0),
-      estimatedCostUsd: 0,
+      estimatedCostUsd: costUsedUsd,
     },
     summary,
   }

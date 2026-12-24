@@ -12,6 +12,7 @@
     "@langchain/langgraph-checkpoint-sqlite": "^1.1.0",
     "@uta/core": "workspace:*",
     "@uta/llm": "workspace:*",
+    "@uta/reporting": "workspace:*",
     "@uta/testgen": "workspace:*",
     "pngjs": "^7.0.0",
     "zod": "^3.25.76",
