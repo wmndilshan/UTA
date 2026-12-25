@@ -366,12 +366,12 @@ async function main(): Promise<void> {
       if (json) {
         console.log(JSON.stringify(outcome, null, 2));
       } else {
-        console.log(`Replay of ${runId}: ${outcome.passed} passed, ${outcome.failed} failed`);
+        console.log(`Replay of ${runId}: ${outcome.passed} passed, ${outcome.failed} failed, ${outcome.skipped} skipped`);
         for (const regression of outcome.cases) {
-          console.log(`  ${regression.passed ? 'GREEN' : 'RED  '} ${regression.name}${regression.failure !== undefined ? ` — ${regression.failure}` : ''}`);
+          console.log(`  ${regression.skipped ? 'SKIP' : regression.passed ? 'GREEN' : 'RED  '} ${regression.name}${regression.failure !== undefined ? ` — ${regression.failure}` : ''}`);
         }
       }
-      process.exitCode = outcome.failed > 0 ? 1 : 0;
+      process.exitCode = outcome.failed > 0 || outcome.passed === 0 ? 1 : 0;
       return;
     }
     default:

@@ -20,6 +20,7 @@ import { DEFAULT_RETRY_POLICY } from '../execution/retryPolicy.js';
 import { AuthManager, buildProfileMap } from '../authentication/tokenLifecycle.js';
 import { createCredentialProvider } from '../authentication/credentialProvider.js';
 import { executeTestCase, type ExecutorContext } from './executor.js';
+import { BudgetManager } from './budgetManager.js';
 import { validateAgentConfig } from './configValidator.js';
 
 export interface RegressionCaseLike {
@@ -58,6 +59,7 @@ export interface RegressionCaseLike {
 }
 
 export interface RegressionRunOutcome {
+  skipped?: boolean;
   name: string;
   passed: boolean;
   failure?: string;
@@ -99,34 +101,7 @@ export function createRegressionExecutor(options: {
     rateLimiter: new RateLimiter(config.network?.requestsPerSecond ?? 0),
     authManager,
     redactor,
-    budget: {
-      canRunTestCase: () => true,
-      recordTestCase: () => undefined,
-      canMakeRequest: () => true,
-      recordRequest: () => undefined,
-      addResponseBytes: () => undefined,
-      canRetry: () => true,
-      recordRetry: () => undefined,
-      recordOperation: () => undefined,
-      maxConcurrency: () => 1,
-      recordConcurrency: () => undefined,
-      canCallLlm: () => false,
-      recordLlmCall: () => undefined,
-      usage: () => ({
-        requests: 0,
-        operations: 0,
-        testCases: 0,
-        elapsedMs: 0,
-        responseBytes: 0,
-        maxConcurrency: 1,
-        retries: 0,
-        llmCalls: 0,
-        costUsd: 0
-      }),
-      configured: () => ({}),
-      isExhausted: () => null,
-      listExhaustedKinds: () => []
-    } as unknown as ExecutorContext['budget'],
+    budget: new BudgetManager('regression', {}, () => undefined),
     emit: () => undefined,
     execOptions,
     retryConfig: DEFAULT_RETRY_POLICY,
@@ -182,7 +157,7 @@ export function createRegressionExecutor(options: {
     async run(regression) {
       const knowledge = await knowledgePromise;
       if (regression.replayable === false) {
-        return { name: regression.name, passed: true, failure: 'multi-request finding: covered by full re-run, not single-request replay' };
+        return { name: regression.name, passed: false, skipped: true, failure: 'multi-request finding: covered by full re-run, not single-request replay' };
       }
       const setupIds: Array<string | undefined> = [];
       try {
@@ -205,7 +180,8 @@ export function createRegressionExecutor(options: {
           return { name: regression.name, passed: false, failure: 'operation not found in specification' };
         }
         const resolved = resolvePlaceholders(regression.request, setupIds);
-        const testCase = toTestCase(regression, resolved, 'positive');
+        const authCheck = regression.finding?.['category'] === 'authorization_contract_violation';
+        const testCase = toTestCase(regression, resolved, authCheck ? 'auth' : 'positive');
         testCase.operationId = operation.id;
         testCase.assertions = regression.assertions.map((a) => ({
           type: a.type as TestCase['assertions'][number]['type'],
@@ -216,6 +192,9 @@ export function createRegressionExecutor(options: {
           severity: a.severity === 'defect' ? ('defect' as const) : a.severity === 'warning' ? ('warning' as const) : ('info' as const)
         }));
         const result = await executeTestCase(ctx, testCase, operation);
+        if (result.status === 'skipped' || result.status === 'blocked') {
+          return { name: regression.name, passed: false, skipped: true, failure: result.error?.message };
+        }
 
         // Assertions that the per-request evaluator skips are verified here.
         const extraFailures: string[] = [];

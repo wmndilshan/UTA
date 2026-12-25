@@ -68,6 +68,10 @@ export async function executeTestCase(
 
   const appliedProfile = opts.authProfile === 'anonymous' ? undefined : opts.authProfile ?? ctx.authManager.defaultProfileName();
 
+  if (testCase.kind === 'positive' && operation.security.length > 0 && appliedProfile === undefined) {
+    return skippedResult(testCase, startedAt, 'AUTH_REQUIRED', 'Positive test requires a configured authentication profile', 'authentication-failure');
+  }
+
   let sendOutcome = await sendAuthenticated(ctx, testCase, operation, appliedProfile, 0);
   // One credential refresh on 401, then a single retry.
   if (
@@ -310,13 +314,13 @@ function captureResponse(
   };
 }
 
-function skippedResult(testCase: TestCase, startedAt: string, code: string, message: string): TestCaseResult {
+function skippedResult(testCase: TestCase, startedAt: string, code: string, message: string, classification: FailureClass = 'budget-exhausted'): TestCaseResult {
   return {
     testCaseId: testCase.id,
     operationId: testCase.operationId,
     status: 'skipped',
     assertions: [],
-    error: { code, message, classification: 'budget-exhausted' },
+    error: { code, message, classification },
     startedAt,
     finishedAt: new Date().toISOString(),
     attempts: 0

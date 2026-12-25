@@ -311,7 +311,7 @@ export async function getApiSpecificationReport(
 export async function replayApiSpecificationRegressions(
   ctx: ToolExecutionContext,
   input: ApiReplayInput,
-): Promise<QAToolResult<ReplayOutcome & { status: "RED" | "GREEN" }>> {
+): Promise<QAToolResult<ReplayOutcome & { status: "RED" | "GREEN" | "INCOMPLETE" }>> {
   const started = Date.now()
   try {
     if (!/^run-[A-Za-z0-9-]+$/.test(input.runId)) throw new Error("Invalid API run id")
@@ -330,7 +330,7 @@ export async function replayApiSpecificationRegressions(
       persistRuns: true,
     } satisfies AgentConfig)
     const outcome = await agent.replay(input.runId, { ...(input.baseUrl ? { baseUrl: input.baseUrl } : {}) })
-    return okResult({ ...outcome, status: outcome.failed > 0 ? "RED" : "GREEN" }, started)
+    return okResult({ ...outcome, status: outcome.failed > 0 ? "RED" : outcome.passed > 0 ? "GREEN" : "INCOMPLETE" }, started)
   } catch (error) {
     return errorResult(error, started)
   }

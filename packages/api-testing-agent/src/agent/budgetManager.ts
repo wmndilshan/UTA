@@ -65,11 +65,7 @@ export class BudgetManager {
   isExhausted(): BudgetKind | null {
     if (this.config.maxRequests !== undefined && this.requests >= this.config.maxRequests) return 'maxRequests';
     if (this.config.maxTestCases !== undefined && this.testCases >= this.config.maxTestCases) return 'maxTestCases';
-    if (this.config.maxOperations !== undefined && this.operations >= this.config.maxOperations) return 'maxOperations';
     if (this.config.maxDurationMs !== undefined && Date.now() - this.startedAt >= this.config.maxDurationMs) return 'maxDurationMs';
-    if (this.config.maxRetries !== undefined && this.retries >= this.config.maxRetries) return 'maxRetries';
-    if (this.config.maxLlmCalls !== undefined && this.llmCalls >= this.config.maxLlmCalls) return 'maxLlmCalls';
-    if (this.config.maxCostUsd !== undefined && this.costUsd >= this.config.maxCostUsd) return 'maxCostUsd';
     return null;
   }
 
@@ -88,6 +84,12 @@ export class BudgetManager {
 
   recordTestCase(): void {
     this.testCases += 1;
+  }
+
+  canStartOperation(): boolean {
+    if (this.config.maxOperations === undefined || this.operations < this.config.maxOperations) return true;
+    this.exhausted('maxOperations', 'Operation budget exhausted');
+    return false;
   }
 
   recordOperation(): void {

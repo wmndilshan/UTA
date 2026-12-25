@@ -750,10 +750,10 @@ apiOptions(apiCommand.command("replay").description("Replay stored API regressio
     }, flags)
     if (flags.json) console.log(JSON.stringify(data, null, 2))
     else {
-      console.log(`${data.status} ${data.runId}: ${data.passed} passed, ${data.failed} failed`)
-      for (const testCase of data.cases.filter((testCase: any) => !testCase.passed)) console.log(`  RED ${testCase.name}: ${testCase.failure}`)
+      console.log(`${data.status} ${data.runId}: ${data.passed} passed, ${data.failed} failed, ${data.skipped} skipped`)
+      for (const testCase of data.cases.filter((testCase: any) => !testCase.passed && !testCase.skipped)) console.log(`  RED ${testCase.name}: ${testCase.failure}`)
     }
-    process.exitCode = data.failed === 0 ? 0 : 1
+    process.exitCode = data.status === "GREEN" ? 0 : 1
   })
 
 program.parseAsync().catch(error => {

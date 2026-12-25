@@ -174,7 +174,9 @@ export class WorkflowEngine {
           body,
           contentType: step.request.contentType
         },
-        assertions: positiveAssertions(operation),
+        assertions: step.verifications.some(v => v.kind === 'delete-lifecycle' && v.readStep === index)
+          ? positiveAssertions(operation).filter(a => a.type !== 'status-in') // resource-gone verifies 404/410 below
+          : positiveAssertions(operation),
         workflow: { workflowId: plan.id, stepIndex: index, dependsOn: index > 0 ? [`${plan.id}#step${index - 1}`] : undefined },
         priority: 10
       };

@@ -83,7 +83,8 @@ export interface DiscoveryOutcome {
 
 export interface ReplayOutcome {
   runId: string;
-  cases: Array<{ name: string; passed: boolean; failure?: string }>;
+  skipped: number;
+  cases: Array<{ name: string; passed: boolean; skipped?: boolean; failure?: string }>;
   passed: number;
   failed: number;
 }
@@ -309,6 +310,11 @@ class ApiTestingAgentImpl implements ApiTestingAgent {
             warnings.push(`plan item references unknown operation ${item.ref}`);
             continue;
           }
+          if (!budget.canStartOperation()) {
+            runStatus = 'incomplete';
+            reason = 'budget maxOperations exhausted';
+            break;
+          }
           budget.recordOperation();
 
           switch (item.kind) {
@@ -427,7 +433,8 @@ class ApiTestingAgentImpl implements ApiTestingAgent {
 
       // Phase 5: report + artifacts.
       const finishedAt = new Date().toISOString();
-      const counters = buildCounters(plan, history, workflowOutcomes);
+      const usage = budget.usage();
+      const counters = buildCounters(plan, history, workflowOutcomes, usage);
       const coverage = buildCoverage(knowledge, history, investigation.findings);
       const result: RunResult = {
         runId,
@@ -444,7 +451,7 @@ class ApiTestingAgentImpl implements ApiTestingAgent {
         counters,
         findings: investigation.findings,
         coverage,
-        budget: { configured: budget.configured(), usage: budget.usage() },
+        budget: { configured: budget.configured(), usage },
         warnings,
         artifacts: { dir: artifactsDir ?? '', files: [] }
       };
@@ -527,6 +534,7 @@ class ApiTestingAgentImpl implements ApiTestingAgent {
     }
 
     const regressionFiles = (await readdir(join(dir, 'regressions'))).filter((f) => f.endsWith('.json'));
+    if (!regressionFiles.length) return { runId, cases: [], passed: 0, failed: 0, skipped: 0 };
     const { createRegressionExecutor } = await import('./regressionExecutor.js');
     const replayConfig: AgentConfig = {
       ...this.config,
@@ -541,20 +549,21 @@ class ApiTestingAgentImpl implements ApiTestingAgent {
       signal: opts.signal
     });
 
-    const cases: Array<{ name: string; passed: boolean; failure?: string }> = [];
+    const cases: ReplayOutcome['cases'] = [];
     for (const file of regressionFiles) {
       const regression = JSON.parse(await readFile(join(dir, 'regressions', file), 'utf8')) as Parameters<
         RegressionExecutorLike['run']
       >[0];
       const outcome = await executor.run(regression);
-      cases.push({ name: outcome.name, passed: outcome.passed, failure: outcome.failure });
+      cases.push({ name: outcome.name, passed: outcome.passed, skipped: outcome.skipped, failure: outcome.failure });
     }
 
     return {
       runId,
       cases,
       passed: cases.filter((c) => c.passed).length,
-      failed: cases.filter((c) => !c.passed).length
+      skipped: cases.filter((c) => c.skipped).length,
+      failed: cases.filter((c) => !c.passed && !c.skipped).length
     };
   }
 
@@ -1072,11 +1081,11 @@ function toPlanned(operation: ApiOperation, request: GeneratedRequest): TestCase
   };
 }
 
-function buildCounters(plan: TestPlan, history: HistoryEntry[], workflowOutcomes: WorkflowRunOutcome[]): RunCounters {
+function buildCounters(plan: TestPlan, history: HistoryEntry[], workflowOutcomes: WorkflowRunOutcome[], usage: ReturnType<BudgetManager['usage']>): RunCounters {
   const statuses = history.map((h) => h.result.status);
   const assertionResults = history.flatMap((h) => h.result.assertions);
   return {
-    testsPlanned: plan.items.reduce((sum, item) => sum + (item.kind === 'operation-tests' ? 1 : 1), 0) + plan.workflows.length,
+    testsPlanned: plan.items.length,
     testsGenerated: history.length,
     testsExecuted: history.filter((h) => h.result.status !== 'skipped' && h.result.status !== 'blocked').length,
     testsPassed: statuses.filter((s) => s === 'passed').length,
@@ -1087,9 +1096,9 @@ function buildCounters(plan: TestPlan, history: HistoryEntry[], workflowOutcomes
     assertions: assertionResults.length,
     assertionsPassed: assertionResults.filter((a) => a.outcome === 'passed').length,
     assertionsFailed: assertionResults.filter((a) => a.outcome === 'failed').length,
-    requests: 0,
-    responseBytes: 0,
-    retries: 0,
+    requests: usage.requests,
+    responseBytes: usage.responseBytes,
+    retries: usage.retries,
     workflowsExecuted: workflowOutcomes.length
   };
 }
@@ -1115,7 +1124,7 @@ function buildCoverage(knowledge: ApiKnowledge, history: HistoryEntry[], finding
       method: op.method,
       path: op.path,
       discovered: true,
-      tested: entries.length > 0,
+      tested: statusesSeen.length > 0,
       testCases: entries.length,
       statusesSeen,
       findings: findingsByOperation.get(op.id) ?? 0

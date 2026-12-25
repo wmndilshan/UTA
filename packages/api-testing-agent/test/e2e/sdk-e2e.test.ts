@@ -46,6 +46,10 @@ describe('SDK end-to-end (real HTTP)', () => {
 
     expect(result.status).toBe('completed');
     expect(result.findings.filter((f) => f.classification === 'CONFIRMED' || f.classification === 'SUSPECTED')).toHaveLength(0);
+    expect(result.counters.requests).toBeGreaterThan(0);
+    expect(result.counters.requests).toBe(result.budget.usage.requests);
+    expect(result.counters.responseBytes).toBe(result.budget.usage.responseBytes);
+    expect(result.counters.testsFailed).toBe(0);
     expect(result.coverage.every((c) => c.tested)).toBe(true);
     expect(events).toContain('run.started');
     expect(events).toContain('discovery.completed');
@@ -56,6 +60,7 @@ describe('SDK end-to-end (real HTTP)', () => {
     for (const expected of ['report.json', 'report.html', 'junit.xml', 'findings.json', 'coverage.json', 'run-manifest.json', 'history.json']) {
       expect(files).toContain(expected);
     }
+    expect((await agent.replay(result.runId)).cases).toHaveLength(0);
     const report = await agent.getReport(result.runId);
     expect(report.schemaVersion).toBe('1.0');
     expect(report.subgoals.length).toBeGreaterThan(0);
@@ -140,10 +145,27 @@ describe('SDK end-to-end (real HTTP)', () => {
       outputDir: outDir
     });
     const greenOutcome = await agent.replay(replayRun as string, { baseUrl: healthy.url });
-    const replayable = greenOutcome.cases.filter((c) => c.failure !== 'multi-request finding: covered by full re-run, not single-request replay');
+    expect(greenOutcome.skipped).toBeGreaterThan(0);
+    expect(greenOutcome.passed + greenOutcome.failed + greenOutcome.skipped).toBe(greenOutcome.cases.length);
+    const replayable = greenOutcome.cases.filter((c) => !c.skipped);
     const green = replayable.filter((c) => c.passed).length;
-    expect(green).toBeGreaterThanOrEqual(Math.floor(replayable.length * 0.9));
+    expect(green).toBe(replayable.length);
   }, 120_000);
+
+  it('executes the last admitted operation with optional retries and model calls disabled', async () => {
+    const agent = createApiTestingAgent({
+      target: { baseUrl: healthy.url, environment: 'test', mode: 'read-only' }
+    });
+    const result = await agent.run({ discovery: { routeCatalog: { operations: [
+      { method: 'GET', path: '/api/items' }, { method: 'GET', path: '/api/users' }
+    ] } } }, {
+      budgets: { maxOperations: 1, maxRetries: 0, maxCostUsd: 0, maxLlmCalls: 0 }, persist: false
+    });
+    expect(result.status).toBe('incomplete');
+    expect(result.budget.usage.operations).toBe(1);
+    expect(result.counters.requests).toBeGreaterThan(0);
+    expect(result.counters.retries).toBe(0);
+  });
 
   it('budgets: a small request budget marks the run incomplete', async () => {
     const agent = createApiTestingAgent({
