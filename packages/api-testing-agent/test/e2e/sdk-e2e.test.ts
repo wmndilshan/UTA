@@ -174,11 +174,9 @@ describe('SDK end-to-end (real HTTP)', () => {
       outputDir: outDir
     });
     const result = await agent.run({ discovery: { specification: HEALTHY_SPEC } }, { seed: 42, budgets: { maxRequests: 15 }, persist: false });
-    expect(['incomplete', 'completed']).toContain(result.status);
-    if (result.status === 'incomplete') {
-      expect(result.reason).toContain('budget');
-    }
-    expect(result.budget.usage.requests).toBeLessThanOrEqual(20);
+    expect(result.status).toBe('incomplete');
+    expect(result.reason).toContain('budget');
+    expect(result.budget.usage.requests).toBeLessThanOrEqual(15);
   }, 60_000);
 
   it('determinism: identical seeds produce identical finding fingerprints', async () => {

@@ -177,7 +177,12 @@ class ApiTestingAgentImpl implements ApiTestingAgent {
       maxResponseBytes: 5 * 1024 * 1024,
       redirectPolicy: this.config.network?.redirectPolicy ?? 'manual-same-origin',
       maxRedirectHops: this.config.network?.maxRedirectHops ?? 3,
-      signal: opts.signal
+      signal: opts.signal,
+      admitRequest: () => {
+        if (!budget.canMakeRequest()) return false;
+        budget.recordRequest();
+        return true;
+      }
     });
 
     const ctx: ExecutorContext = {
@@ -435,6 +440,10 @@ class ApiTestingAgentImpl implements ApiTestingAgent {
       const finishedAt = new Date().toISOString();
       const usage = budget.usage();
       const counters = buildCounters(plan, history, workflowOutcomes, usage);
+      if (runStatus === 'completed' && history.some(h => h.result.error?.classification === 'budget-exhausted')) {
+        runStatus = 'incomplete';
+        reason = 'Execution budget exhausted during a test case';
+      }
       const coverage = buildCoverage(knowledge, history, investigation.findings);
       const result: RunResult = {
         runId,

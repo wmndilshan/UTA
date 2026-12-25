@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startTestServer, type TestServerHandle } from '../helpers/testServer.js';
 import { buildNetworkGuard } from '../../src/execution/networkGuard.js';
+import { createApiTestingAgent } from '../../src/index.js';
 import { HttpClient, classifyTransportError } from '../../src/execution/httpClient.js';
 import { RateLimiter } from '../../src/execution/rateLimiter.js';
 import { ConcurrencyPool, sendWithRetry } from '../../src/execution/scheduler.js';
@@ -170,6 +171,20 @@ describe('HTTP client', () => {
     const aborted = await abortPromise;
     expect(aborted.ok).toBe(false);
     if (!aborted.ok) expect(aborted.failure.kind).toBe('aborted');
+  });
+
+  it.each(['manual-same-origin', 'follow'] as const)('counts each %s redirect hop against the run budget', async redirectPolicy => {
+    const agent = createApiTestingAgent({
+      target: { baseUrl: server.url, environment: 'test', mode: 'read-only' },
+      network: { redirectPolicy }
+    });
+    const result = await agent.run({
+      discovery: { routeCatalog: { operations: [{ method: 'GET', path: '/redirect' }] } }
+    }, { budgets: { maxRequests: 1 }, persist: false });
+    expect(result.status).toBe('incomplete');
+    expect(result.counters.requests).toBe(1);
+    expect(result.counters.testsBlocked).toBe(1);
+    expect(result.coverage[0]?.tested).toBe(false);
   });
 
   it('follows same-origin redirects manually and preserves method on 307', async () => {

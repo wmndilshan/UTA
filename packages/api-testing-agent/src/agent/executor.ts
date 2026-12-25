@@ -225,8 +225,7 @@ async function sendAuthenticated(
     await ctx.rateLimiter.acquire();
     const outcome = await ctx.http.request(built, {
       ...ctx.execOptions(),
-      signal: ctx.signal,
-      onRequest: () => ctx.budget.recordRequest()
+      signal: ctx.signal
     });
     if (outcome.ok) {
       ctx.budget.addResponseBytes(outcome.result.bytes);

@@ -43,6 +43,8 @@ export interface HttpExecOptions {
   redirectPolicy: 'manual-same-origin' | 'follow' | 'error';
   maxRedirectHops: number;
   signal?: AbortSignal;
+  /** Reserve one network request before sending, including each redirect hop. */
+  admitRequest?: () => boolean;
   /** Called for every actual network round trip (budget accounting). */
   onRequest?: (info: { url: string; method: string }) => void;
 }
@@ -72,6 +74,9 @@ export class HttpClient {
     }
 
     while (true) {
+      if (opts.admitRequest && !opts.admitRequest()) {
+        return { ok: false, failure: { kind: 'budget-exhausted', code: 'BUDGET', message: 'Request budget exhausted' } };
+      }
       attempts += 1;
       opts.onRequest?.({ url: currentUrl, method });
 
@@ -86,7 +91,7 @@ export class HttpClient {
           method,
           headers: spec.headers ?? {},
           body: method === 'GET' || method === 'HEAD' ? undefined : body,
-          redirect: opts.redirectPolicy === 'follow' ? 'follow' : 'manual',
+          redirect: 'manual',
           signal: timeoutController.signal
         });
       } catch (err) {
@@ -99,13 +104,13 @@ export class HttpClient {
       opts.signal?.removeEventListener('abort', onOuterAbort);
 
       // Redirect handling (manual policies).
-      if (REDIRECTABLE.has(response.status) && opts.redirectPolicy !== 'follow') {
+      if (REDIRECTABLE.has(response.status)) {
         const location = response.headers.get('location');
         if (opts.redirectPolicy === 'error') {
-          return finish(response, currentUrl, redirects, attempts, startedAt, method);
+          return finish(response, currentUrl, redirects, attempts, startedAt, method, opts);
         }
         if (location === null) {
-          return finish(response, currentUrl, redirects, attempts, startedAt, method);
+          return finish(response, currentUrl, redirects, attempts, startedAt, method, opts);
         }
         if (redirects.length >= opts.maxRedirectHops) {
           await drain(response);
@@ -127,6 +132,13 @@ export class HttpClient {
         }
         try {
           await this.guard.checkUrl(nextUrl.toString(), { forRedirect: true });
+          if (nextUrl.origin !== new URL(currentUrl).origin) {
+            // Manual fetch must never forward the previous origin's credentials.
+            if (opts.redirectPolicy !== 'follow' || body !== undefined) {
+              throw new Error('Redirect would cross the request origin');
+            }
+            spec = { ...spec, headers: {} };
+          }
         } catch (err) {
           await drain(response);
           return { ok: false, failure: { kind: 'blocked-redirect', code: 'REDIRECT_POLICY', message: (err as Error).message } };
