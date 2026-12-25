@@ -47,10 +47,30 @@ module.exports = {
     },
     {
       name: "tools-deps",
-      comment: "QA tools depend on core + code-intel only (no adapters, no apps)",
+      comment: "QA tools depend on core + code-intel + the independent API engine (no adapters, no apps)",
       severity: "error",
       from: { path: pkg("tools") },
-      to: { path: "^packages/(?!(tools|core|code-intel)/)" },
+      to: { path: "^packages/(?!(tools|core|code-intel|api-testing-agent)/)" },
+    },
+    {
+      name: "api-engine-via-tools",
+      comment: "Only the tools adapter may import the engine SDK from UTA.",
+      severity: "error",
+      from: { path: "^(apps/|packages/(?!(tools|api-testing-agent)/))" },
+      to: { path: pkg("api-testing-agent") },
+    },
+    {
+      name: "api-engine-public-entry",
+      severity: "error",
+      from: { path: pkg("tools") },
+      to: { path: pkg("api-testing-agent"), pathNot: "^packages/api-testing-agent/src/index[.]ts$" },
+    },
+    {
+      name: "api-engine-is-independent",
+      comment: "The embeddable API engine has no UTA host dependencies",
+      severity: "error",
+      from: { path: pkg("api-testing-agent") },
+      to: { path: "^packages/(?!api-testing-agent/)" },
     },
     {
       name: "packages-never-import-apps",

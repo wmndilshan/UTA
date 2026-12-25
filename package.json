@@ -2,7 +2,7 @@
   "name": "universal-testing-agent",
   "private": true,
   "type": "module",
-  "description": "Universal testing agent for Web (Playwright), Android (adb) and iOS (idb) with a LangGraph control plane.",
+  "description": "Universal testing agent for OpenAPI/Swagger APIs, Web (Playwright), Android (adb) and iOS (idb).",
   "engines": {
     "node": ">=20"
   },

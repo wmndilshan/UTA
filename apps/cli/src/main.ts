@@ -1,11 +1,12 @@
 import { loadEnv } from "./env"
 loadEnv()
-import { mkdirSync, writeFileSync } from "node:fs"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { Command, Option } from "commander"
+import { parse as parseYaml } from "yaml"
 import { appIdOf, RunMode, type AppTarget, type RunReport, type TestCase } from "@uta/core"
 import { analyzeImpact, changedFiles, scanRepository } from "@uta/code-intel"
-import { exploreApp, runAutonomousTestingSession, runCase, runFailureInvestigation, runQaToolWorkflow, SkillStore, type RunEvent } from "@uta/control-plane"
+import { exploreApp, runAutonomousApiSession, runAutonomousTestingSession, runCase, runFailureInvestigation, runQaToolWorkflow, SkillStore, type RunEvent } from "@uta/control-plane"
 import { Gateway } from "@uta/gateway"
 import { QAToolRegistry } from "@uta/tools"
 import { tiersFromEnv } from "@uta/llm"
@@ -21,10 +22,11 @@ const CASES_DIR = resolve(process.env.UTA_CASES_DIR ?? "testcases")
 const STATUS_COLOR: Record<string, string> = { passed: "\x1b[32m", failed: "\x1b[31m", error: "\x1b[31m", incomplete: "\x1b[33m", blocked: "\x1b[35m", skipped: "\x1b[90m" }
 const paint = (status: string) => `${STATUS_COLOR[status] ?? ""}${status.toUpperCase()}\x1b[0m`
 
-function targetOptions(command: Command): Command {
+function targetOptions(command: Command, allowApi = false): Command {
+  const platforms = allowApi ? ["web", "android", "ios", "api"] : ["web", "android", "ios"]
   return command
-    .addOption(new Option("-p, --platform <platform>", "web | android | ios").choices(["web", "android", "ios"]))
-    .option("--url <url>", "web: base URL")
+    .addOption(new Option("-p, --platform <platform>", platforms.join(" | ")).choices(platforms))
+    .option("--url <url>", "target base URL")
     .option("--channel <channel>", "web: installed browser channel, e.g. chrome")
     .option("--browser <engine>", "web: chromium | firefox | webkit")
     .option("--headed", "web: show the browser window")
@@ -113,7 +115,7 @@ function finish(reports: RunReport[], junitPath?: string): void {
   process.exitCode = reports.every(report => report.status === "passed") ? 0 : 1
 }
 
-const program = new Command().name("uta").description("Universal testing agent: web (Playwright), Android (adb), iOS (idb)")
+const program = new Command().name("uta").description("Universal testing agent: OpenAPI/Swagger APIs, web (Playwright), Android (adb), iOS (idb)")
 
 targetOptions(program.command("run").description("Run test case files (YAML/JSON) or stored case keys"))
   .argument("<cases...>", "case files or keys in the cases directory")
@@ -184,7 +186,10 @@ targetOptions(program.command("explore").description("Crawl safe entry points fr
     }
   })
 
-targetOptions(program.command("autonomous-test").alias("test-app").description("Zero-script autonomous QA: discover features, synthesize workflows, execute tests, find bugs, reproduce failures, report quality"))
+targetOptions(program.command("autonomous-test").alias("test-app").description("Zero-script autonomous QA: discover features, synthesize workflows, execute tests, find bugs, reproduce failures, report quality"), true)
+  .option("--spec <path>", "API contract for --platform api")
+  .option("--api-mutations", "authorize API mutations on a disposable non-production target")
+  .addOption(new Option("--environment <class>", "API target environment").choices(["local", "test", "staging", "production"]))
   .option("--objective <text>", "natural-language testing objective (e.g. inspect first 20 records)")
   .option("--max-actions <n>", "maximum interaction actions", "50")
   .option("--max-cases <n>", "maximum candidate test cases to run", "10")
@@ -192,12 +197,27 @@ targetOptions(program.command("autonomous-test").alias("test-app").description("
   .option("--max-llm-calls <n>", "maximum LLM calls spent on case execution", "15")
   .option("--max-cost <usd>", "maximum estimated LLM spend on case execution", "1")
   .option("--allow-destructive", "allow destructive steps without asking")
-  .option("--workspace <dir>", "authorized workspace for Phase 13 QA tools (git/command/memory)")
-  .option("--skip-qa-tools", "disable Phase 13 workspace tool orchestration")
+  .option("--workspace <dir>", "authorized workspace for QA tools (git/command/memory)")
+  .option("--skip-qa-tools", "disable workspace tool orchestration")
   .option("--resume-from <path>", "resume from autonomous-checkpoint.json or its artifact directory")
   .option("--approval-timeout <ms>", "a prompt left unanswered this long takes the safe choice (nothing is approved)")
   .option("--json", "output report as JSON")
-  .action(async (flags: TargetFlags & { objective?: string; maxActions: string; maxCases: string; maxTime: string; maxLlmCalls?: string; maxCost?: string; allowDestructive?: boolean; json?: boolean; workspace?: string; skipQaTools?: boolean; resumeFrom?: string; approvalTimeout?: string }) => {
+  .action(async (flags: TargetFlags & { objective?: string; spec?: string; apiMutations?: boolean; environment?: "local" | "test" | "staging" | "production"; maxActions: string; maxCases: string; maxTime: string; maxLlmCalls?: string; maxCost?: string; allowDestructive?: boolean; json?: boolean; workspace?: string; skipQaTools?: boolean; resumeFrom?: string; approvalTimeout?: string }) => {
+    if (flags.platform === "api") {
+      if (!flags.url || !flags.spec) throw new Error("API sessions require --url and --spec")
+      if (flags.resumeFrom) throw new Error("UI checkpoints cannot resume API runs. Use api replay for stored regressions.")
+      const report = await runAutonomousApiSession({
+        workspaceRoot: resolve(flags.workspace ?? process.cwd()), stateDir: STATE_DIR, runsDir: RUNS_DIR,
+      }, {
+        baseUrl: flags.url, specification: flags.spec, objective: flags.objective,
+        environment: flags.environment, includeMutations: flags.apiMutations,
+        budgets: { maxRequests: Number(flags.maxActions), maxTestCases: Number(flags.maxCases), maxDurationMs: Number(flags.maxTime) },
+      })
+      console.log(flags.json ? JSON.stringify(report, null, 2) : `${report.status} ${report.sessionId} ${report.summary}\n${report.api.artifacts.dir}`)
+      process.exitCode = report.objectiveCompleted ? 0 : 1
+      return
+    }
+    if (flags.spec || flags.apiMutations || flags.environment) throw new Error("API options require --platform api")
     const target = targetFrom(flags)
     const { dir } = newRunDir(RUNS_DIR, "autonomous")
     const driver = createDriver(target, new FileArtifactStore(dir))
@@ -213,7 +233,7 @@ targetOptions(program.command("autonomous-test").alias("test-app").description("
         human: interactive ? new TerminalHuman({ timeoutMs: approvalTimeoutMs(flags.approvalTimeout) }) : undefined,
         tiers: tiersFromEnv(),
         skills: new SkillStore(join(STATE_DIR, "skills.json")),
-        artifactDir: join(dir, "phase11"),
+        artifactDir: join(dir, "session"),
         workspaceRoot: flags.workspace ? resolve(flags.workspace) : undefined,
         enableQaTools: flags.workspace ? !flags.skipQaTools : false,
         resumeFrom: flags.resumeFrom ? resolve(flags.resumeFrom) : undefined,
@@ -361,7 +381,7 @@ toolCommand.command("call").argument("<name>").argument("[json]", "input JSON", 
 })
 
 program.command("inspect-workspace")
-  .description("Phase 13: discover project type, test commands, and git status for a workspace")
+  .description("discover project type, test commands, and git status for a workspace")
   .argument("[dir]", "workspace root", ".")
   .option("--json", "JSON output")
   .action(async (dir: string, flags: { json?: boolean }) => {
@@ -384,7 +404,7 @@ program.command("inspect-workspace")
   })
 
 program.command("run-tests")
-  .description("Phase 13: discover and execute project tests with structured results")
+  .description("discover and execute project tests with structured results")
   .argument("[dir]", "workspace root", ".")
   .option("--index <n>", "command index from discovery", "0")
   .option("--timeout <ms>", "timeout ms", "180000")
@@ -409,7 +429,7 @@ program.command("run-tests")
   })
 
 program.command("test-impact")
-  .description("Phase 13: git-aware test selection from changed files")
+  .description("git-aware test selection from changed files")
   .argument("[dir]", "workspace root", ".")
   .option("--base <rev>", "compare base revision")
   .option("--json", "JSON output")
@@ -435,7 +455,7 @@ program.command("test-impact")
     }
   })
 
-const memoryCmd = program.command("memory").description("Phase 13: persistent QA memory")
+const memoryCmd = program.command("memory").description("persistent QA memory")
 memoryCmd.command("search")
   .argument("<query>")
   .option("--repo <id>", "repository id", process.cwd())
@@ -484,7 +504,7 @@ memoryCmd.command("list")
   })
 
 program.command("qa-workflow")
-  .description("Phase 13/14: multi-tool QA orchestration (discover → git → tests → memory; investigates when objective asks)")
+  .description("multi-tool QA orchestration (discover → git → tests → memory; investigates when objective asks)")
   .argument("[dir]", "workspace root", ".")
   .option("--objective <text>", "testing objective")
   .option("--skip-tests", "skip test execution")
@@ -514,7 +534,7 @@ program.command("qa-workflow")
   })
 
 program.command("investigate")
-  .description("Phase 14/15: autonomous failure investigation (tests → API → source → git → reproduce → regression)")
+  .description("autonomous failure investigation (tests → API → source → git → reproduce → regression)")
   .argument("[dir]", "workspace root", ".")
   .requiredOption("--objective <text>", "investigation objective")
   .option("--baseline <rev>", "passing baseline revision for disposable compare")
@@ -560,7 +580,200 @@ program.command("investigate")
       }
       console.log(`  report: ${join(runDir, "investigation-report.json")}`)
     }
-    process.exitCode = report.status === "investigation_blocked" ? 2 : report.failures.length ? 1 : 0
+    process.exitCode = report.status === "investigation_blocked" ? 2
+      : report.status === "partial" || report.failures.length || report.apiTesting?.findings.length ? 1 : 0
+  })
+
+interface ApiCommandFlags {
+  spec?: string
+  routeCatalog?: string
+  url?: string
+  config?: string
+  workspace?: string
+  outDir?: string
+  objective?: string
+  environment?: string
+  allowMutations?: boolean
+  maxRequests?: string
+  maxTestCases?: string
+  maxDurationMs?: string
+  seed?: string
+  runId?: string
+  json?: boolean
+  quiet?: boolean
+}
+
+function apiNumber(value: string | undefined, flag: string): number | undefined {
+  if (value === undefined) return undefined
+  const parsed = Number(value)
+  if (!Number.isFinite(parsed) || parsed < 0) throw new Error(`${flag} must be a non-negative number`)
+  return parsed
+}
+
+function loadApiConfig(flags: ApiCommandFlags): Record<string, any> {
+  if (!flags.config) return {}
+  const workspace = resolve(flags.workspace ?? process.cwd())
+  const path = resolve(workspace, flags.config)
+  const value = parseYaml(readFileSync(path, "utf8")) as unknown
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`API config ${path} must contain an object`)
+  return value as Record<string, any>
+}
+
+function apiRunInput(flags: ApiCommandFlags, requireBaseUrl = true): Record<string, unknown> {
+  const config = loadApiConfig(flags)
+  const target = config.target ?? {}
+  const network = config.network ?? {}
+  const baseUrl = flags.url ?? target.baseUrl
+  if (requireBaseUrl && !baseUrl) throw new Error("api run requires --url <url> or target.baseUrl in --config")
+  if (target.mode === "mutation" && !flags.allowMutations) {
+    throw new Error("Mutation mode in the API config requires the explicit --allow-mutations flag")
+  }
+  const budgets = {
+    ...(config.defaults ?? {}),
+    ...(apiNumber(flags.maxRequests, "--max-requests") !== undefined ? { maxRequests: apiNumber(flags.maxRequests, "--max-requests") } : {}),
+    ...(apiNumber(flags.maxTestCases, "--max-test-cases") !== undefined ? { maxTestCases: apiNumber(flags.maxTestCases, "--max-test-cases") } : {}),
+    ...(apiNumber(flags.maxDurationMs, "--max-duration-ms") !== undefined ? { maxDurationMs: apiNumber(flags.maxDurationMs, "--max-duration-ms") } : {}),
+  }
+  return {
+    ...(baseUrl ? { baseUrl } : {}),
+    ...(flags.spec ? { specification: flags.spec } : {}),
+    ...(flags.routeCatalog ? { routeCatalog: flags.routeCatalog } : {}),
+    ...(flags.objective ? { objective: flags.objective } : {}),
+    environment: flags.environment ?? target.environment ?? "test",
+    includeMutations: flags.allowMutations === true,
+    seed: apiNumber(flags.seed, "--seed") ?? 42,
+    ...(Object.keys(budgets).length ? { budgets } : {}),
+    ...(config.auth ? { auth: config.auth } : {}),
+    ...(config.authProfiles ? { authProfiles: config.authProfiles } : {}),
+    ...(config.roles ? { roles: config.roles } : {}),
+    ...(network.allowedOrigins ? { allowedOrigins: network.allowedOrigins } : {}),
+    ...(network.allowLoopback !== undefined ? { allowLoopback: network.allowLoopback } : {}),
+    ...(network.allowPrivateNetwork !== undefined ? { allowPrivateNetwork: network.allowPrivateNetwork } : {}),
+    ...(network.requestTimeoutMs !== undefined ? { requestTimeoutMs: network.requestTimeoutMs } : {}),
+    ...(network.requestsPerSecond !== undefined ? { requestsPerSecond: network.requestsPerSecond } : {}),
+    ...(flags.outDir ?? config.outputDir ? { outputDir: flags.outDir ?? config.outputDir } : {}),
+    ...(config.persistRuns !== undefined ? { persist: config.persistRuns } : {}),
+  }
+}
+
+async function callApiTool(name: string, input: Record<string, unknown>, flags: ApiCommandFlags): Promise<any> {
+  const result = await new QAToolRegistry().call(name, input, {
+    workspaceRoot: resolve(flags.workspace ?? process.cwd()),
+    stateDir: STATE_DIR,
+    runsDir: RUNS_DIR,
+    allowInteractiveApproval: false,
+    onApiEvent: flags.json || flags.quiet ? undefined : event => {
+      if (event.type === "request.completed") {
+        console.error(`  [request] ${String(event.data.method)} ${String(event.data.path)} -> ${String(event.data.status)}`)
+      } else if (event.type === "finding.detected") {
+        console.error(`  [finding] ${String(event.data.classification)} ${String(event.data.category)} ${String(event.data.subject)}`)
+      } else {
+        console.error(`  [${event.type}] ${Object.entries(event.data).map(([key, value]) => `${key}=${String(value)}`).join(" ")}`)
+      }
+    },
+  })
+  if (result.status !== "success") throw new Error(`${result.error?.code ?? result.status}: ${result.error?.message ?? "API tool failed"}`)
+  return result.data
+}
+
+function apiOptions(command: Command): Command {
+  return command
+    .option("--config <file>", "YAML/JSON API agent config (auth, roles, network, target, budgets)")
+    .option("--workspace <dir>", "authorized workspace for local specs and route catalogs", ".")
+    .option("--url <url>", "API base URL (or target.baseUrl in --config)")
+    .option("--out-dir <dir>", "API run artifact directory (default .runs/api)")
+    .option("--json", "machine-readable JSON output")
+}
+
+const apiCommand = program.command("api").description("OpenAPI/Swagger discovery, autonomous API testing, reports and regression replay")
+
+apiOptions(apiCommand.command("inspect").description("Inspect operations, resources, dependencies and invariants"))
+  .option("--spec <fileOrUrl>", "OpenAPI/Swagger YAML or JSON file, or authorized URL")
+  .option("--route-catalog <file>", "YAML/JSON route catalog when no specification exists")
+  .option("--quiet", "suppress progress events")
+  .action(async (flags: ApiCommandFlags) => {
+    if (!flags.spec && !flags.routeCatalog) throw new Error("api inspect requires --spec or --route-catalog")
+    const runInput = apiRunInput(flags, false)
+    const data = await callApiTool("api_discover_routes", {
+      ...(runInput.specification ? { specification: runInput.specification } : {}),
+      ...(runInput.routeCatalog ? { routeCatalog: runInput.routeCatalog } : {}),
+      ...(runInput.baseUrl ? { baseUrl: runInput.baseUrl } : {}),
+      ...(runInput.allowedOrigins ? { allowedOrigins: runInput.allowedOrigins } : {}),
+      ...(runInput.allowLoopback !== undefined ? { allowLoopback: runInput.allowLoopback } : {}),
+      ...(runInput.allowPrivateNetwork !== undefined ? { allowPrivateNetwork: runInput.allowPrivateNetwork } : {}),
+    }, flags)
+    if (flags.json) return console.log(JSON.stringify(data, null, 2))
+    console.log(`${data.knowledge.spec.specInfo.format} ${data.knowledge.spec.specInfo.version} — ${data.knowledge.spec.specInfo.title}`)
+    console.log(`Operations (${data.count}):`)
+    for (const operation of data.routes) console.log(`  ${operation.method.padEnd(7)} ${operation.path}${operation.secured ? " [secured]" : ""}`)
+    console.log(`Resources: ${data.knowledge.resources.length}; dependencies: ${data.knowledge.dependencies.length}; invariants: ${data.knowledge.invariants.length}`)
+    for (const warning of data.warnings) console.log(`  warning: ${warning}`)
+  })
+
+apiOptions(apiCommand.command("run").description("Generate and execute bounded API tests with defect investigation and regression artifacts"))
+  .option("--spec <fileOrUrl>", "OpenAPI/Swagger YAML or JSON file, or authorized URL")
+  .option("--route-catalog <file>", "YAML/JSON route catalog when no specification exists")
+  .option("--objective <text>", "natural-language testing objective")
+  .addOption(new Option("--environment <class>", "local | test | staging | production").choices(["local", "test", "staging", "production"]))
+  .option("--allow-mutations", "authorize POST/PUT/PATCH/DELETE tests in a non-production environment")
+  .option("--max-requests <n>", "maximum HTTP requests")
+  .option("--max-test-cases <n>", "maximum generated test cases")
+  .option("--max-duration-ms <n>", "maximum run duration in milliseconds")
+  .option("--seed <n>", "deterministic seed", "42")
+  .option("--quiet", "suppress progress events")
+  .action(async (flags: ApiCommandFlags) => {
+    if (!flags.spec && !flags.routeCatalog) throw new Error("api run requires --spec or --route-catalog")
+    const data = await callApiTool("api_run_tests", apiRunInput(flags), flags)
+    if (flags.json) console.log(JSON.stringify(data, null, 2))
+    else {
+      console.log(`\n${data.status.toUpperCase()} ${data.runId}: ${data.summary}`)
+      for (const finding of data.findings.filter((finding: any) => finding.classification === "CONFIRMED").slice(0, 10)) {
+        console.log(`  CONFIRMED ${finding.category}: ${finding.summary}`)
+      }
+      console.log(`  artifacts: ${data.artifacts.dir}`)
+    }
+    process.exitCode = data.status === "completed" && data.confirmed === 0 ? 0 : 1
+  })
+
+apiOptions(apiCommand.command("report").description("Print a stored API run report"))
+  .requiredOption("--run-id <id>", "stored API run id")
+  .option("--quiet", "suppress progress events")
+  .action(async (flags: ApiCommandFlags) => {
+    const data = await callApiTool("api_get_report", { runId: flags.runId, ...(flags.outDir ? { outputDir: flags.outDir } : {}) }, flags)
+    if (flags.json) return console.log(JSON.stringify(data, null, 2))
+    console.log(`${data.runId}: ${data.status}`)
+    console.log(`  Objective: ${data.objective}`)
+    console.log(`  Tests: ${data.counters.testsPassed} passed, ${data.counters.testsFailed} failed`)
+    console.log(`  Findings: ${data.findings.length}`)
+  })
+
+apiOptions(apiCommand.command("replay").description("Replay stored API regressions (RED on defects, GREEN on fixes)"))
+  .requiredOption("--run-id <id>", "stored API run id")
+  .option("--allow-mutations", "authorize replay of mutation regressions")
+  .option("--quiet", "suppress progress events")
+  .action(async (flags: ApiCommandFlags) => {
+    const config = loadApiConfig(flags)
+    const runInput = apiRunInput(flags, false)
+    const data = await callApiTool("api_replay", {
+      runId: flags.runId,
+      ...(runInput.baseUrl ? { baseUrl: runInput.baseUrl } : {}),
+      includeMutations: flags.allowMutations === true,
+      ...(runInput.allowedOrigins ? { allowedOrigins: runInput.allowedOrigins } : {}),
+      ...(runInput.allowLoopback !== undefined ? { allowLoopback: runInput.allowLoopback } : {}),
+      ...(runInput.allowPrivateNetwork !== undefined ? { allowPrivateNetwork: runInput.allowPrivateNetwork } : {}),
+      ...(runInput.requestTimeoutMs !== undefined ? { requestTimeoutMs: runInput.requestTimeoutMs } : {}),
+      ...(runInput.requestsPerSecond !== undefined ? { requestsPerSecond: runInput.requestsPerSecond } : {}),
+      ...(runInput.auth ? { auth: runInput.auth } : {}),
+      ...(runInput.authProfiles ? { authProfiles: runInput.authProfiles } : {}),
+      ...(runInput.roles ? { roles: runInput.roles } : {}),
+      ...(flags.outDir ?? config.outputDir ? { outputDir: flags.outDir ?? config.outputDir } : {}),
+    }, flags)
+    if (flags.json) console.log(JSON.stringify(data, null, 2))
+    else {
+      console.log(`${data.status} ${data.runId}: ${data.passed} passed, ${data.failed} failed, ${data.skipped} skipped`)
+      for (const testCase of data.cases.filter((testCase: any) => !testCase.passed && !testCase.skipped)) console.log(`  RED ${testCase.name}: ${testCase.failure}`)
+    }
+    process.exitCode = data.status === "GREEN" ? 0 : 1
   })
 
 program.parseAsync().catch(error => {

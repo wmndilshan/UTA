@@ -341,7 +341,7 @@ export class AndroidDriver implements DeviceDriver {
           // --user current: phones with a second profile (work/private space) reject user-less pm calls.
           if (action.reset) await shell(["pm", "clear", "--user", "current", this.target.packageName])
           // Cold-start even without data wipe. Single-activity apps that swap View
-          // visibility (Phase 16 fixture) resume on the last screen after a soft
+          // visibility (fixture) resume on the last screen after a soft
           // `am start`, so nav targets from the hub are missing unless we force-stop.
           else await shell(["am", "force-stop", this.target.packageName])
           await this.collapseShade()

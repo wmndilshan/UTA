@@ -297,7 +297,7 @@ export function huntLabelsFromInstruction(instruction: string): string[] {
   }
   if (/\bgmail\b/.test(lower)) labels.push("Gmail")
   // Only hunt Email/Mail when the instruction is about opening/sharing mail apps,
-  // not when typing into an email credential field (Phase 16 budget burn).
+  // not when typing into an email credential field.
   if (/\b(share|send|open|choose|pick).{0,24}\b(email|mail)\b|\b(email|mail)\b.{0,16}\b(app|client)\b/i.test(instruction)) {
     labels.push("Email", "Mail")
   }

@@ -1,5 +1,5 @@
 import { createServer, type Server } from "node:http"
-import { readFileSync, mkdirSync, unlinkSync, writeFileSync } from "node:fs"
+import { readFileSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs"
 import { execFile } from "node:child_process"
 import { promisify } from "node:util"
 import { resolve } from "node:path"
@@ -60,7 +60,10 @@ describe("generated Playwright red/green regression", () => {
     // Evidence for humans to inspect; under the ignored run-output dir so a test run never dirties the checkout.
     const evidenceDir = resolve(__dirname, "../../../.runs/evidence")
     mkdirSync(evidenceDir, { recursive: true })
-    const scriptPath = resolve(__dirname, "generated-negative-price.spec.ts")
+    const runnerDir = tempDir("uta-playwright-regression-")
+    const adapterDependencies = resolve(__dirname, "../node_modules")
+    symlinkSync(adapterDependencies, resolve(runnerDir, "node_modules"), "junction")
+    const scriptPath = resolve(runnerDir, "generated-negative-price.spec.ts")
     writeFileSync(scriptPath, script)
     writeFileSync(resolve(evidenceDir, "generated-negative-price.spec.ts"), script)
 
@@ -69,7 +72,7 @@ describe("generated Playwright red/green regression", () => {
       writeFileSync(modeFile, variant)
       try {
         const result = await execFileAsync(runner, ["test", scriptPath, "--reporter=line"], {
-          cwd: resolve(__dirname, ".."),
+          cwd: runnerDir,
           env: { ...process.env, CI: "1" },
           encoding: "utf8",
         })
@@ -82,7 +85,6 @@ describe("generated Playwright red/green regression", () => {
 
     const red = await run("defective")
     const green = await run("corrected")
-    unlinkSync(scriptPath)
     expect(red.passed).toBe(false)
     expect(red.output).toContain("generated-negative-price")
     expect(green.passed).toBe(true)

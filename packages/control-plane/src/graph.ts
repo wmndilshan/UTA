@@ -35,9 +35,9 @@ import {
 } from "@uta/core"
 import type { LlmUsage, ModelTiers } from "@uta/llm"
 import { parseInstruction } from "@uta/testgen"
-import { judgeExpectation, planVisually, planWithModel, resolveSpec, toSpec } from "./planner"
-import { attemptSelfHealing } from "./selfHealing"
-import { huntLabelsFromInstruction, screenHasAnyLabel, type SkillStore } from "./skills"
+import { judgeExpectation, planVisually, planWithModel, resolveSpec, toSpec } from "./planning/planner"
+import { attemptSelfHealing } from "./planning/selfHealing"
+import { huntLabelsFromInstruction, screenHasAnyLabel, type SkillStore } from "./planning/skills"
 import { changeNear } from "./visualChange"
 
 export interface RunEvent {

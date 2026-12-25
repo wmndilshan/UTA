@@ -16,7 +16,7 @@ import {
 import { metricsFromUsage, type LlmUsage, type ModelTiers } from "@uta/llm"
 import { buildRunGraph, type RunEvent, type RunStateValue } from "./graph"
 import { safeDefaultAnswer } from "./humanTimeout"
-import type { SkillStore } from "./skills"
+import type { SkillStore } from "./planning/skills"
 
 export interface RunOptions {
   ir: TestIR

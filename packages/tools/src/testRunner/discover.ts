@@ -187,7 +187,7 @@ export interface ParsedTestResult {
   skipped?: number
   failedNames: string[]
   summary: string
-  /** Phase 14 structured normalization (optional for back-compat callers). */
+  /** structured normalization (optional for back-compat callers). */
   normalized?: NormalizedTestReport
 }
 

@@ -10,8 +10,8 @@ import { describe, expect, it } from "vitest"
 
 const ROOT = resolve(__dirname, "../../..")
 const BENCHMARK_DIR = resolve(ROOT, "packages/adapter-web/test")
-const DISCOVERY_HELPERS = ["phase7BenchmarkApps.ts", "phase9HoldoutApps.ts"]
-const GROUND_TRUTH_BENCHMARKS = ["phase7GroundTruth.benchmark.test.ts", "phase9GroundTruth.benchmark.test.ts"]
+const DISCOVERY_HELPERS = ["benchmarkApps.ts", "holdoutApps.ts"]
+const GROUND_TRUTH_BENCHMARKS = ["seededGroundTruth.benchmark.test.ts", "holdoutGroundTruth.benchmark.test.ts"]
 
 /** Every production `.ts` file in the `src` directory of each package and each app. */
 function productionSources(): string[] {

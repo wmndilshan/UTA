@@ -1,0 +1,104 @@
+openapi: 3.1.0
+info:
+  title: Inventory API (cursor pagination fixture)
+  version: 1.0.0
+  description: Healthy cursor-pagination fixture (OpenAPI 3.1 schema dialect).
+servers:
+  - url: http://127.0.0.1:5000
+paths:
+  /api/items:
+    post:
+      operationId: createItem
+      tags: [items]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ItemCreate' }
+      responses:
+        '201':
+          description: created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Item' }
+        '400':
+          description: validation error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    get:
+      operationId: listItems
+      tags: [items]
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 10 }
+        - name: cursor
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ItemPage' }
+        '400':
+          description: validation error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+      x-pagination:
+        style: cursor
+        limitParam: limit
+        cursorParam: cursor
+        nextCursorField: nextCursor
+        itemsField: items
+  /api/items/{id}:
+    get:
+      operationId: getItem
+      tags: [items]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Item' }
+        '404':
+          description: not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+components:
+  schemas:
+    ItemCreate:
+      type: object
+      required: [name, price]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 64 }
+        price: { type: number, minimum: 0 }
+    Item:
+      type: object
+      required: [id, name, price, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        price: { type: number }
+        createdAt: { type: string, format: date-time }
+    ItemPage:
+      type: object
+      required: [items, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Item' } }
+        nextCursor:
+          type: [string, 'null']
+        total: { type: integer }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }

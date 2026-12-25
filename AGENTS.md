@@ -5,6 +5,7 @@
 ```text
 apps/cli                 composition root + CLI (`pnpm uta`)
 apps/mcp                 MCP stdio server (`pnpm mcp`)
+packages/api-testing-agent OpenAPI/Swagger discovery, generation, HTTP workflows, oracles, regressions
 packages/core            domain + ports (zod). No I/O.
 packages/adapter-*       DeviceDriver implementations (web / android / ios)
 packages/control-plane   LangGraph spine, explore, autonomy, defects
@@ -23,12 +24,15 @@ Run `pnpm lint:arch`.
 
 - `core` is pure (no Playwright, LangChain, adapters)
 - Adapters depend only on `core`
+- `api-testing-agent` stays independent; `@uta/tools` adapts its public SDK
 - Only `apps/*` may construct adapters
 - Packages never import `apps`
 - No cycles
 
 | Kind of change | Put it in |
 |---|---|
+| API specification/testing engine behavior | `packages/api-testing-agent` (keep it independent of UTA imports) |
+| UTA API tool/config adaptation | `packages/tools/src/api/specApiTesting.ts` |
 | Action / Assertion / Observation shapes | `packages/core` |
 | Playwright / adb / idb behaviour | matching `packages/adapter-*` |
 | Plan / admit / verify / recover | `packages/control-plane` |
@@ -46,6 +50,8 @@ pnpm test:smoke     # browser tests against local fixtures (needs Chromium)
 pnpm test:benchmark # ground-truth benchmarks; fails with [BLOCKED] when a ground-truth file is missing
 pnpm test:live      # calls the paid OpenAI API: opt-in, never run by check
 pnpm check:all      # every gate in turn, each one reported
+pnpm uta api run --spec <openapi.yaml> --url …
+pnpm uta autonomous-test -p api --spec <openapi.yaml> --url … --objective "Verify API contracts"
 pnpm uta run <case> -p web --url … --headed
 pnpm uta autonomous-test -p android --serial … --package …
 pnpm mcp
@@ -75,6 +81,10 @@ prints a temp dir — never in place under `fixtures/`.
 | `UTA_FORCE_GROUNDING=1` | Set-of-marks every plan step |
 | `UTA_GROUNDING_IMAGES=0` | Never send grounding PNGs to the model |
 | `UTA_ALLOW_PRIVATE_URLS` | Allow private hosts in urlGuard |
+
+## Execution ownership
+
+Use `packages/control-plane/src/autonomy/apiSession.ts` for API session verdicts. Keep engine-specific adaptation in `@uta/tools`. Source-route investigation remains available without a contract. Check [architecture and migration](docs/architecture/overview.md) for package paths and report compatibility. New UI checkpoint directories use `session/`.
 
 ## Trusted spine
 
