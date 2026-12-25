@@ -9,7 +9,7 @@ import {
   exploreGlobalAirwaysBooking,
   exploreHealthyControl,
   exploreSaasTeamManagement,
-  startPhase9HoldoutServer,
+  startHoldoutServer,
 } from "./holdoutApps"
 
 const GROUND_TRUTH_PATH = resolve(__dirname, "../../../fixtures/phase9_ground_truth_defects.json")
@@ -21,7 +21,7 @@ describe("ground-truth benchmark", () => {
     // are not read until every exploration has finished (see ./groundTruthIsolation.test.ts).
     requireGroundTruth(GROUND_TRUTH_PATH, BENCHMARK)
 
-    const { server, baseUrl } = await startPhase9HoldoutServer()
+    const { server, baseUrl } = await startHoldoutServer()
     try {
       // The same exploration steps the deterministic smoke suite verifies, re-run here so the
       // matrix is always scored on a fresh pass.

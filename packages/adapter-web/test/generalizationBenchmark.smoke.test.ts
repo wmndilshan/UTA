@@ -10,7 +10,7 @@ import {
   exploreHealthyControl,
   exploreSaasTeamManagement,
   getTarget,
-  startPhase9HoldoutServer,
+  startHoldoutServer,
 } from "./holdoutApps"
 
 // The exploration steps live in ./holdoutApps so that the ground-truth benchmark
@@ -19,7 +19,7 @@ let server: Server
 let baseUrl: string
 
 beforeAll(async () => {
-  ;({ server, baseUrl } = await startPhase9HoldoutServer())
+  ;({ server, baseUrl } = await startHoldoutServer())
 })
 
 afterAll(async () => {

@@ -48,7 +48,7 @@ export function getTarget(obs: Observation, query: { testId?: string; role?: str
 }
 
 /** Serves the holdout fixtures, including the corrected variant behind /healthy. */
-export async function startPhase9HoldoutServer(): Promise<{ server: Server; baseUrl: string }> {
+export async function startHoldoutServer(): Promise<{ server: Server; baseUrl: string }> {
   const fixturesDir = fileURLToPath(new URL("../../../fixtures/web/", import.meta.url))
   const complexHtml = readFileSync(`${fixturesDir}/complex-app.html`, "utf-8")
   const dashboardHtml = readFileSync(`${fixturesDir}/dashboard-app.html`, "utf-8")
