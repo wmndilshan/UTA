@@ -153,3 +153,4 @@ export {
   type CrossLayerFinding,
 } from "./api/crossLayer"
 export { synthesizePlaywrightFromFindings } from "./api/playwrightApiRegression"
+export { runAutonomousApiSession } from "./autonomy/apiSession"

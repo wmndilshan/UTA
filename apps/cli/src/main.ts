@@ -6,7 +6,7 @@ import { Command, Option } from "commander"
 import { parse as parseYaml } from "yaml"
 import { appIdOf, RunMode, type AppTarget, type RunReport, type TestCase } from "@uta/core"
 import { analyzeImpact, changedFiles, scanRepository } from "@uta/code-intel"
-import { exploreApp, runAutonomousTestingSession, runCase, runFailureInvestigation, runQaToolWorkflow, SkillStore, type RunEvent } from "@uta/control-plane"
+import { exploreApp, runAutonomousApiSession, runAutonomousTestingSession, runCase, runFailureInvestigation, runQaToolWorkflow, SkillStore, type RunEvent } from "@uta/control-plane"
 import { Gateway } from "@uta/gateway"
 import { QAToolRegistry } from "@uta/tools"
 import { tiersFromEnv } from "@uta/llm"
@@ -22,10 +22,11 @@ const CASES_DIR = resolve(process.env.UTA_CASES_DIR ?? "testcases")
 const STATUS_COLOR: Record<string, string> = { passed: "\x1b[32m", failed: "\x1b[31m", error: "\x1b[31m", incomplete: "\x1b[33m", blocked: "\x1b[35m", skipped: "\x1b[90m" }
 const paint = (status: string) => `${STATUS_COLOR[status] ?? ""}${status.toUpperCase()}\x1b[0m`
 
-function targetOptions(command: Command): Command {
+function targetOptions(command: Command, allowApi = false): Command {
+  const platforms = allowApi ? ["web", "android", "ios", "api"] : ["web", "android", "ios"]
   return command
-    .addOption(new Option("-p, --platform <platform>", "web | android | ios").choices(["web", "android", "ios"]))
-    .option("--url <url>", "web: base URL")
+    .addOption(new Option("-p, --platform <platform>", platforms.join(" | ")).choices(platforms))
+    .option("--url <url>", "target base URL")
     .option("--channel <channel>", "web: installed browser channel, e.g. chrome")
     .option("--browser <engine>", "web: chromium | firefox | webkit")
     .option("--headed", "web: show the browser window")
@@ -185,7 +186,10 @@ targetOptions(program.command("explore").description("Crawl safe entry points fr
     }
   })
 
-targetOptions(program.command("autonomous-test").alias("test-app").description("Zero-script autonomous QA: discover features, synthesize workflows, execute tests, find bugs, reproduce failures, report quality"))
+targetOptions(program.command("autonomous-test").alias("test-app").description("Zero-script autonomous QA: discover features, synthesize workflows, execute tests, find bugs, reproduce failures, report quality"), true)
+  .option("--spec <path>", "API contract for --platform api")
+  .option("--api-mutations", "authorize API mutations on a disposable non-production target")
+  .addOption(new Option("--environment <class>", "API target environment").choices(["local", "test", "staging", "production"]))
   .option("--objective <text>", "natural-language testing objective (e.g. inspect first 20 records)")
   .option("--max-actions <n>", "maximum interaction actions", "50")
   .option("--max-cases <n>", "maximum candidate test cases to run", "10")
@@ -198,7 +202,22 @@ targetOptions(program.command("autonomous-test").alias("test-app").description("
   .option("--resume-from <path>", "resume from autonomous-checkpoint.json or its artifact directory")
   .option("--approval-timeout <ms>", "a prompt left unanswered this long takes the safe choice (nothing is approved)")
   .option("--json", "output report as JSON")
-  .action(async (flags: TargetFlags & { objective?: string; maxActions: string; maxCases: string; maxTime: string; maxLlmCalls?: string; maxCost?: string; allowDestructive?: boolean; json?: boolean; workspace?: string; skipQaTools?: boolean; resumeFrom?: string; approvalTimeout?: string }) => {
+  .action(async (flags: TargetFlags & { objective?: string; spec?: string; apiMutations?: boolean; environment?: "local" | "test" | "staging" | "production"; maxActions: string; maxCases: string; maxTime: string; maxLlmCalls?: string; maxCost?: string; allowDestructive?: boolean; json?: boolean; workspace?: string; skipQaTools?: boolean; resumeFrom?: string; approvalTimeout?: string }) => {
+    if (flags.platform === "api") {
+      if (!flags.url || !flags.spec) throw new Error("API sessions require --url and --spec")
+      if (flags.resumeFrom) throw new Error("UI checkpoints cannot resume API runs. Use api replay for stored regressions.")
+      const report = await runAutonomousApiSession({
+        workspaceRoot: resolve(flags.workspace ?? process.cwd()), stateDir: STATE_DIR, runsDir: RUNS_DIR,
+      }, {
+        baseUrl: flags.url, specification: flags.spec, objective: flags.objective,
+        environment: flags.environment, includeMutations: flags.apiMutations,
+        budgets: { maxRequests: Number(flags.maxActions), maxTestCases: Number(flags.maxCases), maxDurationMs: Number(flags.maxTime) },
+      })
+      console.log(flags.json ? JSON.stringify(report, null, 2) : `${report.status} ${report.sessionId} ${report.summary}\n${report.api.artifacts.dir}`)
+      process.exitCode = report.objectiveCompleted ? 0 : 1
+      return
+    }
+    if (flags.spec || flags.apiMutations || flags.environment) throw new Error("API options require --platform api")
     const target = targetFrom(flags)
     const { dir } = newRunDir(RUNS_DIR, "autonomous")
     const driver = createDriver(target, new FileArtifactStore(dir))

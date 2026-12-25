@@ -19,11 +19,11 @@ import {
   type RunReport,
 } from "@uta/core"
 import { analyzeImpact, changedFiles, scanRepository } from "@uta/code-intel"
-import { classifyFailure, exploreApp, investigateDefect, resolveSpec, runAutonomousTestingSession, runCase, runFailureInvestigation, SkillStore, summarize } from "@uta/control-plane"
+import { classifyFailure, exploreApp, investigateDefect, resolveSpec, runAutonomousApiSession, runAutonomousTestingSession, runCase, runFailureInvestigation, SkillStore, summarize } from "@uta/control-plane"
 import { tiersFromEnv } from "@uta/llm"
 import { FileArtifactStore, listRuns, newRunDir, writeRunReport } from "@uta/reporting"
 import { buildKnowledgeModel, compileCase, draftCases, FileCaseStore, generateFormCases, generateSmokeSuite, generateStatefulSuite } from "@uta/testgen"
-import { createQATools, type ToolExecutionContext } from "@uta/tools"
+import { ApiSpecRunSchema, createQATools, type ToolExecutionContext } from "@uta/tools"
 
 export interface GatewayTool<I extends z.ZodTypeAny = z.ZodTypeAny> {
   name: string
@@ -207,9 +207,12 @@ export class Gateway {
       }),
       tool({
         name: "autonomous_test",
-        description: "Zero-script autonomous testing: observes target, discovers features, derives business workflows (CRUD, search, sort, negative), executes prioritized tests, discovers defects, minimizes reproduction steps, and produces a comprehensive QA report. Pass objective for goal-directed runs (e.g. inspect first 20 records).",
+        description: "For platform api, supply baseUrl and specification to run bounded contract tests. For UI targets, autonomous testing: observes target, discovers features, derives business workflows (CRUD, search, sort, negative), executes prioritized tests, discovers defects, minimizes reproduction steps, and produces a comprehensive QA report. Pass objective for goal-directed runs (e.g. inspect first 20 records).",
         inputSchema: z.object({
-          target: AppTarget,
+          target: z.union([AppTarget, ApiSpecRunSchema.pick({ baseUrl: true, environment: true }).extend({
+            platform: z.literal("api"),
+            specification: z.string().min(1),
+          })]),
           objective: z.string().optional(),
           workspace: z.string().optional(),
           maxActions: z.number().int().default(50),
@@ -221,6 +224,13 @@ export class Gateway {
         }),
         risk: "reversible",
         run: async ({ target, objective, workspace, maxActions, maxTestCases, maxRuntimeMs, allowDestructive, disposableEnv, includeApiMutations }) => {
+          if (target.platform === "api") {
+            const { platform, ...contract } = target
+            return runAutonomousApiSession(toolCtx(), {
+              ...contract, objective, includeMutations: includeApiMutations,
+              budgets: { maxRequests: maxActions, maxTestCases, maxDurationMs: maxRuntimeMs },
+            })
+          }
           await this.close()
           const { dir } = newRunDir(deps.runsDir, "autonomous-test")
           const driver = deps.createDriver(target, new FileArtifactStore(dir))
