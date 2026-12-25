@@ -13,6 +13,16 @@ import { discoverTestCommands, selectTestsForChanges, parseTestOutput } from "./
 import { processStart, processStatus, processStop, processList, processCleanupOwned } from "./process/autProcess"
 import { httpRequest } from "./api/httpClient"
 import { executeApiTests, generateApiTests } from "./api/apiTesting"
+import {
+  ApiReplaySchema,
+  ApiRouteCatalogSchema,
+  ApiSpecRunSchema,
+  ApiStoredRunSchema,
+  discoverApiSpecification,
+  getApiSpecificationReport,
+  replayApiSpecificationRegressions,
+  runApiSpecificationTests,
+} from "./api/specApiTesting"
 import { scanRepository } from "@uta/code-intel"
 import type { QAToolDefinition, QAToolResult, ToolExecutionContext } from "./types"
 
@@ -238,10 +248,22 @@ export function createQATools(): RegisteredTool[] {
 
     def({
       name: "api_discover_routes",
-      description: "Scan workspace for HTTP routes (Express composition aware) and return method/path/source provenance.",
+      description: "Discover API operations from an OpenAPI/Swagger specification or route catalog; without one, scan workspace source routes.",
       risk: "readOnly",
-      inputSchema: z.object({ cwd: z.string().optional() }),
+      inputSchema: z.object({
+        cwd: z.string().optional(),
+        specification: z.string().min(1).optional(),
+        specificationInline: z.unknown().optional(),
+        routeCatalog: z.union([z.string().min(1), ApiRouteCatalogSchema]).optional(),
+        baseUrl: z.string().url().optional(),
+        allowedOrigins: z.array(z.string().min(1)).optional(),
+        allowLoopback: z.boolean().optional(),
+        allowPrivateNetwork: z.boolean().optional(),
+      }).strict(),
       run: async (input, ctx) => {
+        if (input.specification || input.specificationInline !== undefined || input.routeCatalog) {
+          return discoverApiSpecification(ctx, input)
+        }
         const started = Date.now()
         const root = input.cwd ?? ctx.workspaceRoot
         const model = await scanRepository(root)
@@ -276,15 +298,16 @@ export function createQATools(): RegisteredTool[] {
     }),
     def({
       name: "api_run_tests",
-      description: "Generate and execute grounded API functional tests against an authorized baseUrl (read-only by default).",
+      description: "Run seeded contract, validation, boundary, workflow, auth, pagination and defect-regression API tests from a specification; source-route probes remain available without one.",
       risk: "reversible",
-      inputSchema: z.object({
-        baseUrl: z.string().url(),
+      inputSchema: ApiSpecRunSchema.extend({
         cwd: z.string().optional(),
-        includeMutations: z.boolean().optional(),
         timeoutMs: z.number().int().optional(),
-      }),
+      }).strict(),
       run: async (input, ctx) => {
+        if (input.specification || input.specificationInline !== undefined || input.routeCatalog) {
+          return runApiSpecificationTests(ctx, input)
+        }
         const model = await scanRepository(input.cwd ?? ctx.workspaceRoot)
         const routes = model.routes.filter(r => r.method && r.method !== "ALL")
         return executeApiTests(ctx, {
@@ -294,6 +317,20 @@ export function createQATools(): RegisteredTool[] {
           timeoutMs: input.timeoutMs,
         })
       },
+    }),
+    def({
+      name: "api_get_report",
+      description: "Read the full JSON report for a stored specification-driven API run.",
+      risk: "readOnly",
+      inputSchema: ApiStoredRunSchema,
+      run: (input, ctx) => getApiSpecificationReport(ctx, input),
+    }),
+    def({
+      name: "api_replay",
+      description: "Replay stored API regression cases against the original or a corrected baseUrl; mutation regressions require explicit authorization.",
+      risk: "reversible",
+      inputSchema: ApiReplaySchema,
+      run: (input, ctx) => replayApiSpecificationRegressions(ctx, input),
     }),
 
     def({

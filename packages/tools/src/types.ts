@@ -1,5 +1,6 @@
 import { z } from "zod"
 import type { HumanChannel, Risk } from "@uta/core"
+import type { AgentEvent } from "api-testing-agent"
 
 export const CommandRiskClass = z.enum([
   "READ_ONLY_INSPECTION",
@@ -32,6 +33,8 @@ export interface QAToolResult<T = unknown> {
 export interface ToolExecutionContext {
   workspaceRoot: string
   stateDir: string
+  runsDir?: string
+  onApiEvent?: (event: AgentEvent) => void
   human?: HumanChannel
   /** When false, risky actions return blocked instead of prompting. */
   allowInteractiveApproval?: boolean

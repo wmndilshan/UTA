@@ -5,6 +5,7 @@
 ```text
 apps/cli                 composition root + CLI (`pnpm uta`)
 apps/mcp                 MCP stdio server (`pnpm mcp`)
+packages/api-testing-agent OpenAPI/Swagger discovery, generation, HTTP workflows, oracles, regressions
 packages/core            domain + ports (zod). No I/O.
 packages/adapter-*       DeviceDriver implementations (web / android / ios)
 packages/control-plane   LangGraph spine, explore, autonomy, defects
@@ -23,12 +24,15 @@ Run `pnpm lint:arch`.
 
 - `core` is pure (no Playwright, LangChain, adapters)
 - Adapters depend only on `core`
+- `api-testing-agent` stays independent; `@uta/tools` adapts its public SDK
 - Only `apps/*` may construct adapters
 - Packages never import `apps`
 - No cycles
 
 | Kind of change | Put it in |
 |---|---|
+| API specification/testing engine behavior | `packages/api-testing-agent` (keep it independent of UTA imports) |
+| UTA API tool/config adaptation | `packages/tools/src/api/specApiTesting.ts` |
 | Action / Assertion / Observation shapes | `packages/core` |
 | Playwright / adb / idb behaviour | matching `packages/adapter-*` |
 | Plan / admit / verify / recover | `packages/control-plane` |
@@ -46,6 +50,7 @@ pnpm test:smoke     # browser tests against local fixtures (needs Chromium)
 pnpm test:benchmark # ground-truth benchmarks; fails with [BLOCKED] when a ground-truth file is missing
 pnpm test:live      # calls the paid OpenAI API: opt-in, never run by check
 pnpm check:all      # every gate in turn, each one reported
+pnpm uta api run --spec <openapi.yaml> --url …
 pnpm uta run <case> -p web --url … --headed
 pnpm uta autonomous-test -p android --serial … --package …
 pnpm mcp

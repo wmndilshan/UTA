@@ -1,0 +1,18 @@
+{
+  "_comment": "Evaluator-side ground truth for the defective-api fixture. NEVER read by the agent. Each label describes one seeded defect and how a finding for it must match. category matches DefectCategory; operation is method+path of the defective operation; subjectHint narrows the fingerprint subject (optional).",
+  "fixture": "defective-api",
+  "labels": [
+    { "id": "D1", "category": "validation_gap", "operation": "POST /api/users", "subjectHint": "email", "description": "invalid email format accepted on create" },
+    { "id": "D2", "category": "validation_gap", "operation": "POST /api/orders", "subjectHint": "minimum", "description": "negative amounts accepted despite documented minimum 0" },
+    { "id": "D3", "category": "incorrect_calculation", "operation": "POST /api/orders", "subjectHint": "total", "description": "order total adds the discount instead of subtracting it" },
+    { "id": "D4", "category": "contract_violation", "operation": "GET /api/orders/{id}", "subjectHint": "total", "description": "order total serialized as string in detail responses" },
+    { "id": "D5", "category": "incorrect_status", "operation": "GET /api/users/{id}", "subjectHint": "status", "description": "unknown user id returns 200 with a phantom resource" },
+    { "id": "D6", "category": "incorrect_sort", "operation": "GET /api/items", "subjectHint": "price", "description": "sort=price is ignored (insertion order returned)" },
+    { "id": "D7", "category": "pagination_inaccuracy", "operation": "GET /api/items", "subjectHint": "pagination", "description": "pages overlap by one record (off-by-one offset)" },
+    { "id": "D8", "category": "persistence_failure", "operation": "GET /api/users/{id}", "subjectHint": "persistence", "description": "PATCH acknowledges updates but never persists them" },
+    { "id": "D9", "category": "incorrect_status", "operation": "DELETE /api/users/{id}", "subjectHint": "status", "description": "delete returns 200+body instead of documented 204" },
+    { "id": "D10", "category": "state_transition_failure", "operation": "GET /api/users/{id}", "subjectHint": "gone", "description": "deleted resources remain accessible" },
+    { "id": "D11", "category": "unexpected_server_error", "operation": "GET /api/orders", "subjectHint": "status", "description": "status=BACKLOG branch returns 500" },
+    { "id": "D12", "category": "authorization_contract_violation", "operation": "GET /api/admin/stats", "subjectHint": "", "description": "secured admin endpoint allows anonymous access" }
+  ]
+}

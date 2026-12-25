@@ -60,6 +60,7 @@ export class Gateway {
     const toolCtx = (): ToolExecutionContext => ({
       workspaceRoot: this.deps.workspaceRoot ?? process.cwd(),
       stateDir: this.deps.stateDir,
+      runsDir: this.deps.runsDir,
       human: this.deps.human,
       allowInteractiveApproval: this.deps.allowInteractiveApproval ?? Boolean(this.deps.human),
     })

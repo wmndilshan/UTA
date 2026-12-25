@@ -1,8 +1,9 @@
 import { loadEnv } from "./env"
 loadEnv()
-import { mkdirSync, writeFileSync } from "node:fs"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { Command, Option } from "commander"
+import { parse as parseYaml } from "yaml"
 import { appIdOf, RunMode, type AppTarget, type RunReport, type TestCase } from "@uta/core"
 import { analyzeImpact, changedFiles, scanRepository } from "@uta/code-intel"
 import { exploreApp, runAutonomousTestingSession, runCase, runFailureInvestigation, runQaToolWorkflow, SkillStore, type RunEvent } from "@uta/control-plane"
@@ -113,7 +114,7 @@ function finish(reports: RunReport[], junitPath?: string): void {
   process.exitCode = reports.every(report => report.status === "passed") ? 0 : 1
 }
 
-const program = new Command().name("uta").description("Universal testing agent: web (Playwright), Android (adb), iOS (idb)")
+const program = new Command().name("uta").description("Universal testing agent: OpenAPI/Swagger APIs, web (Playwright), Android (adb), iOS (idb)")
 
 targetOptions(program.command("run").description("Run test case files (YAML/JSON) or stored case keys"))
   .argument("<cases...>", "case files or keys in the cases directory")
@@ -561,6 +562,198 @@ program.command("investigate")
       console.log(`  report: ${join(runDir, "investigation-report.json")}`)
     }
     process.exitCode = report.status === "investigation_blocked" ? 2 : report.failures.length ? 1 : 0
+  })
+
+interface ApiCommandFlags {
+  spec?: string
+  routeCatalog?: string
+  url?: string
+  config?: string
+  workspace?: string
+  outDir?: string
+  objective?: string
+  environment?: string
+  allowMutations?: boolean
+  maxRequests?: string
+  maxTestCases?: string
+  maxDurationMs?: string
+  seed?: string
+  runId?: string
+  json?: boolean
+  quiet?: boolean
+}
+
+function apiNumber(value: string | undefined, flag: string): number | undefined {
+  if (value === undefined) return undefined
+  const parsed = Number(value)
+  if (!Number.isFinite(parsed) || parsed < 0) throw new Error(`${flag} must be a non-negative number`)
+  return parsed
+}
+
+function loadApiConfig(flags: ApiCommandFlags): Record<string, any> {
+  if (!flags.config) return {}
+  const workspace = resolve(flags.workspace ?? process.cwd())
+  const path = resolve(workspace, flags.config)
+  const value = parseYaml(readFileSync(path, "utf8")) as unknown
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`API config ${path} must contain an object`)
+  return value as Record<string, any>
+}
+
+function apiRunInput(flags: ApiCommandFlags, requireBaseUrl = true): Record<string, unknown> {
+  const config = loadApiConfig(flags)
+  const target = config.target ?? {}
+  const network = config.network ?? {}
+  const baseUrl = flags.url ?? target.baseUrl
+  if (requireBaseUrl && !baseUrl) throw new Error("api run requires --url <url> or target.baseUrl in --config")
+  if (target.mode === "mutation" && !flags.allowMutations) {
+    throw new Error("Mutation mode in the API config requires the explicit --allow-mutations flag")
+  }
+  const budgets = {
+    ...(config.defaults ?? {}),
+    ...(apiNumber(flags.maxRequests, "--max-requests") !== undefined ? { maxRequests: apiNumber(flags.maxRequests, "--max-requests") } : {}),
+    ...(apiNumber(flags.maxTestCases, "--max-test-cases") !== undefined ? { maxTestCases: apiNumber(flags.maxTestCases, "--max-test-cases") } : {}),
+    ...(apiNumber(flags.maxDurationMs, "--max-duration-ms") !== undefined ? { maxDurationMs: apiNumber(flags.maxDurationMs, "--max-duration-ms") } : {}),
+  }
+  return {
+    ...(baseUrl ? { baseUrl } : {}),
+    ...(flags.spec ? { specification: flags.spec } : {}),
+    ...(flags.routeCatalog ? { routeCatalog: flags.routeCatalog } : {}),
+    ...(flags.objective ? { objective: flags.objective } : {}),
+    environment: flags.environment ?? target.environment ?? "test",
+    includeMutations: flags.allowMutations === true,
+    seed: apiNumber(flags.seed, "--seed") ?? 42,
+    ...(Object.keys(budgets).length ? { budgets } : {}),
+    ...(config.auth ? { auth: config.auth } : {}),
+    ...(config.authProfiles ? { authProfiles: config.authProfiles } : {}),
+    ...(config.roles ? { roles: config.roles } : {}),
+    ...(network.allowedOrigins ? { allowedOrigins: network.allowedOrigins } : {}),
+    ...(network.allowLoopback !== undefined ? { allowLoopback: network.allowLoopback } : {}),
+    ...(network.allowPrivateNetwork !== undefined ? { allowPrivateNetwork: network.allowPrivateNetwork } : {}),
+    ...(network.requestTimeoutMs !== undefined ? { requestTimeoutMs: network.requestTimeoutMs } : {}),
+    ...(network.requestsPerSecond !== undefined ? { requestsPerSecond: network.requestsPerSecond } : {}),
+    ...(flags.outDir ?? config.outputDir ? { outputDir: flags.outDir ?? config.outputDir } : {}),
+    ...(config.persistRuns !== undefined ? { persist: config.persistRuns } : {}),
+  }
+}
+
+async function callApiTool(name: string, input: Record<string, unknown>, flags: ApiCommandFlags): Promise<any> {
+  const result = await new QAToolRegistry().call(name, input, {
+    workspaceRoot: resolve(flags.workspace ?? process.cwd()),
+    stateDir: STATE_DIR,
+    runsDir: RUNS_DIR,
+    allowInteractiveApproval: false,
+    onApiEvent: flags.json || flags.quiet ? undefined : event => {
+      if (event.type === "request.completed") {
+        console.error(`  [request] ${String(event.data.method)} ${String(event.data.path)} -> ${String(event.data.status)}`)
+      } else if (event.type === "finding.detected") {
+        console.error(`  [finding] ${String(event.data.classification)} ${String(event.data.category)} ${String(event.data.subject)}`)
+      } else {
+        console.error(`  [${event.type}] ${Object.entries(event.data).map(([key, value]) => `${key}=${String(value)}`).join(" ")}`)
+      }
+    },
+  })
+  if (result.status !== "success") throw new Error(`${result.error?.code ?? result.status}: ${result.error?.message ?? "API tool failed"}`)
+  return result.data
+}
+
+function apiOptions(command: Command): Command {
+  return command
+    .option("--config <file>", "YAML/JSON API agent config (auth, roles, network, target, budgets)")
+    .option("--workspace <dir>", "authorized workspace for local specs and route catalogs", ".")
+    .option("--url <url>", "API base URL (or target.baseUrl in --config)")
+    .option("--out-dir <dir>", "API run artifact directory (default .runs/api)")
+    .option("--json", "machine-readable JSON output")
+}
+
+const apiCommand = program.command("api").description("OpenAPI/Swagger discovery, autonomous API testing, reports and regression replay")
+
+apiOptions(apiCommand.command("inspect").description("Inspect operations, resources, dependencies and invariants"))
+  .option("--spec <fileOrUrl>", "OpenAPI/Swagger YAML or JSON file, or authorized URL")
+  .option("--route-catalog <file>", "YAML/JSON route catalog when no specification exists")
+  .option("--quiet", "suppress progress events")
+  .action(async (flags: ApiCommandFlags) => {
+    if (!flags.spec && !flags.routeCatalog) throw new Error("api inspect requires --spec or --route-catalog")
+    const runInput = apiRunInput(flags, false)
+    const data = await callApiTool("api_discover_routes", {
+      ...(runInput.specification ? { specification: runInput.specification } : {}),
+      ...(runInput.routeCatalog ? { routeCatalog: runInput.routeCatalog } : {}),
+      ...(runInput.baseUrl ? { baseUrl: runInput.baseUrl } : {}),
+      ...(runInput.allowedOrigins ? { allowedOrigins: runInput.allowedOrigins } : {}),
+      ...(runInput.allowLoopback !== undefined ? { allowLoopback: runInput.allowLoopback } : {}),
+      ...(runInput.allowPrivateNetwork !== undefined ? { allowPrivateNetwork: runInput.allowPrivateNetwork } : {}),
+    }, flags)
+    if (flags.json) return console.log(JSON.stringify(data, null, 2))
+    console.log(`${data.knowledge.spec.specInfo.format} ${data.knowledge.spec.specInfo.version} — ${data.knowledge.spec.specInfo.title}`)
+    console.log(`Operations (${data.count}):`)
+    for (const operation of data.routes) console.log(`  ${operation.method.padEnd(7)} ${operation.path}${operation.secured ? " [secured]" : ""}`)
+    console.log(`Resources: ${data.knowledge.resources.length}; dependencies: ${data.knowledge.dependencies.length}; invariants: ${data.knowledge.invariants.length}`)
+    for (const warning of data.warnings) console.log(`  warning: ${warning}`)
+  })
+
+apiOptions(apiCommand.command("run").description("Generate and execute bounded API tests with defect investigation and regression artifacts"))
+  .option("--spec <fileOrUrl>", "OpenAPI/Swagger YAML or JSON file, or authorized URL")
+  .option("--route-catalog <file>", "YAML/JSON route catalog when no specification exists")
+  .option("--objective <text>", "natural-language testing objective")
+  .addOption(new Option("--environment <class>", "local | test | staging | production").choices(["local", "test", "staging", "production"]))
+  .option("--allow-mutations", "authorize POST/PUT/PATCH/DELETE tests in a non-production environment")
+  .option("--max-requests <n>", "maximum HTTP requests")
+  .option("--max-test-cases <n>", "maximum generated test cases")
+  .option("--max-duration-ms <n>", "maximum run duration in milliseconds")
+  .option("--seed <n>", "deterministic seed", "42")
+  .option("--quiet", "suppress progress events")
+  .action(async (flags: ApiCommandFlags) => {
+    if (!flags.spec && !flags.routeCatalog) throw new Error("api run requires --spec or --route-catalog")
+    const data = await callApiTool("api_run_tests", apiRunInput(flags), flags)
+    if (flags.json) console.log(JSON.stringify(data, null, 2))
+    else {
+      console.log(`\n${data.status.toUpperCase()} ${data.runId}: ${data.summary}`)
+      for (const finding of data.findings.filter((finding: any) => finding.classification === "CONFIRMED").slice(0, 10)) {
+        console.log(`  CONFIRMED ${finding.category}: ${finding.summary}`)
+      }
+      console.log(`  artifacts: ${data.artifacts.dir}`)
+    }
+    process.exitCode = data.status === "completed" && data.confirmed === 0 ? 0 : 1
+  })
+
+apiOptions(apiCommand.command("report").description("Print a stored API run report"))
+  .requiredOption("--run-id <id>", "stored API run id")
+  .option("--quiet", "suppress progress events")
+  .action(async (flags: ApiCommandFlags) => {
+    const data = await callApiTool("api_get_report", { runId: flags.runId, ...(flags.outDir ? { outputDir: flags.outDir } : {}) }, flags)
+    if (flags.json) return console.log(JSON.stringify(data, null, 2))
+    console.log(`${data.runId}: ${data.status}`)
+    console.log(`  Objective: ${data.objective}`)
+    console.log(`  Tests: ${data.counters.testsPassed} passed, ${data.counters.testsFailed} failed`)
+    console.log(`  Findings: ${data.findings.length}`)
+  })
+
+apiOptions(apiCommand.command("replay").description("Replay stored API regressions (RED on defects, GREEN on fixes)"))
+  .requiredOption("--run-id <id>", "stored API run id")
+  .option("--allow-mutations", "authorize replay of mutation regressions")
+  .option("--quiet", "suppress progress events")
+  .action(async (flags: ApiCommandFlags) => {
+    const config = loadApiConfig(flags)
+    const runInput = apiRunInput(flags, false)
+    const data = await callApiTool("api_replay", {
+      runId: flags.runId,
+      ...(runInput.baseUrl ? { baseUrl: runInput.baseUrl } : {}),
+      includeMutations: flags.allowMutations === true,
+      ...(runInput.allowedOrigins ? { allowedOrigins: runInput.allowedOrigins } : {}),
+      ...(runInput.allowLoopback !== undefined ? { allowLoopback: runInput.allowLoopback } : {}),
+      ...(runInput.allowPrivateNetwork !== undefined ? { allowPrivateNetwork: runInput.allowPrivateNetwork } : {}),
+      ...(runInput.requestTimeoutMs !== undefined ? { requestTimeoutMs: runInput.requestTimeoutMs } : {}),
+      ...(runInput.requestsPerSecond !== undefined ? { requestsPerSecond: runInput.requestsPerSecond } : {}),
+      ...(runInput.auth ? { auth: runInput.auth } : {}),
+      ...(runInput.authProfiles ? { authProfiles: runInput.authProfiles } : {}),
+      ...(runInput.roles ? { roles: runInput.roles } : {}),
+      ...(flags.outDir ?? config.outputDir ? { outputDir: flags.outDir ?? config.outputDir } : {}),
+    }, flags)
+    if (flags.json) console.log(JSON.stringify(data, null, 2))
+    else {
+      console.log(`${data.status} ${data.runId}: ${data.passed} passed, ${data.failed} failed`)
+      for (const testCase of data.cases.filter((testCase: any) => !testCase.passed)) console.log(`  RED ${testCase.name}: ${testCase.failure}`)
+    }
+    process.exitCode = data.failed === 0 ? 0 : 1
   })
 
 program.parseAsync().catch(error => {

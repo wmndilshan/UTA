@@ -40,6 +40,10 @@ describe("Gateway tool catalogue and dispatch", () => {
     expect(names).toContain("memory_search")
     expect(names).toContain("process_start")
     expect(names).toContain("investigate_failures")
+    expect(names).toContain("api_discover_routes")
+    expect(names).toContain("api_run_tests")
+    expect(names).toContain("api_get_report")
+    expect(names).toContain("api_replay")
   })
 
   it("refuses extract_data without an active session", async () => {

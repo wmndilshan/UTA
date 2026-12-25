@@ -9,6 +9,7 @@
   "dependencies": {
     "@uta/core": "workspace:*",
     "@uta/code-intel": "workspace:*",
+    "api-testing-agent": "workspace:*",
     "zod": "^3.25.76"
   }
 }

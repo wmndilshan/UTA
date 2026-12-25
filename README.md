@@ -1,8 +1,8 @@
 # Universal Testing Agent (UTA)
 
-Autonomous QA agent for **Web (Playwright)**, **Android (ADB + UiAutomator)**, and **iOS (idb)**.
+Autonomous QA agent for **OpenAPI/Swagger APIs**, **Web (Playwright)**, **Android (ADB + UiAutomator)**, and **iOS (idb)**.
 
-UTA observes a real UI, plans actions, admits them against policy, executes through a platform driver, and verifies outcomes with deterministic assertions. Optional LLMs fill gaps that plain-language parsing cannot; the agent still runs without any API key for deterministic steps.
+For APIs, UTA discovers operations, generates seeded tests, executes real HTTP workflows, checks contracts and business invariants, investigates defects, and writes replayable regressions. For UI targets, UTA observes the screen, plans actions, admits them against policy, executes through a platform driver, and verifies outcomes with deterministic assertions. Optional LLMs fill gaps that plain-language parsing cannot; the agent still runs without any API key for deterministic steps.
 
 ```text
 observe → plan → admit → approve → execute → verify
@@ -14,6 +14,7 @@ Unverified expectations yield `INCOMPLETE`, never `PASSED`. Destructive risk can
 
 ## Features
 
+- **Specification-driven API QA** — OpenAPI 3.x / Swagger 2.0 discovery, seeded positive/negative/boundary/property tests, stateful CRUD and business workflows, auth and pagination checks, defect reproduction, RED/GREEN regression replay
 - **Multi-platform drivers** — web, Android (primary mobile path), iOS (live on macOS with `idb`; fail-closed elsewhere)
 - **Trusted control loop** — LangGraph spine with risk policy and human-in-the-loop
 - **YAML / JSON test cases** — plain-language steps or structured Action IR
@@ -53,6 +54,39 @@ cp .env.example .env
 ---
 
 ## Quick start
+
+### API
+
+```bash
+# Inspect an OpenAPI/Swagger contract without calling the API
+pnpm uta api inspect --spec ./openapi.yaml
+
+# Read-only contract, validation, boundary and consistency tests
+pnpm uta api run --spec ./openapi.yaml --url https://staging.example.com \
+  --objective "Test registration, orders, authorization and pagination" \
+  --max-requests 100 --max-test-cases 50
+
+# Explicitly authorized CRUD/workflow tests on a disposable test environment
+pnpm uta api run --spec ./openapi.yaml --url http://127.0.0.1:5000 \
+  --environment test --allow-mutations --max-requests 500
+
+# Read a stored report and replay its regressions after a fix
+pnpm uta api report --run-id <run-id>
+pnpm uta api replay --run-id <run-id> --url http://127.0.0.1:5000
+```
+
+API runs default to read-only mode. Mutation mode requires `--allow-mutations` and a non-production environment. Local specs must be inside `--workspace` (the current directory by default); remote specs must share an authorized origin. Artifacts include `report.html`, `report.json`, `junit.xml`, `findings.json`, `coverage.json`, redacted history, and regressions under `.runs/api/<run-id>/`.
+
+For authentication, roles, extra origins and default budgets, pass `--config <file>`:
+
+```yaml
+target: { baseUrl: http://127.0.0.1:5000, environment: test, mode: read-only }
+auth: { type: bearer, tokenEnv: API_TOKEN }
+network: { allowLoopback: true, requestTimeoutMs: 10000 }
+defaults: { maxRequests: 300, maxTestCases: 200 }
+```
+
+Credential values stay in environment variables. The same `api_discover_routes`, `api_run_tests`, `api_get_report`, and `api_replay` tools are available through `pnpm uta tool call` and MCP.
 
 ### Web
 
@@ -144,6 +178,7 @@ Reports: `.runs/<run>/report.html`, `report.json`, `junit.xml`, screenshots.
 ```text
 apps/cli                 CLI composition root (`pnpm uta`)
 apps/mcp                 MCP stdio server (`pnpm mcp`)
+packages/api-testing-agent OpenAPI/Swagger API test engine (standalone SDK, no UTA imports)
 packages/core            Domain + ports (zod). No I/O.
 packages/adapter-web     Playwright DeviceDriver
 packages/adapter-android ADB + UiAutomator DeviceDriver
@@ -258,6 +293,7 @@ pnpm check          # typecheck + arch + every deterministic test (offline, no A
 
 | Platform | Status |
 |---|---|
+| API (OpenAPI / Swagger) | Seeded HTTP workflows, contract/business oracles, reports and regression replay |
 | Web (Chromium / Chrome) | Production path — fixtures and live sites |
 | Android (adb) | Primary mobile path — UiAutomator, gestures, crash/ANR, recovery |
 | iOS (idb) | Live on macOS with `idb` on `PATH`; fail-closed on other hosts. Not yet verified on a real simulator from this repo |
