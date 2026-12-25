@@ -12,6 +12,8 @@ Unverified expectations yield `INCOMPLETE`, never `PASSED`. Destructive risk can
 
 ---
 
+[Architecture and migration](docs/architecture/overview.md) · [Contributing](CONTRIBUTING.md) · [Qualification evidence](docs/evaluation/qualification-status.md)
+
 ## Features
 
 - **Specification-driven API QA** — OpenAPI 3.x / Swagger 2.0 discovery, seeded positive/negative/boundary/property tests, stateful CRUD and business workflows, auth and pagination checks, defect reproduction, RED/GREEN regression replay
@@ -66,6 +68,10 @@ pnpm uta api run --spec ./openapi.yaml --url https://staging.example.com \
   --objective "Test registration, orders, authorization and pagination" \
   --max-requests 100 --max-test-cases 50
 
+# Run an autonomous API session with a natural-language objective
+pnpm uta autonomous-test -p api --spec ./openapi.yaml --url http://127.0.0.1:5000 \
+  --objective "Verify API validation and pagination" --max-actions 150 --max-cases 100
+
 # Explicitly authorized CRUD/workflow tests on a disposable test environment
 pnpm uta api run --spec ./openapi.yaml --url http://127.0.0.1:5000 \
   --environment test --allow-mutations --max-requests 500
@@ -75,9 +81,22 @@ pnpm uta api report --run-id <run-id>
 pnpm uta api replay --run-id <run-id> --url http://127.0.0.1:5000
 ```
 
-API runs default to read-only mode. Mutation mode requires `--allow-mutations` and a non-production environment. Local specs must be inside `--workspace` (the current directory by default); remote specs must share an authorized origin. Artifacts include `report.html`, `report.json`, `junit.xml`, `findings.json`, `coverage.json`, redacted history, and regressions under `.runs/api/<run-id>/`.
+API runs default to read-only mode. On disposable non-production targets, use `--allow-mutations` for `api run` and `api replay`, or `--api-mutations` for `autonomous-test -p api`. Local specs must be inside `--workspace` (the current directory by default); remote specs must share an authorized origin. Artifacts include `report.html`, `report.json`, `junit.xml`, `findings.json`, `coverage.json`, redacted history, and regressions under `.runs/api/<run-id>/`.
 
-For authentication, roles, extra origins and default budgets, pass `--config <file>`:
+The MCP equivalent is `autonomous_test` with the following arguments.
+
+```json
+{
+  "target": { "platform": "api", "baseUrl": "http://127.0.0.1:5000", "specification": "openapi.yaml" },
+  "objective": "Verify API validation and pagination",
+  "maxActions": 150,
+  "maxTestCases": 100
+}
+```
+
+API sessions map actions to HTTP requests and cases to generated tests. Use `UTA_WORKSPACE_ROOT` for MCP spec resolution. The session writes `autonomous-report.json` beside the SDK report. A completed engine run may still have failures, skipped checks or uncovered operations. The session returns FAILED for failed tests or confirmed defects and INCOMPLETE for unresolved coverage. A zero CLI session exit requires PASSED.
+
+For authentication, roles, extra origins and default budgets, use `api run --config <file>` with a file like this one.
 
 ```yaml
 target: { baseUrl: http://127.0.0.1:5000, environment: test, mode: read-only }
@@ -294,7 +313,7 @@ pnpm check          # typecheck + arch + every deterministic test (offline, no A
 | Platform | Status |
 |---|---|
 | API (OpenAPI / Swagger) | Seeded HTTP workflows, contract/business oracles, reports and regression replay |
-| Web (Chromium / Chrome) | Production path — fixtures and live sites |
+| Web (Chromium / Chrome) | Local Chromium workflows verified, broad autonomous coverage remains partial |
 | Android (adb) | Primary mobile path — UiAutomator, gestures, crash/ANR, recovery |
 | iOS (idb) | Live on macOS with `idb` on `PATH`; fail-closed on other hosts. Not yet verified on a real simulator from this repo |
 

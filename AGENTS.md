@@ -51,6 +51,7 @@ pnpm test:benchmark # ground-truth benchmarks; fails with [BLOCKED] when a groun
 pnpm test:live      # calls the paid OpenAI API: opt-in, never run by check
 pnpm check:all      # every gate in turn, each one reported
 pnpm uta api run --spec <openapi.yaml> --url …
+pnpm uta autonomous-test -p api --spec <openapi.yaml> --url … --objective "Verify API contracts"
 pnpm uta run <case> -p web --url … --headed
 pnpm uta autonomous-test -p android --serial … --package …
 pnpm mcp
@@ -80,6 +81,10 @@ prints a temp dir — never in place under `fixtures/`.
 | `UTA_FORCE_GROUNDING=1` | Set-of-marks every plan step |
 | `UTA_GROUNDING_IMAGES=0` | Never send grounding PNGs to the model |
 | `UTA_ALLOW_PRIVATE_URLS` | Allow private hosts in urlGuard |
+
+## Execution ownership
+
+Use `packages/control-plane/src/autonomy/apiSession.ts` for API session verdicts. Keep engine-specific adaptation in `@uta/tools`. Source-route investigation remains available without a contract. Check [architecture and migration](docs/architecture/overview.md) for package paths and report compatibility. New UI checkpoint directories use `session/`.
 
 ## Trusted spine
 
