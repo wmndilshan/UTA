@@ -5,7 +5,7 @@ import {
   detectOracleDisagreements,
   verifyCrossViewConsistency,
   verifyPersistenceAcrossLevels,
-} from "../src/networkCorrelation"
+} from "../src/defects/networkCorrelation"
 import { emptySignals, type Action, type Observation } from "@uta/core"
 
 function createDummyObs(text: string, location = "https://app.example.com/items"): Observation {

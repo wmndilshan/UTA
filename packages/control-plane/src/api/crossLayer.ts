@@ -1,5 +1,5 @@
 /**
- * Phase 15: cross-layer UI ↔ API correlation helpers (evidence-grounded).
+ * cross-layer UI ↔ API correlation helpers (evidence-grounded).
  */
 import type { Action, NetworkEvent, Observation, Signals } from "@uta/core"
 import { correlateActionToNetwork, detectApiUiMismatches } from "../defects/networkCorrelation"

@@ -1,5 +1,5 @@
 /**
- * Phase 15: authorized HTTP client for API functional testing.
+ * authorized HTTP client for API functional testing.
  * Argv-free fetch with origin allow-list, redaction, structured results.
  */
 import { okResult, failResult, blockedResult, type QAToolResult, type ToolExecutionContext } from "../types"

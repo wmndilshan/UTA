@@ -49,7 +49,7 @@ not ok 2 - suite B
 # todo 0
 `
 
-describe("Phase 15 node:test / TAP normalization", () => {
+describe("node:test / TAP normalization", () => {
   it("segments multiple TAP failures without attributing one to all tests", () => {
     const report = normalizeTestOutput("node", "node --test", multiTap, "", 1)
     expect(report.failed).toBeGreaterThanOrEqual(2)

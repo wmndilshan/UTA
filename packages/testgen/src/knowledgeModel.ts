@@ -127,7 +127,7 @@ export function buildKnowledgeModel(input: BuildKnowledgeInput): ApplicationKnow
 
   // 3. Synthesize Authentication Boundary — only when login evidence exists.
   // Never invent loginRoute="/login" for apps that merely have public screens
-  // (Phase 16 fixture failure: auth cases admitted with zero login UI).
+  // (fixture failure: auth cases admitted with zero login UI).
   const publicScreens: string[] = []
   const authScreens: string[] = []
   let loginRoute: string | undefined

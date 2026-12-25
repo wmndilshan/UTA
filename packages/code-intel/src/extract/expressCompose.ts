@@ -1,5 +1,5 @@
 /**
- * Phase 15: compose Express router mounts into effective routes.
+ * compose Express router mounts into effective routes.
  * Handles statically resolvable patterns like:
  *   app.use("/api", userRouter)
  *   userRouter.get("/:id", handler)

@@ -1,5 +1,5 @@
 /**
- * Phase 14: autonomous failure investigation using existing @uta/tools.
+ * autonomous failure investigation using existing @uta/tools.
  * Not a competing agent framework — sequences QA tools with evidence discipline.
  */
 import { mkdirSync, writeFileSync, mkdtempSync, rmSync, existsSync, readFileSync } from "node:fs"
@@ -36,7 +36,7 @@ export interface FailureInvestigationOptions {
   compareBaseline?: boolean
   /** Max tool/test steps before stopping. */
   budget?: { maxSteps?: number; testTimeoutMs?: number }
-  /** Phase 15: authorized AUT origin for API functional tests. */
+  /** authorized AUT origin for API functional tests. */
   baseUrl?: string
   includeApiMutations?: boolean
   onEvent?: (message: string, data?: unknown) => void
@@ -264,7 +264,7 @@ export async function runFailureInvestigation(
     }
   }
 
-  // 8b. Phase 15 API functional testing when baseUrl authorized
+  // 8b. API functional testing when baseUrl authorized
   let apiTesting: FailureInvestigationReport["apiTesting"]
   if (options.baseUrl) {
     const apiDiscover = await registry.call("api_discover_routes", { cwd: options.workspaceRoot }, ctx)
@@ -411,7 +411,7 @@ export async function runFailureInvestigation(
     }).slice(0, 8000),
     confidence: memConfidence,
     evidence: artifacts,
-    tags: ["phase14", "investigation", ...failures.map(f => f.category)],
+    tags: ["investigation", ...failures.map(f => f.category)],
   }, ctx)
   if (stored.status === "success" && stored.data && typeof stored.data === "object" && "id" in stored.data) {
     storedIds.push(String((stored.data as { id: string }).id))

@@ -1,5 +1,5 @@
 /**
- * Phase 16: classify ADB / device failures separately from application defects.
+ * classify ADB / device failures separately from application defects.
  */
 export type AdbFailureKind =
   | "device_disconnected"

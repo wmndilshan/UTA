@@ -153,7 +153,7 @@ pnpm uta autonomous-test -p android \
 Budgets: `--max-actions`, `--max-cases`, `--max-time`, `--max-llm-calls`, `--max-cost <usd>`. A session
 stops before the next case once one is reached and says which (`stoppingReason`).
 
-A session writes its evidence under `.runs/<run>/phase11/`: `reports/index.html` links the per-case
+A session writes its evidence under `.runs/<run>/session/`: `reports/index.html` links the per-case
 `report.html` pages, and `reports/junit.xml` holds every executed case for CI. `budgetUsage.estimatedCostUsd`
 is the summed LLM spend of the executed cases.
 

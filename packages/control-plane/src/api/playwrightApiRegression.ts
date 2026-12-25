@@ -1,5 +1,5 @@
 /**
- * Phase 15: synthesize executable Playwright regressions from API/UI evidence.
+ * synthesize executable Playwright regressions from API/UI evidence.
  */
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"

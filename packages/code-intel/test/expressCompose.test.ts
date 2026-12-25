@@ -5,7 +5,7 @@ import { composeExpressRoutes, extractExpressBindings, scanRepository } from "..
 const fixture = (name: string) =>
   fileURLToPath(new URL(`../../../fixtures/phase15/${name}`, import.meta.url))
 
-describe("Phase 15 Express route composition", () => {
+describe("Express route composition", () => {
   it("composes nested router mounts into effective paths", () => {
     const source = `
 const app = express()

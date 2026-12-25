@@ -26,7 +26,7 @@ function tc(key: string, tags: string[], steps = 3): TestCase {
   })
 }
 
-describe("Phase 18 test scheduler", () => {
+describe("test scheduler", () => {
   it("queues grounded/arithmetic cases before auth and respects time reserve", () => {
     const parsed = parseObjective("Explore and find defects")
     const admitted = [
@@ -88,7 +88,7 @@ describe("Phase 18 test scheduler", () => {
   })
 })
 
-describe("Phase 18 defect dedupe", () => {
+describe("defect dedupe", () => {
   it("collapses repeated arithmetic observations into one unique defect", () => {
     const make = (id: string, caseKey: string): DiscoveredDefect => ({
       id,
@@ -123,7 +123,7 @@ describe("Phase 18 defect dedupe", () => {
   })
 })
 
-describe("Phase 18 session checkpoint", () => {
+describe("session checkpoint", () => {
   it("skips completed cases on resume", () => {
     const dir = tempDir("uta-ckpt-")
     const path = join(dir, "autonomous-checkpoint.json")

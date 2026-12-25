@@ -1,7 +1,7 @@
 export { buildRunGraph, RunState, summarize, type RunContext, type RunEvent } from "./graph"
 export { runCase, type RunOptions } from "./runner"
 export { safeDefaultAnswer } from "./humanTimeout"
-export { resolveSpec, stableQuery, toSpec, planWithModel, planVisually, judgeExpectation, type Resolution } from "./planner"
+export { resolveSpec, stableQuery, toSpec, planWithModel, planVisually, judgeExpectation, type Resolution } from "./planning/planner"
 export {
   SkillStore,
   SkillGraphStore,
@@ -12,8 +12,8 @@ export {
   type Skill,
   type SkillMatch,
   type SkillGraphNode,
-} from "./skills"
-export { exploreApp, type ExploreOptions, type ExploreReport, type ExploredScreen } from "./explore"
+} from "./planning/skills"
+export { exploreApp, type ExploreOptions, type ExploreReport, type ExploredScreen } from "./autonomy/explore"
 export {
   classifyFailure,
   investigateDefect,
@@ -22,17 +22,17 @@ export {
   DefectReport,
   type DefectInvestigationOptions,
   type MinimizeStepsOptions,
-} from "./defectInvestigation"
+} from "./defects/defectInvestigation"
 export {
   attemptSelfHealing,
   preventFalseHealing,
   type SelfHealingResult,
   type SelfHealingAuditEntry,
-} from "./selfHealing"
+} from "./planning/selfHealing"
 export {
   detectDefectsInTransition,
   type DiscoveredDefect,
-} from "./defectDiscovery"
+} from "./defects/defectDiscovery"
 export {
   runAutonomousTestingSession,
   type AutonomousBudgets,
@@ -40,7 +40,7 @@ export {
   type AutonomousSessionReport,
   type AutonomousSessionEvent,
   type CollectionProgressReport,
-} from "./autonomousSession"
+} from "./autonomy/autonomousSession"
 export {
   buildSchedule,
   canStartNextCase,
@@ -97,12 +97,12 @@ export {
   type PersistenceLevel,
   type PersistenceVerificationResult,
   type CrossViewEntity,
-} from "./networkCorrelation"
+} from "./defects/networkCorrelation"
 export {
   calculateFunctionalCoverage,
   type FunctionalCoverageReport,
   type FeatureCoverageEntry,
-} from "./coverageIntelligence"
+} from "./autonomy/coverageIntelligence"
 export {
   runCollectionWorkflow,
   writeVerifiedRecordsCsv,
@@ -113,13 +113,13 @@ export {
   type CollectionRecordStatus,
   type CollectionPaginationStrategy,
   type VerifiedRecord,
-} from "./collectionWorkflow"
+} from "./autonomy/collectionWorkflow"
 export {
   buildCollectionConfigFromObservation,
   type BuiltCollectionConfig,
   type CollectionConfigResult,
   type PaginationStrategyKind,
-} from "./collectionConfig"
+} from "./autonomy/collectionConfig"
 export {
   parseObjective,
   evaluateObjectiveCompletion,
@@ -128,7 +128,7 @@ export {
   type Subgoal,
   type ParsedObjective,
   type SubgoalStatus,
-} from "./goals"
+} from "./autonomy/goals"
 export {
   runQaToolWorkflow,
   type ToolOrchestrationReport,

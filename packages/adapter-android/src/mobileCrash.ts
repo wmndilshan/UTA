@@ -1,5 +1,5 @@
 /**
- * Phase 16: session-scoped Android crash/ANR attribution helpers.
+ * session-scoped Android crash/ANR attribution helpers.
  */
 import { classifyAndroidLogLine } from "./AndroidDriver"
 

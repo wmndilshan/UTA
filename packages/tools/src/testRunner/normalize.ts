@@ -1,7 +1,7 @@
 /**
- * Phase 14/15: normalize real test-runner output into structured failures.
+ * normalize real test-runner output into structured failures.
  * Prefer machine-readable patterns; keep raw provenance.
- * Phase 15: accurate node:test / TAP segmentation without false grouping.
+ * accurate node:test / TAP segmentation without false grouping.
  */
 import { createHash } from "node:crypto"
 

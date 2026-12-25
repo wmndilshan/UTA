@@ -7,7 +7,7 @@ import { Gateway } from "@uta/gateway"
 import { createMcpServer } from "./server"
 import { workspaceRootFromEnv } from "./workspace"
 
-/** MCP over stdio: exposes the gateway catalogue (browser + Phase 13 QA tools). */
+/** MCP over stdio: exposes the gateway catalogue (browser + QA tools). */
 const workspaceRoot = workspaceRootFromEnv(process.env)
 const gateway = new Gateway({
   createDriver,

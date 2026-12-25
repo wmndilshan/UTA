@@ -79,7 +79,7 @@ function unwrapObject(raw: any): any {
   return deepUnwrap(raw)
 }
 
-describe("Milestone K: Phase 9 Real LLM Testing Intelligence & Adaptive QA Evaluation", () => {
+describe("Real LLM Testing Intelligence & Adaptive QA Evaluation", () => {
   liveTest("executes 9 comprehensive real AI testing intelligence scenarios under strict expenditure bounds", async () => {
     const usage: LlmUsage = { calls: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0 }
     const model: ModelSpec = "openai:gpt-4o-mini"

@@ -115,7 +115,7 @@ export async function scanRepository(rootInput: string, options: ScanOptions = {
   }
 
   model.references = resolveReferences(files, imports, model.declarations)
-  // Phase 15: compose Express mount prefixes into effective HTTP routes
+  // compose Express mount prefixes into effective HTTP routes
   if (allMounts.length || allBindings.length) {
     model.routes = composeExpressRoutes(allMounts, allBindings, model.routes)
   }

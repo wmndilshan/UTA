@@ -246,7 +246,7 @@ export class Gateway {
               human: deps.human,
               tiers: tiersFromEnv(),
               skills,
-              artifactDir: join(dir, "phase11"),
+              artifactDir: join(dir, "session"),
               workspaceRoot: workspace ?? this.deps.workspaceRoot,
               apiBaseUrl: "baseUrl" in target ? target.baseUrl : undefined,
               includeApiMutations,
@@ -263,7 +263,7 @@ export class Gateway {
       }),
       tool({
         name: "investigate_failures",
-        description: "Phase 14/15: investigate failing tests and optionally run authorized API functional tests — discover tests/routes, execute, classify failures, correlate git/source/UI-API, reproduce, synthesize regressions, update QA memory.",
+        description: "investigate failing tests and optionally run authorized API functional tests — discover tests/routes, execute, classify failures, correlate git/source/UI-API, reproduce, synthesize regressions, update QA memory.",
         inputSchema: z.object({
           workspace: z.string().optional(),
           objective: z.string().min(1),

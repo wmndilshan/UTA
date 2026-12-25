@@ -17,7 +17,7 @@ import {
   type Observation,
   type UiNode,
 } from "@uta/core"
-import { runAutonomousTestingSession } from "../src/autonomousSession"
+import { runAutonomousTestingSession } from "../src/autonomy/autonomousSession"
 import { tempDir } from "../../tools/test/tempDir"
 import type { ModelTiers } from "@uta/llm"
 

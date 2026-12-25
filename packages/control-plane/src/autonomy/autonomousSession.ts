@@ -121,15 +121,15 @@ export interface AutonomousSessionOptions {
   tiers?: ModelTiers
   skills?: SkillStore
   dataGenerator?: TestDataGenerator
-  /** Directory for collection CSV / checkpoints (default: .uta/phase11). */
+  /** Directory for collection CSV / checkpoints (default: .uta/session). */
   artifactDir?: string
-  /** Phase 13: authorized workspace for command/git/memory tool orchestration. */
+  /** authorized workspace for command/git/memory tool orchestration. */
   workspaceRoot?: string
   /** When set with workspaceRoot, run QA tool workflow (discover/git/tests/memory). */
   enableQaTools?: boolean
   executeWorkspaceTests?: boolean
   startAut?: { executable: string; args?: string[]; readinessUrl?: string; cwd?: string }
-  /** Phase 15: authorized AUT origin for API/cross-layer testing via QA tools. */
+  /** authorized AUT origin for API/cross-layer testing via QA tools. */
   apiBaseUrl?: string
   includeApiMutations?: boolean
   /** Resume from a prior autonomous-checkpoint.json (or its directory). */
@@ -191,10 +191,10 @@ export interface AutonomousSessionReport {
   investigations: DefectReport[]
   confirmedDefects: DiscoveredDefect[]
   suspectedDefects: DiscoveredDefect[]
-  /** Phase 18: deduplicated defect identities. */
+  /** deduplicated defect identities. */
   uniqueDefects?: UniqueDefect[]
   defectDedup?: { totalObservations: number; uniqueCount: number; duplicateRate: number }
-  /** Phase 18: scheduler plan summary. */
+  /** scheduler plan summary. */
   schedule?: {
     queued: number
     deferred: number
@@ -216,7 +216,7 @@ export interface AutonomousSessionReport {
   functionalCoverage?: FunctionalCoverageReport
   exportedPlaywrightTests?: Array<{ testKey: string; script: string }>
   resumeAvailable: boolean
-  /** Phase 12: multi-screen application understanding. */
+  /** multi-screen application understanding. */
   multiScreen?: {
     screenCount: number
     entityCount: number
@@ -224,7 +224,7 @@ export interface AutonomousSessionReport {
     summary: string
     screens: Array<{ title: string; via: string; location?: string; featureCount: number }>
   }
-  /** Phase 12: generator admission stats. */
+  /** generator admission stats. */
   generatorStats?: {
     generated: number
     admitted: number
@@ -235,9 +235,9 @@ export interface AutonomousSessionReport {
     incomplete: number
     skippedReasons: Array<{ key: string; reasons: string[] }>
   }
-  /** Phase 12: business oracle evaluations. */
+  /** business oracle evaluations. */
   businessOracles?: BusinessOracleResult[]
-  /** Phase 13: multi-tool QA orchestration against workspace. */
+  /** multi-tool QA orchestration against workspace. */
   qaToolWorkflow?: import("./toolOrchestration").ToolOrchestrationReport
   budgetUsage: {
     actions: number
@@ -266,7 +266,7 @@ function enrichDefect(
 }
 
 /**
- * End-to-End Zero-Script Autonomous Testing Operation (Phase 11).
+ * End-to-End Zero-Script Autonomous Testing Operation.
  * Routes collection goals into runCollectionWorkflow, unifies advanced generators,
  * uses per-step observations for defect attribution, and reports honest completion.
  */
@@ -277,7 +277,7 @@ export async function runAutonomousTestingSession(
   const startedAt = new Date().toISOString()
   const startTime = Date.now()
   const { driver, appId } = options
-  const artifactDir = options.artifactDir ?? join(".uta", "phase11", sessionId)
+  const artifactDir = options.artifactDir ?? join(".uta", "session", sessionId)
   mkdirSync(artifactDir, { recursive: true })
   const reportsDir = join(artifactDir, "reports")
 
@@ -387,7 +387,7 @@ export async function runAutonomousTestingSession(
   let uniqueDefectReport: AutonomousSessionReport["uniqueDefects"]
   let defectDedupReport: AutonomousSessionReport["defectDedup"]
 
-  // Phase 12: multi-screen discovery before generators (skip for collection-only)
+  // multi-screen discovery before generators (skip for collection-only)
   if (!parsed.prefersCollectionOnly && budgets.maxScreens > 1) {
     log("phase", "Phase 1b: Multi-screen application understanding")
     try {
@@ -683,9 +683,9 @@ export async function runAutonomousTestingSession(
     }
     log("info", `Generated ${generatedCases.length} candidate cases (workflow+advanced)`)
 
-    // Phase 12: screen oracles first. A defect one of them finds gets a case of its own here,
+    // screen oracles first. A defect one of them finds gets a case of its own here,
     // before the quality gates, so that case is admitted, scheduled and executed like any other.
-    // Phase 12: run business oracles across multi-screen observations (evidence-backed only)
+    // run business oracles across multi-screen observations (evidence-backed only)
     if (multiScreenResult?.observations?.length) {
       for (const screenObs of multiScreenResult.observations) {
         try {
@@ -751,7 +751,7 @@ export async function runAutonomousTestingSession(
       .filter(skipped => skipped.reasons.some(reason => /ungrounded targets do not resolve/.test(reason)))
       .map(skipped => skipped.key)
 
-    // Phase 18: budget-aware schedule — high-value grounded cases first, reserve wrap-up time.
+    // budget-aware schedule — high-value grounded cases first, reserve wrap-up time.
     let admittedForSchedule = gated.admitted
     const resumePath = options.resumeFrom
       ? options.resumeFrom.endsWith(".json")
@@ -807,7 +807,7 @@ export async function runAutonomousTestingSession(
       schedulePlan.deferred.some(d => /maxTestCases/i.test(d.skipReason ?? "")) &&
       schedulePlan.queue.length >= budgets.maxTestCases
     ) {
-      // Admitted work remains after the case cap — record explicitly (Phase 18 audit gap).
+      // Admitted work remains after the case cap — record explicitly.
       stoppingReason = "budget_exhausted_cases"
     }
     if (schedulePlan.queue.length === 0 && schedulePlan.deferred.length > 0 && !stoppingReason.startsWith("budget_exhausted")) {
@@ -1025,7 +1025,7 @@ export async function runAutonomousTestingSession(
         }
       }
 
-      // Phase 12: business oracles on final step observation when relevant
+      // business oracles on final step observation when relevant
       const lastStep = report.steps[report.steps.length - 1]
       if (lastStep?.postObservation) {
         try {

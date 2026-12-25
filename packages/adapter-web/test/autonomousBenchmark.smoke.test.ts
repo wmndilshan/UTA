@@ -9,10 +9,10 @@ import {
   discoverEnterpriseInventoryDefects,
   discoverGlobalAirwaysBookingDefects,
   discoverSaasAnalyticsDashboardDefects,
-} from "./phase7BenchmarkApps"
+} from "./benchmarkApps"
 
-// The seeded-defect steps live in ./phase7BenchmarkApps so that the ground-truth benchmark
-// (phase7GroundTruth.benchmark.test.ts) scores exactly what these tests verify.
+// The seeded-defect steps live in ./benchmarkApps so that the ground-truth benchmark
+// (seededGroundTruth.benchmark.test.ts) scores exactly what these tests verify.
 describe("Phase 7 Autonomous QA & Independent Benchmark Smoke Tests", () => {
   let server: Server
   let baseUrl: string

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
-import { evaluateObjectiveCompletion, parseObjective, updateSubgoal } from "../src/goals"
+import { evaluateObjectiveCompletion, parseObjective, updateSubgoal } from "../src/autonomy/goals"
 
-describe("Phase 11 goals", () => {
+describe("goals", () => {
   it("parses a collection objective with target count", () => {
     const parsed = parseObjective("Inspect the first 20 offers and verify details")
     expect(parsed.kinds).toContain("inspect_collection")

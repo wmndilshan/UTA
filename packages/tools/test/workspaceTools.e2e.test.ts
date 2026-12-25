@@ -24,7 +24,7 @@ function ctx(workspace: string): ToolExecutionContext {
   return { workspaceRoot: workspace, stateDir, allowInteractiveApproval: false }
 }
 
-describe("Phase 13 fixture E2E", () => {
+describe("fixture E2E", () => {
   beforeAll(() => {
     root = materializeFixture("phase13")
   })

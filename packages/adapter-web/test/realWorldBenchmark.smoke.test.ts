@@ -118,7 +118,7 @@ function getTarget(obs: Observation, query: { testId?: string; role?: string; na
   return { snapshotId: obs.snapshotId, elementId: found.id }
 }
 
-describe("Phase 8 Master Benchmark: Blind Real-World Autonomous Software Testing", () => {
+describe("Master Benchmark: Blind Real-World Autonomous Software Testing", () => {
   const discoveredDefectsByApp: Record<string, DiscoveredDefect[]> = {
     "apex-crm-leads": [],
     "kanbanflow-project-board": [],

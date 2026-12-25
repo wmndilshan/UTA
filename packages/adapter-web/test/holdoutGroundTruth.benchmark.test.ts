@@ -10,12 +10,12 @@ import {
   exploreHealthyControl,
   exploreSaasTeamManagement,
   startPhase9HoldoutServer,
-} from "./phase9HoldoutApps"
+} from "./holdoutApps"
 
 const GROUND_TRUTH_PATH = resolve(__dirname, "../../../fixtures/phase9_ground_truth_defects.json")
 const BENCHMARK = "Phase 9 confusion matrix"
 
-describe("Phase 9 ground-truth benchmark", () => {
+describe("ground-truth benchmark", () => {
   it("Milestone L: Benchmark Confusion Matrix & Hidden Ground Truth Evaluation", async () => {
     // Existence only, so a missing file blocks before anything runs. The labels themselves
     // are not read until every exploration has finished (see ./groundTruthIsolation.test.ts).

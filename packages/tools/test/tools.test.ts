@@ -19,7 +19,7 @@ function ctx(root: string, state?: string): ToolExecutionContext {
   return { workspaceRoot: root, stateDir, allowInteractiveApproval: false }
 }
 
-describe("Phase 13 command policy", () => {
+describe("command policy", () => {
   it("classifies git read-only vs mutating", () => {
     expect(classifyCommand("git", ["status"]).riskClass).toBe("READ_ONLY_INSPECTION")
     expect(classifyCommand("git", ["reset", "--hard"]).requiresApproval).toBe(true)
@@ -33,7 +33,7 @@ describe("Phase 13 command policy", () => {
   })
 })
 
-describe("Phase 13 workspace paths", () => {
+describe("workspace paths", () => {
   it("rejects symlink escapes", () => {
     const root = tempDir("uta-ws-")
     const outside = tempDir("uta-out-")
@@ -44,7 +44,7 @@ describe("Phase 13 workspace paths", () => {
   })
 })
 
-describe("Phase 13 command runner", () => {
+describe("command runner", () => {
   it("runs echo and captures output", async () => {
     const root = tempDir("uta-cmd-")
     const result = await runCommand({ executable: "echo", args: ["hello-uta"], purpose: "unit" }, ctx(root))
@@ -100,7 +100,7 @@ describe("Phase 13 command runner", () => {
   })
 })
 
-describe("Phase 13 test discovery", () => {
+describe("test discovery", () => {
   it("discovers node test script for fixture A", () => {
     const result = discoverTestCommands(ctx(join(FIXTURES, "a-node-api")))
     expect(result.status).toBe("success")
@@ -122,7 +122,7 @@ describe("Phase 13 test discovery", () => {
   })
 })
 
-describe("Phase 13 QA memory", () => {
+describe("QA memory", () => {
   it("stores, retrieves, and marks stale on revision change", () => {
     const root = tempDir("uta-mem-")
     const c = ctx(root)
@@ -157,7 +157,7 @@ describe("Phase 13 QA memory", () => {
   })
 })
 
-describe("Phase 13 registry + AUT process", () => {
+describe("registry + AUT process", () => {
   const handles: string[] = []
   afterAll(async () => {
     const root = join(FIXTURES, "d-long-service")

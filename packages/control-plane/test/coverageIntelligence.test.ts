@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { calculateFunctionalCoverage } from "../src/coverageIntelligence"
+import { calculateFunctionalCoverage } from "../src/autonomy/coverageIntelligence"
 import { TestCase } from "@uta/core"
 
 describe("Milestone I: Multi-Dimensional Functional Coverage Intelligence", () => {

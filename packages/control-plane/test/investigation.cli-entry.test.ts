@@ -12,7 +12,7 @@ import { runQaToolWorkflow } from "../src/autonomy/toolOrchestration"
 // Disposable copy, made in beforeAll rather than here: a throw during collection skips teardown.
 let root = ""
 
-describe("Phase 14 public orchestration entry", () => {
+describe("public orchestration entry", () => {
   beforeAll(() => {
     root = materializeFixture("phase14")
   })

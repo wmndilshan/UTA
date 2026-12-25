@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { normalizeTestOutput } from "../src/testRunner/normalize"
 
-describe("Phase 14 test result normalization", () => {
+describe("test result normalization", () => {
   it("parses node:test failure with assertion details", () => {
     const stdout = `
 ✖ calcPayment applies tax once for 10% (1.234ms)

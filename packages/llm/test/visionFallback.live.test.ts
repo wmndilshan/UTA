@@ -62,7 +62,7 @@ function createTestButtonPng(width: number, height: number, box: { x: number; y:
   return Buffer.concat([header, ihdrChunk, idatChunk, iendChunk])
 }
 
-describe("Milestone K: Phase 8 Real LLM and Vision Fallback Evaluation", () => {
+describe("Real LLM and Vision Fallback Evaluation", () => {
   liveTest("executes 7 rigorous AI testing scenarios under strict expenditure bounds", async () => {
     const usage: LlmUsage = { calls: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0 }
     const model: ModelSpec = "openai:gpt-4o-mini"

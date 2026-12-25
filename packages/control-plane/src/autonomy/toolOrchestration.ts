@@ -1,5 +1,5 @@
 /**
- * Phase 13/14: multi-tool QA orchestration used by autonomous sessions.
+ * multi-tool QA orchestration used by autonomous sessions.
  * Inspects workspace → discovers tests → git impact → optional AUT start → run tests → memory.
  * When the objective looks like a failure investigation, delegates to runFailureInvestigation.
  */
@@ -20,7 +20,7 @@ export interface ToolOrchestrationReport {
   testExecution?: unknown
   memory?: unknown
   process?: unknown
-  /** Phase 14 investigation report when objective requests failure analysis. */
+  /** investigation report when objective requests failure analysis. */
   investigation?: FailureInvestigationReport
 }
 
@@ -35,7 +35,7 @@ export async function runQaToolWorkflow(options: {
   executeTests?: boolean
   baselineRevision?: string
   compareBaseline?: boolean
-  /** Phase 15: authorized AUT origin for API/cross-layer tests. */
+  /** authorized AUT origin for API/cross-layer tests. */
   baseUrl?: string
   includeApiMutations?: boolean
 }): Promise<ToolOrchestrationReport> {
@@ -128,18 +128,9 @@ export async function runQaToolWorkflow(options: {
     report.process = started.data
   }
 
-  if (options.baseUrl || wantsApi) {
+  if (wantsApi) {
     const routes = await registry.call("api_discover_routes", { cwd: options.workspaceRoot }, ctx)
     push("api_discover_routes", routes)
-    if (options.baseUrl) {
-      const apiRun = await registry.call("api_run_tests", {
-        baseUrl: options.baseUrl,
-        cwd: options.workspaceRoot,
-        includeMutations: options.includeApiMutations ?? false,
-      }, ctx)
-      push("api_run_tests", apiRun)
-      report.testExecution = { ...(report.testExecution as object ?? {}), api: apiRun.data }
-    }
   }
 
   if (options.executeTests !== false) {
@@ -163,7 +154,7 @@ export async function runQaToolWorkflow(options: {
       }).slice(0, 8000),
       confidence: exec.status === "success" && parsed?.exitCode === 0 ? "verified" : "reported",
       evidence: exec.evidence ?? [],
-      tags: ["test_execute", "phase13", "phase15"],
+      tags: ["test_execute"],
     }, ctx)
     push("memory_store", stored)
   }

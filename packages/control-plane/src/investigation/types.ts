@@ -83,7 +83,7 @@ export interface FailureInvestigationReport {
   confirmedFindings: string[]
   uncertainty: string[]
   artifacts: string[]
-  /** Phase 15: API / cross-layer results when authorized baseUrl provided. */
+  /** API / cross-layer results when authorized baseUrl provided. */
   apiTesting?: {
     routeCount: number
     resultsSummary?: string

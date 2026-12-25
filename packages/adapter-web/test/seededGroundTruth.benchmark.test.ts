@@ -13,12 +13,12 @@ import {
   discoverEnterpriseInventoryDefects,
   discoverGlobalAirwaysBookingDefects,
   discoverSaasAnalyticsDashboardDefects,
-} from "./phase7BenchmarkApps"
+} from "./benchmarkApps"
 
 const GROUND_TRUTH_PATH = resolve(__dirname, "../../../fixtures/ground_truth_defects.json")
 const BENCHMARK = "Phase 7 confusion matrix"
 
-describe("Phase 7 ground-truth benchmark", () => {
+describe("ground-truth benchmark", () => {
   it("Milestone K: Independent Ground Truth Evaluation & Defect Confusion Matrix", async () => {
     // Existence only, so a missing file blocks before anything runs. The labels themselves
     // are not read until every discovery has finished (see ./groundTruthIsolation.test.ts).

@@ -33,7 +33,7 @@ function obs(text: string, location = "http://x/"): Observation {
   }
 }
 
-describe("Phase 12 business oracles", () => {
+describe("business oracles", () => {
   it("confirms correct arithmetic", () => {
     const r = evaluateArithmeticInvariant({ quantity: 3, unitPrice: 40, observedTotal: 120 })
     expect(r.passed).toBe(true)

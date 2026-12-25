@@ -28,7 +28,7 @@ function obs(overrides: Partial<Observation> = {}): Observation {
   }
 }
 
-describe("Phase 15 cross-layer correlation", () => {
+describe("cross-layer correlation", () => {
   it("flags UI success with failed mutating API", () => {
     const action: Action = {
       type: "tap",

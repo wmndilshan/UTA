@@ -1,5 +1,5 @@
 /**
- * Phase 16: probe real-device ADB capabilities without assuming OEM uniformity.
+ * probe real-device ADB capabilities without assuming OEM uniformity.
  */
 import { AdbClient } from "./AdbClient"
 

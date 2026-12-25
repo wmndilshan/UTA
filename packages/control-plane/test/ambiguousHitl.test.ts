@@ -110,7 +110,7 @@ class PickingHuman implements HumanChannel {
   }
 }
 
-describe("Phase 11 ambiguous-target HITL", () => {
+describe("ambiguous-target HITL", () => {
   it("asks a human to pick among Save buttons and resumes with the chosen element", async () => {
     const driver = new AmbiguousDriver()
     const human = new PickingHuman()

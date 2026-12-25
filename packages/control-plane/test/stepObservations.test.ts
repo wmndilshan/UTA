@@ -71,7 +71,7 @@ class StepObsDriver implements DeviceDriver {
   }
 }
 
-describe("Phase 11 per-step observations", () => {
+describe("per-step observations", () => {
   it("attaches distinct pre/post observations on executed steps", async () => {
     const driver = new StepObsDriver()
     const tc = TestCase.parse({

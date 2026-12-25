@@ -1,7 +1,7 @@
 /**
  * Defect-level scoring of predicted findings against independent ground truth.
  *
- * Used by the ground-truth benchmarks (phase7/phase9GroundTruth.benchmark.test.ts) and by the
+ * Used by the ground-truth benchmarks (seededGroundTruth and holdoutGroundTruth.benchmark.test.ts) and by the
  * Phase 19 evaluation harness. The scorer never fabricates labels: it only compares findings
  * the agent produced against the labels an authored ground-truth file provides. Ground truth
  * is read only after discovery has finished and never reaches the discovery or driver path

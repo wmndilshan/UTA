@@ -1,5 +1,5 @@
 /**
- * Phase 15: generate and execute grounded API functional tests against authorized origins.
+ * generate and execute grounded API functional tests against authorized origins.
  */
 import type { RouteInfo } from "@uta/code-intel"
 import { httpRequest, type AuthorizedHttpResponse, type HttpMethod } from "./httpClient"

@@ -24,7 +24,7 @@ function listen(handler: (req: any, res: any) => void): Promise<{ baseUrl: strin
   })
 }
 
-describe("Phase 15 API functional testing", () => {
+describe("API functional testing", () => {
   it("blocks mutations without allowMutations", async () => {
     const res = await httpRequest(ctx, {
       method: "POST",

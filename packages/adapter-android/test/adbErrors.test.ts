@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { AdbClient, AdbError, classifyAdbError } from "../src"
 
-describe("Phase 16 ADB error classification", () => {
+describe("ADB error classification", () => {
   it("classifies disconnect / unauthorized / missing adb", () => {
     expect(classifyAdbError("adb device X is not connected")).toBe("device_disconnected")
     expect(classifyAdbError("device unauthorized")).toBe("device_unauthorized")

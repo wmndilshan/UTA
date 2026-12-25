@@ -11,10 +11,10 @@ import {
   exploreSaasTeamManagement,
   getTarget,
   startPhase9HoldoutServer,
-} from "./phase9HoldoutApps"
+} from "./holdoutApps"
 
-// The exploration steps live in ./phase9HoldoutApps so that the ground-truth benchmark
-// (phase9GroundTruth.benchmark.test.ts) scores exactly what these tests verify.
+// The exploration steps live in ./holdoutApps so that the ground-truth benchmark
+// (holdoutGroundTruth.benchmark.test.ts) scores exactly what these tests verify.
 let server: Server
 let baseUrl: string
 
@@ -26,7 +26,7 @@ afterAll(async () => {
   await new Promise<void>(res => server.close(() => res()))
 })
 
-describe("Phase 9 Master Benchmark: Real-Application Generalization & Holdout Evaluation", () => {
+describe("Master Benchmark: Real-Application Generalization & Holdout Evaluation", () => {
   it("Holdout App 1: Autonomous Exploration of Enterprise Inventory Portal", async () => {
     const defects = await exploreEnterpriseInventoryPortal(baseUrl)
     // Exactly what the ground-truth benchmark scores for this app, in discovery order.

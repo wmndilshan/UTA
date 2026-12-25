@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { associateCrashWithAction, extractCrashEvents } from "../src/mobileCrash"
 
-describe("Phase 16 mobile crash attribution", () => {
+describe("mobile crash attribution", () => {
   it("extracts package-scoped FATAL EXCEPTION", () => {
     const log = `
 11-28 02:00:00.000  1234  1234 E AndroidRuntime: FATAL EXCEPTION: main

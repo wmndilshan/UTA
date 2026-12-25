@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { emptySignals, screenSignature, type Observation, type UiNode } from "@uta/core"
-import { buildCollectionConfigFromObservation } from "../src/collectionConfig"
+import { buildCollectionConfigFromObservation } from "../src/autonomy/collectionConfig"
 
 function obs(root: UiNode, location = "http://127.0.0.1/long-horizon.html"): Observation {
   return {
@@ -16,7 +16,7 @@ function obs(root: UiNode, location = "http://127.0.0.1/long-horizon.html"): Obs
   }
 }
 
-describe("Phase 11 collection config builder", () => {
+describe("collection config builder", () => {
   it("derives itemQuery from shared testId evidence", () => {
     const root: UiNode = {
       id: "root",

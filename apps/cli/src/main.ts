@@ -197,8 +197,8 @@ targetOptions(program.command("autonomous-test").alias("test-app").description("
   .option("--max-llm-calls <n>", "maximum LLM calls spent on case execution", "15")
   .option("--max-cost <usd>", "maximum estimated LLM spend on case execution", "1")
   .option("--allow-destructive", "allow destructive steps without asking")
-  .option("--workspace <dir>", "authorized workspace for Phase 13 QA tools (git/command/memory)")
-  .option("--skip-qa-tools", "disable Phase 13 workspace tool orchestration")
+  .option("--workspace <dir>", "authorized workspace for QA tools (git/command/memory)")
+  .option("--skip-qa-tools", "disable workspace tool orchestration")
   .option("--resume-from <path>", "resume from autonomous-checkpoint.json or its artifact directory")
   .option("--approval-timeout <ms>", "a prompt left unanswered this long takes the safe choice (nothing is approved)")
   .option("--json", "output report as JSON")
@@ -233,7 +233,7 @@ targetOptions(program.command("autonomous-test").alias("test-app").description("
         human: interactive ? new TerminalHuman({ timeoutMs: approvalTimeoutMs(flags.approvalTimeout) }) : undefined,
         tiers: tiersFromEnv(),
         skills: new SkillStore(join(STATE_DIR, "skills.json")),
-        artifactDir: join(dir, "phase11"),
+        artifactDir: join(dir, "session"),
         workspaceRoot: flags.workspace ? resolve(flags.workspace) : undefined,
         enableQaTools: flags.workspace ? !flags.skipQaTools : false,
         resumeFrom: flags.resumeFrom ? resolve(flags.resumeFrom) : undefined,
@@ -381,7 +381,7 @@ toolCommand.command("call").argument("<name>").argument("[json]", "input JSON", 
 })
 
 program.command("inspect-workspace")
-  .description("Phase 13: discover project type, test commands, and git status for a workspace")
+  .description("discover project type, test commands, and git status for a workspace")
   .argument("[dir]", "workspace root", ".")
   .option("--json", "JSON output")
   .action(async (dir: string, flags: { json?: boolean }) => {
@@ -404,7 +404,7 @@ program.command("inspect-workspace")
   })
 
 program.command("run-tests")
-  .description("Phase 13: discover and execute project tests with structured results")
+  .description("discover and execute project tests with structured results")
   .argument("[dir]", "workspace root", ".")
   .option("--index <n>", "command index from discovery", "0")
   .option("--timeout <ms>", "timeout ms", "180000")
@@ -429,7 +429,7 @@ program.command("run-tests")
   })
 
 program.command("test-impact")
-  .description("Phase 13: git-aware test selection from changed files")
+  .description("git-aware test selection from changed files")
   .argument("[dir]", "workspace root", ".")
   .option("--base <rev>", "compare base revision")
   .option("--json", "JSON output")
@@ -455,7 +455,7 @@ program.command("test-impact")
     }
   })
 
-const memoryCmd = program.command("memory").description("Phase 13: persistent QA memory")
+const memoryCmd = program.command("memory").description("persistent QA memory")
 memoryCmd.command("search")
   .argument("<query>")
   .option("--repo <id>", "repository id", process.cwd())
@@ -504,7 +504,7 @@ memoryCmd.command("list")
   })
 
 program.command("qa-workflow")
-  .description("Phase 13/14: multi-tool QA orchestration (discover → git → tests → memory; investigates when objective asks)")
+  .description("multi-tool QA orchestration (discover → git → tests → memory; investigates when objective asks)")
   .argument("[dir]", "workspace root", ".")
   .option("--objective <text>", "testing objective")
   .option("--skip-tests", "skip test execution")
@@ -534,7 +534,7 @@ program.command("qa-workflow")
   })
 
 program.command("investigate")
-  .description("Phase 14/15: autonomous failure investigation (tests → API → source → git → reproduce → regression)")
+  .description("autonomous failure investigation (tests → API → source → git → reproduce → regression)")
   .argument("[dir]", "workspace root", ".")
   .requiredOption("--objective <text>", "investigation objective")
   .option("--baseline <rev>", "passing baseline revision for disposable compare")
