@@ -2,7 +2,7 @@
  * autonomous failure investigation using existing @uta/tools.
  * Not a competing agent framework — sequences QA tools with evidence discipline.
  */
-import { mkdirSync, writeFileSync, mkdtempSync, rmSync, existsSync, readFileSync } from "node:fs"
+import { mkdirSync, writeFileSync, mkdtempSync, rmSync, existsSync } from "node:fs"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { randomUUID } from "node:crypto"
@@ -15,7 +15,7 @@ import {
   type NormalizedFailure,
 } from "@uta/tools"
 import { markReproducedRegression, rankChangeCandidates } from "./gitRegression"
-import { synthesizeNumericApiRegression, synthesizeRegressionArtifacts } from "./regressionSynthesis"
+import { bindNumericAssertion, synthesizeRegressionArtifacts } from "./regressionSynthesis"
 import type {
   FailureInvestigationReport,
   InvestigationHypothesis,
@@ -77,7 +77,16 @@ export async function runFailureInvestigation(
   // 1. Discover project
   const discover = await registry.call("test_discover", { cwd: options.workspaceRoot }, ctx)
   log("test_discover", discover.error?.message ?? `commands=${(discover.data as { commands?: unknown[] })?.commands?.length ?? 0}`, discover.status === "success" ? "completed" : "blocked", "test_discover")
-  if (steps.length > maxSteps) return finalize("investigation_blocked")
+  if (steps.length >= maxSteps) {
+    uncertainty.push("Step budget exhausted during discovery")
+    return {
+      investigationId, objective: options.objective, repositoryId: repoId, startedAt, endedAt: nowIso(),
+      durationMs: Date.now() - startMs, environment: { workspaceRoot: options.workspaceRoot, node: process.version },
+      status: "investigation_blocked", steps, discovery: discover.data, selectedTests: [], failures: [],
+      changeCandidates: [], hypotheses: [], reproductions: [], regressions: [], artifacts, confirmedFindings,
+      memory: { priorHits: 0, staleHits: 0, storedIds: [] }, uncertainty, summary: uncertainty[0]!,
+    }
+  }
 
   // 2. Git info (skip deep git if not a repo after probe)
   const gitInfo = await registry.call("git_repository_info", { cwd: options.workspaceRoot }, ctx)
@@ -114,7 +123,7 @@ export async function runFailureInvestigation(
   }))
 
   // 5. Execute tests
-  let testReport = normalizeTestOutput("unknown", "(not run)", "", "", null)
+  let testReport: FailureInvestigationReport["testReport"]
   let rawStdout = ""
   let rawStderr = ""
   if (options.executeTests !== false && selectedTests.length) {
@@ -129,7 +138,7 @@ export async function runFailureInvestigation(
     rawStderr = parsed?.run?.stderr ?? ""
     if (parsed?.parsed?.normalized) {
       testReport = parsed.parsed.normalized
-    } else {
+    } else if (parsed?.run) {
       const cmd = `${parsed?.discovery?.executable ?? "test"} ${(parsed?.discovery?.args ?? []).join(" ")}`
       testReport = normalizeTestOutput(parsed?.discovery?.framework ?? "unknown", cmd, rawStdout, rawStderr, parsed?.run?.exitCode ?? null)
     }
@@ -137,7 +146,9 @@ export async function runFailureInvestigation(
     log("test_execute", "skipped", "skipped")
   }
 
-  const failures = testReport.failures
+  const failures = testReport?.failures ?? []
+  const failedSuite = testReport?.exitCode != null && testReport.exitCode !== 0
+  if (!testReport) uncertainty.push("No workspace test suite was executed")
 
   // 6. Source correlation for each failure
   const hypotheses: InvestigationHypothesis[] = []
@@ -214,7 +225,7 @@ export async function runFailureInvestigation(
 
   // 8. Reproduction + optional baseline compare in disposable worktree (never mutates primary tree)
   const reproductions: FailureInvestigationReport["reproductions"] = []
-  if (options.executeTests !== false && testReport.exitCode !== 0 && selectedTests[0]) {
+  if (failedSuite && selectedTests[0]) {
     const repro = await registry.call("test_execute", {
       cwd: options.workspaceRoot,
       commandIndex: 0,
@@ -238,7 +249,7 @@ export async function runFailureInvestigation(
     }
   }
 
-  if (options.compareBaseline && options.baselineRevision && isGit && selectedTests[0]) {
+  if (failedSuite && options.compareBaseline && options.baselineRevision && isGit && selectedTests[0]) {
     const baselineResult = await runTestsInDisposableWorktree({
       workspaceRoot: options.workspaceRoot,
       revision: options.baselineRevision,
@@ -253,7 +264,7 @@ export async function runFailureInvestigation(
       notes: baselineResult.notes,
     })
     log("baseline_compare", baselineResult.notes, baselineResult.ok ? "completed" : "blocked")
-    if (baselineResult.exitCode === 0 && testReport.exitCode !== 0) {
+    if (baselineResult.exitCode === 0) {
       const strong = changeCandidates.find(c => c.causality === "STRONG_REGRESSION_CANDIDATE" || c.causality === "CORRELATED_CHANGE")
       if (strong) changeCandidates = markReproducedRegression(changeCandidates, strong.path)
       for (const h of hypotheses) {
@@ -316,72 +327,40 @@ export async function runFailureInvestigation(
 
   // 9. Regression synthesis
   const regDir = join(options.stateDir, "regressions", investigationId)
-  let regressions: RegressionArtifact[] = synthesizeRegressionArtifacts({
-    artifactDir: regDir,
-    failures,
-    languageHint: detectLang(discover.data),
-  })
+  const regressions: RegressionArtifact[] = []
+  const unbound: NormalizedFailure[] = []
 
-  // Special-case grounded numeric payment regressions when evidence is clear
-  for (const failure of failures) {
-    const amountMatch = failure.rawExcerpt.match(/calcPayment|orderTotal|apply_discount/i)
-    if (!amountMatch) continue
-    if (/calcPayment/i.test(failure.rawExcerpt) || /calcPayment/i.test(failure.testName)) {
-      const art = synthesizeNumericApiRegression({
-        artifactDir: regDir,
-        modulePath: "../src/payment.js",
-        exportName: "calcPayment",
-        args: [100, 0.1],
-        expected: 110,
-        failure,
-      })
-      regressions = [art, ...regressions.filter(r => r.relativePath !== art.relativePath)]
+  // Only execute a regression when the failing line and its local import are known.
+  for (const failure of failures.slice(0, 5)) {
+    const reg = failedSuite && failure.category === "application_functional_defect"
+      ? bindNumericAssertion(options.workspaceRoot, regDir, failure) : undefined
+    if (!reg) {
+      unbound.push(failure)
+      continue
     }
-    if (/orderTotal/i.test(failure.rawExcerpt) || /orderTotal/i.test(failure.testName)) {
-      const art = synthesizeNumericApiRegression({
-        artifactDir: regDir,
-        modulePath: "../src/total.js",
-        exportName: "orderTotal",
-        args: [50, 5],
-        expected: 55,
-        failure,
-      })
-      regressions = [art, ...regressions.filter(r => r.relativePath !== art.relativePath)]
-    }
-  }
-
-  // Verify numeric regressions by rewriting imports to absolute file URLs
-  for (const reg of regressions) {
-    if (reg.kind !== "node_unit" || !/from\s+"\.\.\/src\//.test(reg.content)) continue
-    const verifyDir = join(regDir, "verify")
-    mkdirSync(verifyDir, { recursive: true })
-    const srcRoot = join(options.workspaceRoot, "src").replace(/\\/g, "/")
-    const rewritten = reg.content.replace(/from\s+"\.\.\/src\/([^"]+)"/g, (_m, file: string) => {
-      const abs = `${srcRoot}/${file}`
-      return `from ${JSON.stringify(`file://${abs}`)}`
-    })
-    const verifyPath = join(verifyDir, reg.relativePath)
-    writeFileSync(verifyPath, rewritten)
+    regressions.push(reg)
+    const verifyPath = join(regDir, reg.relativePath)
     try {
       const out = execFileSync("node", ["--test", verifyPath], {
         encoding: "utf8",
         cwd: options.workspaceRoot,
         timeout: 30_000,
       })
-      reg.verified = true
-      reg.verificationNotes = `executed: pass\n${out.slice(0, 400)}`
-      reg.redGreen = { defectiveFails: false, correctedPasses: true }
+      reg.verificationNotes = `did not reproduce the failure: pass\n${out.slice(0, 400)}`
     } catch (err) {
       const msg = err instanceof Error && "stdout" in err
         ? String((err as { stdout?: string }).stdout ?? (err as { message?: string }).message ?? "")
         : String(err)
       // On defective code, failing regression is the intended red proof
-      reg.verified = /AssertionError|not equal|fail/i.test(msg)
+      reg.verified = /ERR_ASSERTION/.test(msg) && msg.includes("strictEqual") && msg.includes(reg.relativePath)
       reg.verificationNotes = `executed against workspace: ${reg.verified ? "failed as expected (red)" : "error"}\n${msg.slice(0, 500)}`
       reg.redGreen = { defectiveFails: reg.verified, correctedPasses: false }
     }
     artifacts.push(verifyPath)
   }
+  regressions.push(...synthesizeRegressionArtifacts({
+    artifactDir: regDir, failures: unbound, languageHint: detectLang(discover.data),
+  }))
   log("regression_synthesis", `${regressions.length} artifacts`, "completed")
 
   // 10. Store memory (verified only when confirmed)
@@ -396,6 +375,14 @@ export async function runFailureInvestigation(
     else if (c.causality === "STRONG_REGRESSION_CANDIDATE") uncertainty.push(`Strong candidate (unproven): ${c.path}`)
   }
 
+  const status = !testReport || testReport.exitCode === null ? "partial" : deriveStatus({
+    failures,
+    hypotheses,
+    changeCandidates,
+    regressions,
+    reproductions,
+  })
+
   const memConfidence = confirmedFindings.length ? "verified" : failures.length ? "reported" : "hypothesis"
   const stored = await registry.call("memory_store", {
     scope: "qa",
@@ -403,7 +390,7 @@ export async function runFailureInvestigation(
     sourceRevision: revision,
     title: `Investigation ${investigationId.slice(0, 8)}: ${options.objective.slice(0, 80)}`,
     content: JSON.stringify({
-      status: undefined,
+      status,
       failures: failures.map(f => ({ name: f.testName, category: f.category, signature: f.signature })),
       confirmedFindings,
       uncertainty,
@@ -420,19 +407,9 @@ export async function runFailureInvestigation(
 
   await registry.call("process_cleanup", {}, ctx)
 
-  const status = deriveStatus({
-    failures,
-    hypotheses,
-    changeCandidates,
-    regressions,
-    reproductions,
-  })
-
   const report = finalize(status)
-  // patch memory content status — already stored; fine
 
   const reportPath = join(options.stateDir, `investigation-${investigationId}.json`)
-  writeFileSync(reportPath, JSON.stringify(report, null, 2) + "\n")
   artifacts.push(reportPath)
   report.artifacts = [...new Set([...report.artifacts, ...artifacts])]
   writeFileSync(reportPath, JSON.stringify(report, null, 2) + "\n")
@@ -469,7 +446,7 @@ export async function runFailureInvestigation(
       uncertainty,
       artifacts,
       apiTesting,
-      summary: summarize(status, failures, confirmedFindings, uncertainty),
+      summary: summarize(status, failures, confirmedFindings, uncertainty, testReport, apiTesting),
       startedAt,
       endedAt,
       durationMs: Date.now() - startMs,
@@ -524,13 +501,16 @@ function summarize(
   failures: NormalizedFailure[],
   confirmed: string[],
   uncertainty: string[],
+  suite: FailureInvestigationReport["testReport"],
+  api: FailureInvestigationReport["apiTesting"],
 ): string {
   return [
     `status=${status}`,
-    `failures=${failures.length}`,
+    suite ? `suite failures=${failures.length}` : "suite not run",
+    ...(api ? [api.resultsSummary ?? "API execution unavailable"] : []),
     `confirmed=${confirmed.length}`,
     `uncertain=${uncertainty.length}`,
-    failures[0] ? `top=${failures[0].testName} (${failures[0].category})` : "no-failures",
+    ...(failures[0] ? [`top=${failures[0].testName} (${failures[0].category})`] : []),
   ].join("; ")
 }
 
@@ -541,25 +521,15 @@ function runTestsInDisposableWorktree(options: {
   args: string[]
   stateDir: string
 }): { ok: boolean; exitCode: number | null; notes: string } {
-  const work = mkdtempSync(join(tmpdir(), "uta-p14-wt-"))
+  const work = mkdtempSync(join(tmpdir(), "uta-baseline-"))
   try {
-    // Prefer git worktree; fall back to archive checkout
-    try {
-      execFileSync("git", ["-C", options.workspaceRoot, "worktree", "add", "--detach", work, options.revision], {
-        stdio: "pipe",
-        timeout: 60_000,
-      })
-    } catch {
-      execFileSync("git", ["-C", options.workspaceRoot, "archive", options.revision], {
-        stdio: ["ignore", "pipe", "pipe"],
-        timeout: 60_000,
-      })
-      // archive fallback: clone files via checkout in temp using git --work-tree
-      execFileSync("git", ["--git-dir", join(options.workspaceRoot, ".git"), "--work-tree", work, "checkout", "-f", options.revision], {
-        stdio: "pipe",
-        timeout: 60_000,
-      })
-    }
+    // A checkout with --work-tree alone would still share the primary index and HEAD.
+    const commit = execFileSync("git", ["-C", options.workspaceRoot, "rev-parse", "--verify", "--end-of-options", options.revision + "^{commit}"], {
+      encoding: "utf8", stdio: "pipe", timeout: 30_000,
+    }).trim()
+    execFileSync("git", ["-C", options.workspaceRoot, "worktree", "add", "--detach", work, commit], {
+      stdio: "pipe", timeout: 60_000,
+    })
     try {
       execFileSync(options.executable, options.args, {
         cwd: work,
@@ -569,8 +539,8 @@ function runTestsInDisposableWorktree(options: {
       })
       return { ok: true, exitCode: 0, notes: `baseline ${options.revision.slice(0, 8)} tests passed in disposable worktree` }
     } catch (err) {
-      const code = err && typeof err === "object" && "status" in err ? Number((err as { status?: number }).status) : 1
-      return { ok: true, exitCode: code, notes: `baseline ${options.revision.slice(0, 8)} tests exited ${code} in disposable worktree` }
+      const code = err && typeof err === "object" && "status" in err && typeof err.status === "number" ? err.status : null
+      return { ok: code !== null, exitCode: code, notes: `baseline ${options.revision.slice(0, 8)} tests exited ${code} in disposable worktree` }
     }
   } catch (err) {
     return { ok: false, exitCode: null, notes: `baseline compare unavailable: ${err instanceof Error ? err.message : String(err)}` }
@@ -585,6 +555,3 @@ function runTestsInDisposableWorktree(options: {
     }
   }
 }
-
-// silence unused import in some bundlers
-void readFileSync

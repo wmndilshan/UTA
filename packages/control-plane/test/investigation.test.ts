@@ -15,6 +15,26 @@ describe("investigation engine", () => {
     root = materializeFixture("phase14")
   })
 
+  it("does not manufacture a suite failure when a project has no tests", async () => {
+    const report = await runFailureInvestigation({
+      workspaceRoot: tempDir("uta-empty"), stateDir: tempDir(), objective: "Investigate test results",
+    })
+    expect(report.status).toBe("partial")
+    expect(report.testReport).toBeUndefined()
+    expect(report.summary).toContain("suite not run")
+    expect(report.failures).toEqual([])
+    expect(report.hypotheses).toEqual([])
+    expect(report.regressions).toEqual([])
+  })
+
+  it("returns a blocked report when discovery consumes the step budget", async () => {
+    const report = await runFailureInvestigation({
+      workspaceRoot: tempDir(), stateDir: tempDir(), objective: "Investigate", budget: { maxSteps: 2 },
+    })
+    expect(report.status).toBe("investigation_blocked")
+    expect(report.failures).toEqual([])
+  })
+
   it("ranks total.js as strong candidate for orderTotal failures", () => {
     const failure = normalizeTestOutput(
       "node",
@@ -44,6 +64,7 @@ describe("investigation engine", () => {
     expect(report.steps.some(s => s.tool === "memory_store")).toBe(true)
     expect(report.hypotheses.length).toBeGreaterThan(0)
     expect(report.regressions.length).toBeGreaterThan(0)
+    expect(report.regressions.some(reg => reg.verified && reg.redGreen?.defectiveFails)).toBe(true)
     expect(["defect_reproduced", "root_cause_probable", "root_cause_confirmed", "regression_generated", "regression_executed", "partial"]).toContain(report.status)
   }, 120_000)
 

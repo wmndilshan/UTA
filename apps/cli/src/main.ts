@@ -580,7 +580,8 @@ program.command("investigate")
       }
       console.log(`  report: ${join(runDir, "investigation-report.json")}`)
     }
-    process.exitCode = report.status === "investigation_blocked" ? 2 : report.failures.length ? 1 : 0
+    process.exitCode = report.status === "investigation_blocked" ? 2
+      : report.status === "partial" || report.failures.length || report.apiTesting?.findings.length ? 1 : 0
   })
 
 interface ApiCommandFlags {

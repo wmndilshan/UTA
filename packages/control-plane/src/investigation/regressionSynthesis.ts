@@ -1,6 +1,7 @@
-import { mkdirSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
-import type { NormalizedFailure } from "@uta/tools"
+import { mkdirSync, writeFileSync, readFileSync } from "node:fs"
+import { dirname, join, resolve } from "node:path"
+import { pathToFileURL } from "node:url"
+import { resolveInWorkspace, type NormalizedFailure } from "@uta/tools"
 import type { RegressionArtifact } from "./types"
 
 /**
@@ -27,7 +28,7 @@ export function synthesizeRegressionArtifacts(options: {
       const content = [
         `"""Regression for: ${failure.testName.replace(/"/g, "'")}"""`,
         `# category=${failure.category} signature=${failure.signature}`,
-        `# expected=${failure.expected ?? "?"} actual=${failure.actual ?? "?"}`,
+        `# expected=${JSON.stringify(failure.expected)} actual=${JSON.stringify(failure.actual)}`,
         `import pytest`,
         ``,
         `@pytest.mark.regression`,
@@ -35,10 +36,7 @@ export function synthesizeRegressionArtifacts(options: {
         `    """Reproduces observed failure; fill import with project module under test."""`,
         `    # Supporting evidence excerpt:`,
         `    # ${failure.rawExcerpt.split("\n")[0]?.slice(0, 120) ?? ""}`,
-        `    expected = ${JSON.stringify(failure.expected ?? "TODO")}`,
-        `    # Replace with real call once source confirmed:`,
-        `    actual = expected  # placeholder — investigation must replace before verified=true`,
-        `    assert actual == expected`,
+        `    pytest.skip("Regression requires a verified source binding")`,
         ``,
       ].join("\n")
       const abs = join(options.artifactDir, name)
@@ -57,21 +55,15 @@ export function synthesizeRegressionArtifacts(options: {
     const name = `regression_${i + 1}.test.js`
     const fn = options.functionName ?? guessFunction(failure)
     const content = [
-      `import assert from "node:assert/strict"`,
       `import { describe, it } from "node:test"`,
       `// Regression for: ${JSON.stringify(failure.testName)}`,
       `// signature=${failure.signature} category=${failure.category}`,
       `// sourceHints=${JSON.stringify(failure.sourceHints.slice(0, 3))}`,
       ``,
       `describe("regression:${failure.signature}", () => {`,
-      `  it("documents expected business outcome for ${fn}", () => {`,
+      `  it.skip(${JSON.stringify("Source binding required for " + fn)}, () => {`,
       `    // Expected from failing run: ${JSON.stringify(failure.expected ?? "unknown")}`,
       `    // Actual from failing run: ${JSON.stringify(failure.actual ?? "unknown")}`,
-      `    // Investigators should import the production symbol and assert the business contract.`,
-      `    const expected = ${literal(failure.expected) ?? "110"}`,
-      `    // Placeholder keeps the artifact executable as a documentation harness.`,
-      `    // When wired to the defective implementation this should fail for the intended reason.`,
-      `    assert.equal(expected, expected)`,
       `  })`,
       `})`,
       ``,
@@ -131,10 +123,30 @@ function guessFunction(failure: NormalizedFailure): string {
     ?? "subject"
 }
 
-function literal(value?: string): string | undefined {
-  if (value == null) return undefined
-  const n = Number(value)
-  if (Number.isFinite(n) && String(n) === value.trim()) return String(n)
-  if (/^['"].*['"]$/.test(value.trim())) return value.trim()
-  return JSON.stringify(value)
+/** Bind only direct, literal numeric assertions from the failing stack frame. */
+export function bindNumericAssertion(workspace: string, dir: string, failure: NormalizedFailure): RegressionArtifact | undefined {
+  for (const frame of failure.sourceHints) {
+    if (!frame.line || !/\.(test|spec)\.js$/.test(frame.file)) continue
+    const file = resolveInWorkspace(workspace, frame.file)
+    if (!file.ok) continue
+    let source: string
+    try { source = readFileSync(file.path, "utf8") } catch { continue }
+    const line = source.split(/\r?\n/)[frame.line - 1]?.trim()
+    const call = line?.match(/^assert\.(?:equal|strictEqual)\(([a-zA-Z_]\w*)\(([^()]*)\),\s*(-?\d+(?:\.\d+)?)\);?$/)
+    if (!call) continue
+    const args = call[2]!.split(",").map(value => value.trim())
+    if (!args.every(value => /^-?\d+(?:\.\d+)?$/.test(value) && Number.isFinite(Number(value)))) continue
+    const expected = Number(call[3])
+    if (!Number.isFinite(expected) || (failure.expected !== undefined && Number(failure.expected) !== expected)) continue
+    const imports = source.matchAll(/^import\s*\{\s*(\w+)\s*\}\s*from\s*["'](\.\.?\/[\w./-]+\.js)["'];?\s*$/gm)
+    const binding = Array.from(imports).find(match => match[1] === call[1])
+    if (!binding) continue
+    const module = resolveInWorkspace(workspace, resolve(dirname(file.path), binding[2]!))
+    if (!module.ok) continue
+    return synthesizeNumericApiRegression({
+      artifactDir: dir, modulePath: pathToFileURL(module.path).href,
+      exportName: call[1]!, args: args.map(Number), expected, failure,
+    })
+  }
+  return undefined
 }
