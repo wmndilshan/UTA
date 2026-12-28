@@ -782,6 +782,11 @@ export async function runAutonomousTestingSession(
     log("info", `Quality gates read the screen ${gateScreen.app.location}`)
     const gated = admitGeneratedCases(generatedCases, gateOptions)
     log("info", `Quality gate: admitted=${gated.admitted.length} skipped=${gated.skipped.length}`)
+    // A collection case the gate left out is worth saying out loud: its targets were read from
+    // a live screen, so a skip names the gate's reason for not trusting them.
+    for (const skipped of gated.skipped.filter(item => generatedCases.find(testCase => testCase.key === item.key)?.tags.includes("collection"))) {
+      log("info", `Collection case [${skipped.key}] not admitted: ${skipped.reasons.join("; ")}`)
+    }
     // Generated cases the agent could not make runnable on the live UI. The feature was there to
     // test and no case reached it, so they are not "not applicable": the objective is not done.
     const ungroundedCaseKeys = gated.skipped
