@@ -381,7 +381,9 @@ export function startCollectionRun(options: CollectionRunOptions): CollectionRun
       records: recordsToVerify.length ? recordsToVerify : [record],
       openSteps: site.openSteps,
       detailContract: contract,
-      includeMultiRecord: recordsToVerify.length >= 2,
+      // A chain re-opens records after returning from a detail; in a list that is only shown
+      // after scrolling (a recycled Flutter list) the return lands at the top, not the record.
+      includeMultiRecord: recordsToVerify.length >= 2 && site.visit.scrolls === 0,
       includeFilter: true,
       filterQuery: searchQuery(site),
       collectionIndex: site.collectionIndex,

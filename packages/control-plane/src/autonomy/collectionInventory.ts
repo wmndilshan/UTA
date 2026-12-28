@@ -55,17 +55,23 @@ export function collectionSites(visits: ScreenVisit[]): CollectionSite[] {
   const sites: CollectionSite[] = []
   const byKey = new Map<string, CollectionSite>()
   for (const visit of visits) {
+    // A screen is its location and the route that led to it: a single-activity app (Flutter)
+    // keeps one location for every screen, and one list renders the same card layout on each.
+    const route = visit.path.map(hop => hop.label).join(">")
     discoverCollections(visit.observation.root).forEach((collection, index) => {
-      const key = `${visit.observation.app.location ?? ""}|${collectionKey(collection, index)}`
+      const key = `${visit.observation.app.location ?? ""}|${route}|${collectionKey(collection, index)}`
       const site: CollectionSite = {
         collectionKey: key,
         collection,
         collectionIndex: index,
         visit,
+        // Navigation entries only. A record in a recycled or lazy list that was revealed by
+        // scrolling is found again by the step's scroll-hunt on its label, from the list's top —
+        // replaying a number of scrolls would land on whatever card happens to be in view.
         openSteps: visit.path.map(hop => ({
           action: `Open "${hop.label}"`,
-          do: { type: "tap", target: hop.query },
-          expect: [{ kind: "appInForeground" }],
+          do: { type: "tap" as const, target: hop.query },
+          expect: [{ kind: "appInForeground" as const }],
         })),
       }
       const previous = byKey.get(key)

@@ -94,6 +94,8 @@ const MOBILE_SECTION_NAV =
 const ACTION_VERB_BUTTON =
   /\b(save|submit|delete|create|add|buy|pay|confirm|update|remove|send|compute|load|trigger|login|sign[ -]?in)\b/i
 const NAV_TEST_ID = /(^|[_/:.-])(nav|tab|menu|section)([_/:.-]|$)/i
+/** Controls that open a menu or share sheet rather than a screen: tapping them does nothing to navigate. */
+const OVERFLOW_CONTROL = /^(more options|more|overflow|open menu|close menu|close|dismiss|share)$/i
 
 /**
  * Buttons that are a way around rather than an action, whatever language they are in: a run of
@@ -168,6 +170,7 @@ function navCandidates(obs: Observation): { node: UiNode; label: string }[] {
     // Skip destructive / submit / primary action buttons (keep Back out of forward nav)
     if (ACTION_VERB_BUTTON.test(label) && node.role === "button") continue
     if (/^back$/i.test(label)) continue
+    if (OVERFLOW_CONTROL.test(label)) continue
     if (!node.clickable && !isNavRole) continue
     seen.add(key)
     out.push({ node, label })
@@ -326,9 +329,18 @@ export async function discoverMultiScreenApplication(
     visits.push({ observation, path: [...trail], scrolls })
     if (!routeOf.has(observation.signature)) routeOf.set(observation.signature, [...trail])
   }
-  const reveal = async (observation: Observation): Promise<void> => {
-    if (options.revealLazyLists === false) return
-    for (const step of await revealLazyList(options.driver, observation, log)) visit(step.observation, step.scrolls)
+  /**
+   * Scrolls a lazy list into view. Returns the latest observation: scrolling replaces the
+   * snapshot, so the screen as last seen is what subsequent taps must be resolved against.
+   */
+  const reveal = async (observation: Observation): Promise<Observation> => {
+    if (options.revealLazyLists === false) return observation
+    let latest = observation
+    for (const step of await revealLazyList(options.driver, observation, log)) {
+      visit(step.observation, step.scrolls)
+      latest = step.observation
+    }
+    return latest
   }
 
   let current = await settledObservation(options.driver, await options.driver.observe())
@@ -354,7 +366,7 @@ export async function discoverMultiScreenApplication(
 
   recordScreen(current, "launch")
   log(`Multi-screen discovery start: ${screenTitle(current)}`)
-  await reveal(current)
+  current = await reveal(current)
 
   while (screens.length < maxScreens && actionsUsed < maxActions) {
     const candidates = prioritize(navCandidates(current), visitedNavLabels, preferLabels)
@@ -423,7 +435,7 @@ export async function discoverMultiScreenApplication(
     trail = [...trail, hop]
     visit(current)
     recordScreen(current, next.label)
-    await reveal(current)
+    current = await reveal(current)
   }
 
   const discovery = discoverFeatures(observations)

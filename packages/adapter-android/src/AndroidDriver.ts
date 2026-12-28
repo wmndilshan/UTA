@@ -237,13 +237,23 @@ export class AndroidDriver implements DeviceDriver {
   /**
    * Waits until the target application is in front — or something else is (another package's
    * interstitial, the launcher) or the bounded time is up. A cold start can show the launcher
-   * for a moment; a fixed sleep either wastes time or looks too early.
+   * for a moment, and some devices show an advertisement of another package on top of the app;
+   * that one is dismissed once with Back, as a person would. A browser-less device that keeps
+   * another package in front is reported as it is.
    */
   private async waitForForeground(timeoutMs = this.options.foregroundTimeoutMs ?? 8_000): Promise<void> {
-    const deadline = Date.now() + timeoutMs
+    const started = Date.now()
+    const deadline = started + timeoutMs
+    let dismissedForeign = false
     for (;;) {
       const state = await this.appState().catch(() => undefined)
       if (!state || state.foreground || state.blocker) return
+      const location = state.location ?? ""
+      const foreign = Boolean(location) && !location.startsWith(`${this.target.packageName}/`)
+      if (foreign && !dismissedForeign && Date.now() - started > 1_200) {
+        dismissedForeign = true
+        await this.client.shell(["input", "keyevent", String(KEYCODES.back)]).catch(() => undefined)
+      }
       if (Date.now() >= deadline) return
       await sleep(300)
     }
