@@ -1,4 +1,5 @@
 import {
+  discoverCollections,
   flatten,
   isInteractive,
   labelOf,
@@ -400,6 +401,71 @@ export function discoverFeatures(
             isHypothesis: false,
           }
         )
+      }
+    }
+  }
+
+  // 1b. Collections of records, read from structure alone. A table, list or card group is a
+  // feature whatever language its labels are in, and so is the way from a record to its detail.
+  for (const obs of obsList) {
+    const screenName = obs.app.title || obs.app.location || "MainScreen"
+    for (const [position, collection] of discoverCollections(obs.root).entries()) {
+      const key = `${screenName}-collection-${position}`
+      if (seenFeatureKeys.has(key)) continue
+      seenFeatureKeys.add(key)
+      const identified = collection.records.filter(record => record.ambiguity === "none")
+      const by = [...new Set(identified.map(record => record.identity))].join(", ") || "nothing observed"
+      const feat: DiscoveredFeature = {
+        id: `feat-collection-${features.length + 1}`,
+        name: collection.label ? `Record collection "${collection.label}"` : `Record collection (${collection.kind})`,
+        category: "tables",
+        screen: screenName,
+        confidence: collection.confidence,
+        verified: true,
+        provenance: "observed",
+        elementIds: collection.records.slice(0, 10).map(record => record.nodeId),
+        description:
+          `${collection.kind} with ${collection.records.length} record(s) on screen, ${identified.length} identifiable by ${by}` +
+          `${collection.virtualized ? "; only a window of it is rendered" : ""}`,
+      }
+      features.push(feat)
+      objectives.push({
+        id: `obj-${feat.id}-open`,
+        featureId: feat.id,
+        title: "Open identified records and verify each detail shows the record",
+        category: "positive",
+        priority: "high",
+        preconditions: [],
+        expectedBehavior: "The detail shows the record's title and the listing values it repeats",
+        isHypothesis: false,
+      })
+      const ways = [...new Set(collection.records.flatMap(record => (record.open ? [record.open.basis] : [])))]
+      if (ways.length > 0) {
+        features.push({
+          id: `feat-record-detail-${features.length + 1}`,
+          name: "Open a record's detail",
+          category: "navigation",
+          screen: screenName,
+          confidence: 0.9,
+          verified: false,
+          provenance: "observed",
+          elementIds: [...new Set(collection.records.flatMap(record => (record.open ? [record.open.nodeId] : [])))].slice(0, 10),
+          description: `${collection.records.filter(record => record.open).length} record(s) offer a read-only way to a detail (${ways.join(", ")})`,
+        })
+      }
+      const search = collection.filters.filter(filter => filter.kind === "search")
+      if (search.length > 0) {
+        features.push({
+          id: `feat-collection-search-${features.length + 1}`,
+          name: "Search within a collection",
+          category: "search_filter",
+          screen: screenName,
+          confidence: 0.9,
+          verified: false,
+          provenance: "observed",
+          elementIds: search.map(filter => filter.nodeId),
+          description: "A search field is on screen together with a collection of records",
+        })
       }
     }
   }

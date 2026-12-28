@@ -261,8 +261,10 @@ function titleCandidates(scan: RecordScan): string[] {
     push(primaryLabel(node))
   }
   for (const control of controls) if (naming.has(control.id)) push(primaryLabel(control))
-  push(segments.find(segment => !isPlaceholderValue(segment)))
+  // No structural name: a record's title is its longest value more often than its first
+  // (a bank code, a date and a status all come before the offer's name).
   push(longest(values))
+  push(segments.find(segment => !isPlaceholderValue(segment)))
   return out
 }
 

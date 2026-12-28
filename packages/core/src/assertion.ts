@@ -133,8 +133,10 @@ export function evaluateAssertion(assertion: Assertion, observation: Observation
     case "textContains": {
       const scope = assertion.query ? queryAll(root, assertion.query) : [root]
       if (scope.length === 0) return result("fail", `target container not found: ${describeQuery(assertion.query!)}`)
-      const text = scope.map(visibleText).join("\n").toLowerCase()
-      return text.includes(assertion.text.toLowerCase()) ? result("pass", `text contains "${assertion.text}"`) : result("fail", `text "${assertion.text}" not on screen`)
+      // Text that reads the same is the same, whatever its Unicode form or how it was wrapped.
+      const readable = (value: string): string => value.normalize("NFC").replace(/\s+/g, " ").toLowerCase()
+      const text = readable(scope.map(visibleText).join("\n"))
+      return text.includes(readable(assertion.text)) ? result("pass", `text contains "${assertion.text}"`) : result("fail", `text "${assertion.text}" not on screen`)
     }
     case "textEquals": {
       const resolved = resolveQuery(root, assertion.query)

@@ -30,6 +30,16 @@ export interface CaseQualityGateOptions {
   knowledge?: ApplicationKnowledgeModel
   allowDestructive?: boolean
   disposableEnv?: boolean
+  /**
+   * The screen a case's targets were read from, when it is not `observation`. A record in a
+   * table two navigations away is grounded there, not on the start screen.
+   */
+  grounding?: Observation
+}
+
+export interface AdmitOptions extends CaseQualityGateOptions {
+  /** Grounding screen per case; cases it does not name use `observation`. */
+  groundingFor?: (tc: TestCase) => Observation | undefined
 }
 
 function caseNeedsAuth(tc: TestCase): boolean {
@@ -81,19 +91,22 @@ function hasEditableForms(obs?: Observation, knowledge?: ApplicationKnowledgeMod
 function resolveStepTargets(tc: TestCase, obs?: Observation): { ok: boolean; missing: string[] } {
   if (!obs) return { ok: true, missing: [] }
   const missing: string[] = []
+  let targeted = 0
   for (const step of tc.steps) {
     const action = step.do as { type?: string; target?: Record<string, unknown> }
     if (!action?.target || typeof action.target !== "object") continue
     if ("elementId" in action.target || "snapshotId" in action.target) continue
     const q = action.target as { testId?: string; resourceId?: string; role?: string; name?: string; text?: string; hasText?: unknown }
     if (!q.testId && !q.resourceId && !q.role && !q.name && !q.text && !q.hasText) continue
+    targeted++
     const resolved = resolveQuery(obs.root, q as never)
     if (!resolved.ok) {
       missing.push(step.action || JSON.stringify(q))
     }
   }
-  // Soft: if majority resolve, still admit with warnings
-  return { ok: missing.length === 0 || missing.length < Math.max(1, Math.ceil(tc.steps.length / 2)), missing }
+  // Soft: when most targets resolve the case is admitted with a warning. Only steps that name an
+  // element count — a wait or a read has no target and says nothing about grounding.
+  return { ok: missing.length === 0 || missing.length < Math.max(1, Math.ceil(targeted / 2)), missing }
 }
 
 /**
@@ -147,8 +160,8 @@ export function evaluateCaseQualityGate(
     reasons.push("Case skipped: no assertions or invariants")
   }
 
-  // Element resolution soft check
-  const resolved = resolveStepTargets(tc, options.observation)
+  // Element resolution soft check, on the screen the case was built from.
+  const resolved = resolveStepTargets(tc, options.grounding ?? options.observation)
   if (!resolved.ok) {
     checks.elementResolution = false
     reasons.push(`Element resolution weak: ${resolved.missing.slice(0, 3).join("; ")}`)
@@ -157,7 +170,7 @@ export function evaluateCaseQualityGate(
   // Hard-skip speculative role/text cases that cannot resolve on the live UI.
   // Grounded cases (testId/resourceId) are allowed through even if the hub
   // observation is a different screen — launch+nav steps will reach them.
-  if (options.observation && !resolved.ok) {
+  if ((options.grounding || options.observation) && !resolved.ok) {
     const hasStableId = tc.steps.some(s => {
       const t = (s.do as { target?: Record<string, unknown> } | undefined)?.target
       return Boolean(t && (t.testId || t.resourceId || t.elementId || t.snapshotId))
@@ -192,13 +205,15 @@ export function evaluateCaseQualityGate(
 
 export function admitGeneratedCases(
   cases: TestCase[],
-  options: CaseQualityGateOptions = {},
+  options: AdmitOptions = {},
 ): { admitted: TestCase[]; skipped: Array<{ key: string; reasons: string[] }>; reports: CaseQualityGateResult[] } {
   const admitted: TestCase[] = []
   const skipped: Array<{ key: string; reasons: string[] }> = []
   const reports: CaseQualityGateResult[] = []
+  const { groundingFor, ...rest } = options
   for (const tc of cases) {
-    const report = evaluateCaseQualityGate(tc, options)
+    const grounding = groundingFor?.(tc)
+    const report = evaluateCaseQualityGate(tc, grounding ? { ...rest, grounding } : rest)
     reports.push(report)
     if (report.decision === "admit") admitted.push(tc)
     else skipped.push({ key: tc.key, reasons: report.reasons })

@@ -95,10 +95,13 @@ export function scoreCaseForObjective(tc: TestCase, parsed: ParsedObjective): nu
   if (parsed.kinds.includes("verify_business_rule") && (tc.tags.includes("persistence") || tc.tags.includes("arithmetic"))) {
     score += 20
   }
+  // Opening records and verifying their details is what an objective that names records is about.
+  if (parsed.kinds.includes("inspect_collection") && tc.tags.includes("collection")) score += 40
   const weakRoleOnly = tc.steps.every(s => {
     const t = (s.do as { target?: Record<string, unknown> } | undefined)?.target
     if (!t || typeof t !== "object") return false
-    return Boolean(t.role) && !t.testId && !t.resourceId && !t.name && !t.text
+    // A record named by values it shows (hasText) is as grounded as one named by its label.
+    return Boolean(t.role) && !t.testId && !t.resourceId && !t.name && !t.text && !t.hasText
   })
   if (weakRoleOnly) score -= 40
   // Prefer shorter cases slightly when scores tie — more verified work per minute.

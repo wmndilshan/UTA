@@ -73,6 +73,7 @@ export {
   admitGeneratedCases,
   type CaseQualityGateResult,
   type CaseQualityGateOptions,
+  type AdmitOptions,
   type GateDecision,
 } from "./caseQualityGate"
 export {
@@ -81,3 +82,13 @@ export {
   openScreenStep,
   type ObservationGroundedOptions,
 } from "./observationGroundedGenerator"
+export {
+  generateCollectionCases,
+  collectionKey,
+  type CollectionCaseOptions,
+  type CollectionCasePlan,
+  type CollectionCaseResult,
+  type CollectionCaseKind,
+  type DetailContract,
+  type PlannedRecord,
+} from "./collectionCaseGenerator"
