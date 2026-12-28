@@ -4,9 +4,9 @@ import { beforeAll, describe, expect, it } from "vitest"
 import { tempDir } from "../../../packages/tools/test/tempDir"
 import { loadDataset, verifyDataset } from "./dataset"
 import { isolationViolations } from "./isolation"
-import { applicationIds, buildVariant, EVALUATOR_DIR, injectionManifest, listFiles, PHASE19_ROOT, REPO_ROOT, sourceDir, variantsOf } from "./variants"
+import { applicationIds, buildVariant, EVALUATOR_DIR, injectionManifest, listFiles, BENCHMARK_ROOT, REPO_ROOT, sourceDir, variantsOf } from "./variants"
 
-describe("Phase 19 evaluation dataset", () => {
+describe("Controlled defect benchmark dataset", () => {
   let variantRoot = ""
   beforeAll(() => {
     variantRoot = tempDir("uta-eval-variants-")
@@ -73,7 +73,7 @@ describe("Phase 19 evaluation dataset", () => {
 
   it("fails when an application leaks evaluator material", () => {
     const planted = tempDir("uta-eval-planted-")
-    cpSync(join(PHASE19_ROOT, "apps"), join(planted, "apps"), { recursive: true })
+    cpSync(join(BENCHMARK_ROOT, "apps"), join(planted, "apps"), { recursive: true })
     cpSync(EVALUATOR_DIR, join(planted, "evaluator"), { recursive: true })
     expect(isolationViolations(tempDir("uta-eval-planted-variants-"), planted, REPO_ROOT)).toEqual([])
 

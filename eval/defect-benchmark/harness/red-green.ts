@@ -5,7 +5,7 @@
  * on the healthy one (GREEN). A run that fails for any other reason is recorded as
  * INFRASTRUCTURE and never counted as RED.
  *
- *   node --liftoff-only --import tsx eval/phase19/harness/red-green.ts <caseId> <trialIndex> [--label <name>]
+ *   node --liftoff-only --import tsx eval/defect-benchmark/harness/red-green.ts <caseId> <trialIndex> [--label <name>]
  *
  * Web scripts (exported Playwright specs) are run by the Playwright test runner; API scripts
  * (recorded probe replays) by Node's test runner.
@@ -21,7 +21,7 @@ import { buildVariant, REPO_ROOT } from "./variants"
 import { startAutServer } from "./servers"
 
 const run = promisify(execFile)
-const OUT_ROOT = resolve(REPO_ROOT, ".runs/phase19/red-green")
+const OUT_ROOT = resolve(REPO_ROOT, ".runs/defect-benchmark/red-green")
 
 /** A failure that says nothing about the application: the server was not there, a module or browser was missing. */
 const INFRASTRUCTURE = /ECONNREFUSED|ERR_CONNECTION_REFUSED|net::ERR_(?!FAILED\b)|Cannot find module|browserType\.launch|Executable doesn't exist|fetch failed/i
@@ -67,7 +67,7 @@ function errorMessages(node: unknown, found: string[] = []): string {
 
 /** The regression scripts a trial left behind, as the trial left them. */
 export function regressionArtifactsOf(caseId: string, trialIndex: number): Array<{ name: string; content: string; kind: "web" | "api"; title: string }> {
-  const dir = resolve(REPO_ROOT, ".runs/phase19/trials", `${caseId}--t${trialIndex}--cli`)
+  const dir = resolve(REPO_ROOT, ".runs/defect-benchmark/trials", `${caseId}--t${trialIndex}--cli`)
   const out: Array<{ name: string; content: string; kind: "web" | "api"; title: string }> = []
   const webReport = join(dir, "autonomous-report.json")
   if (existsSync(webReport)) {
@@ -95,7 +95,7 @@ function playwrightRunner(): { cli: string; modules: string } {
 }
 
 async function execute(script: { name: string; content: string; kind: "web" | "api" }, variant: string, baseUrl: string): Promise<Omit<RegressionRun, "script" | "sha256" | "variant">> {
-  const scratch = mkdtempSync(join(tmpdir(), "uta-phase19-regression-"))
+  const scratch = mkdtempSync(join(tmpdir(), "uta-benchmark-regression-"))
   const started = Date.now()
   try {
     const file = join(scratch, script.kind === "web" ? "regression.spec.ts" : script.name)
@@ -135,7 +135,7 @@ async function execute(script: { name: string; content: string; kind: "web" | "a
 }
 
 export async function runRedGreen(caseId: string, trialIndex: number, label: string): Promise<{ caseId: string; runs: RegressionRun[] }> {
-  const dataset = JSON.parse(readFileSync(resolve(REPO_ROOT, "eval/phase19/dataset.json"), "utf8")) as { cases: Array<{ caseId: string; applicationId: string; variant: string }> }
+  const dataset = JSON.parse(readFileSync(resolve(REPO_ROOT, "eval/defect-benchmark/dataset.json"), "utf8")) as { cases: Array<{ caseId: string; applicationId: string; variant: string }> }
   const evaluationCase = dataset.cases.find(candidate => candidate.caseId === caseId)
   if (!evaluationCase) throw new Error(`unknown case ${caseId}`)
   const appId = evaluationCase.applicationId
@@ -149,7 +149,7 @@ export async function runRedGreen(caseId: string, trialIndex: number, label: str
     writeFileSync(preserved, script.content)
     // A fresh application for every run, so one script's writes cannot colour another's outcome.
     for (const variant of ["defective", "healthy"] as const) {
-      const built = buildVariant(appId, variant, join(REPO_ROOT, ".runs/phase19/variants-tmp"))
+      const built = buildVariant(appId, variant, join(REPO_ROOT, ".runs/defect-benchmark/variants-tmp"))
       const server = await startAutServer(applicationIdOf(appId), built.dir, { latencyMs: 250 })
       try {
         const outcome = await execute(script, variant, server.baseUrl)
@@ -178,7 +178,7 @@ function markdown(caseId: string, runs: RegressionRun[]): string {
   return lines.join("\n") + "\n"
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === resolve(REPO_ROOT, "eval/phase19/harness/red-green.ts")) {
+if (process.argv[1] && resolve(process.argv[1]) === resolve(REPO_ROOT, "eval/defect-benchmark/harness/red-green.ts")) {
   const [caseId, trialArg, ...rest] = process.argv.slice(2)
   const labelAt = rest.indexOf("--label")
   if (!caseId || !trialArg) {

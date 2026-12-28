@@ -7,7 +7,7 @@
  * prediction list. A web case is an autonomous session (`autonomous-test`); an API case is the
  * public API-testing entry point (`investigate --url --api-mutations`) over the built source.
  *
- *   node --liftoff-only --import tsx eval/phase19/harness/run-trial.ts <caseId> <trialIndex> [--entry mcp]
+ *   node --liftoff-only --import tsx eval/defect-benchmark/harness/run-trial.ts <caseId> <trialIndex> [--entry mcp]
  *
  * `--entry mcp` runs the same case through the public MCP server over real stdio instead of the
  * CLI, so the two public entry points can be compared on equal terms.
@@ -25,7 +25,7 @@ import { applicationIdOf, withAutServer } from "./types"
 import { buildVariant, REPO_ROOT, treeDigest } from "./variants"
 import { callToolOverStdio, mcpServerCommand } from "./mcpClient"
 
-const EVIDENCE_ROOT = resolve(REPO_ROOT, ".runs/phase19/trials")
+const EVIDENCE_ROOT = resolve(REPO_ROOT, ".runs/defect-benchmark/trials")
 
 export interface TrialRecord {
   trialId: string
@@ -138,7 +138,7 @@ function trialEnv(evidenceDir: string, stateDir: string, runsDir: string): NodeJ
  * it: UTA gives its child processes a whitelist-only environment.)
  */
 function relocateWorkspace(built: { dir: string; digest: string }): { dir: string; remove: () => void } {
-  const parent = mkdtempSync(join(tmpdir(), "uta-phase19-api-"))
+  const parent = mkdtempSync(join(tmpdir(), "uta-benchmark-api-"))
   const remove = () => rmSync(parent, { recursive: true, force: true })
   try {
     const dir = join(parent, "workspace")
@@ -180,7 +180,7 @@ function cliCommand(
 export async function runTrial(caseId: string, trialIndex: number, options: { entry?: "cli" | "mcp"; timeoutMs?: number } = {}): Promise<TrialOutcome> {
   const entry = options.entry ?? "cli"
   const dataset = loadDataset()
-  const problems = verifyDataset(join(REPO_ROOT, ".runs/phase19/variants-tmp"))
+  const problems = verifyDataset(join(REPO_ROOT, ".runs/defect-benchmark/variants-tmp"))
   if (problems.length) throw new Error(`dataset is not at its frozen state:\n  ${problems.join("\n  ")}`)
 
   const evaluationCase = dataset.cases.find(candidate => candidate.caseId === caseId)
@@ -195,8 +195,8 @@ export async function runTrial(caseId: string, trialIndex: number, options: { en
   mkdirSync(stateDir, { recursive: true })
   mkdirSync(runsDir, { recursive: true })
 
-  const built = buildVariant(evaluationCase.applicationId, evaluationCase.variant, join(REPO_ROOT, ".runs/phase19/variants-tmp"))
-  const isolation = isolationViolations(join(REPO_ROOT, ".runs/phase19/variants-tmp"))
+  const built = buildVariant(evaluationCase.applicationId, evaluationCase.variant, join(REPO_ROOT, ".runs/defect-benchmark/variants-tmp"))
+  const isolation = isolationViolations(join(REPO_ROOT, ".runs/defect-benchmark/variants-tmp"))
   if (isolation.length) throw new Error(`evaluator material is reachable:\n  ${isolation.join("\n  ")}`)
 
   const utaSourceDigest = utaSourceTreeDigest()

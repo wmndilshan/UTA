@@ -62,7 +62,7 @@ export async function callToolOverStdio(call: McpToolCall): Promise<McpToolOutco
   transport.stderr.on("data", (chunk: Buffer) => {
     stderr += chunk.toString()
   })
-  const client = new Client({ name: "uta-phase19-evaluation", version: "1.0.0" }, { capabilities: {} })
+  const client = new Client({ name: "uta-defect-benchmark", version: "1.0.0" }, { capabilities: {} })
   let timer: NodeJS.Timeout | undefined
   let timedOut = false
   try {

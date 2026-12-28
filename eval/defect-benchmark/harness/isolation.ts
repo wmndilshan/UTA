@@ -2,12 +2,12 @@
  * Keeps the evaluator's answers out of everything the agent under test can reach.
  *
  * The labels, the reference specifications, the injection manifests and the oracles live
- * under `eval/phase19/evaluator/`. The agent is only ever given a built variant of an
+ * under `eval/defect-benchmark/evaluator/`. The agent is only ever given a built variant of an
  * application (for the web app: only what its server serves). These checks keep that true.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join, resolve } from "node:path"
-import { applicationIds, buildVariant, groundTruth, injectionManifest, listFiles, PHASE19_ROOT, sourceDir, variantsOf } from "./variants"
+import { applicationIds, buildVariant, groundTruth, injectionManifest, listFiles, BENCHMARK_ROOT, sourceDir, variantsOf } from "./variants"
 
 /** Words that would tell a reader of an application that it is an evaluation artefact. */
 export const EVALUATOR_ONLY = /\b(?:injected|injection|ground[ _-]?truth|defect[ _-]?id|defectId|evaluator|benchmark)\b/i
@@ -28,7 +28,7 @@ export function productionSources(repoRoot: string): string[] {
 }
 
 /** Every isolation violation found; empty means the evaluator's answers are out of reach. */
-export function isolationViolations(variantRoot: string, root: string = PHASE19_ROOT, repoRoot: string = resolve(root, "..", "..")): string[] {
+export function isolationViolations(variantRoot: string, root: string = BENCHMARK_ROOT, repoRoot: string = resolve(root, "..", "..")): string[] {
   const problems: string[] = []
   for (const appId of applicationIds) {
     const labelled = new Set(groundTruth(appId, root).defects.map(defect => defect.defectId))
@@ -53,7 +53,7 @@ export function isolationViolations(variantRoot: string, root: string = PHASE19_
 
   // UTA's own code never points at the evaluation.
   for (const path of productionSources(repoRoot)) {
-    if (readFileSync(path, "utf8").includes("eval/phase19")) problems.push(`production source references the evaluation: ${path.slice(repoRoot.length + 1)}`)
+    if (readFileSync(path, "utf8").includes("eval/defect-benchmark")) problems.push(`production source references the evaluation: ${path.slice(repoRoot.length + 1)}`)
   }
   return problems
 }

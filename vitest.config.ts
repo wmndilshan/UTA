@@ -35,7 +35,7 @@ export function suite(include: string[], options: { exclude?: string[]; offline?
   })
 }
 
-export default suite(["packages/*/test/**/*.test.ts", "apps/*/test/**/*.test.ts", "eval/phase19/harness/**/*.test.ts"], {
+export default suite(["packages/*/test/**/*.test.ts", "apps/*/test/**/*.test.ts", "eval/defect-benchmark/harness/**/*.test.ts"], {
   exclude: [
     // Opt-in suites only: paid LLM calls and ground-truth benchmarks.
     "**/*.live.test.ts",

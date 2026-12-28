@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest"
 import { lendLogDefectProbes, lendLogReferenceChecks } from "../evaluator/oracle/web-lendlog.mjs"
 import type { ChromiumLauncher, LendLogDefectProbe, LendLogReferenceCheck, ProbeResult } from "../evaluator/oracle/web-lendlog.mjs"
 import { tempDir } from "../../../packages/tools/test/tempDir"
-import { PHASE19_ROOT, buildVariant, groundTruth, injectionManifest } from "./variants"
+import { BENCHMARK_ROOT, buildVariant, groundTruth, injectionManifest } from "./variants"
 import { startAutServer } from "./servers"
 import { withAutServer } from "./types"
 
@@ -14,7 +14,7 @@ import { withAutServer } from "./types"
  * Each probe gets its own freshly seeded server.
  */
 const APP = "web-lendlog"
-const REPO_ROOT = join(PHASE19_ROOT, "..", "..")
+const REPO_ROOT = join(BENCHMARK_ROOT, "..", "..")
 const labelled = injectionManifest(APP).defects.map(defect => defect.defectId)
 const probes: LendLogDefectProbe[] = lendLogDefectProbes()
 const checks: LendLogReferenceCheck[] = lendLogReferenceChecks()

@@ -5,7 +5,7 @@ import { detectDefectsInTransition } from "../src/defects/defectDiscovery"
 import { Action, emptySignals, type Observation, type UiNode } from "@uta/core"
 
 /**
- * Regressions for defects the Phase 19 evaluation found in real runs of the deterministic
+ * Regressions for defects the defect benchmark found in real runs of the deterministic
  * (keyless) agent. Each test names the behaviour a user saw that was wrong.
  */
 
@@ -32,7 +32,7 @@ const tile = (id: string, label: string, value: string): UiNode[] => [
 describe("objective parsing recognizes ordinary plurals", () => {
   const frozenObjective = "Explore this web application, test its important workflows, and report any defects you find."
 
-  it("the Phase 19 objective asks to test workflows and report defects, and is understood that way", () => {
+  it("the benchmark objective asks to test workflows and report defects, and is understood that way", () => {
     const parsed = parseObjective(frozenObjective)
     expect(parsed.kinds).toEqual(expect.arrayContaining(["explore", "test_workflow", "find_defects"]))
     expect(parsed.subgoals.map(subgoal => subgoal.id)).toEqual(expect.arrayContaining(["explore-screens", "execute-workflows", "detect-defects"]))
@@ -82,7 +82,7 @@ describe("the automatic sort oracle judges only a column declared sorted", () =>
   const sortOracles = (observation: Observation) => runBusinessOracles({ observation }).filter(result => result.kind === "sort_order")
 
   it("does not accuse a dashboard of being unsorted because its four summary tiles differ", () => {
-    // A real Phase 19 run: the Dashboard's Active loans / Overdue loans / Members / Tools tiles
+    // A real benchmark run: the Dashboard's Active loans / Overdue loans / Members / Tools tiles
     // were read as a list that should ascend, and reported as a confirmed sorting defect.
     const dashboard = page([
       ...tile("active", "Active loans", "8"),
@@ -195,7 +195,7 @@ describe("a control that leads to the page it is on is not a dead control", () =
   const tapBrand = Action.parse({ type: "tap", target: { snapshotId: "s1", elementId: "brand" } })
 
   it("reports nothing when tapping a link to the current page leaves the screen unchanged", () => {
-    // A real Phase 19 run: the cases "Navigate to LendLog" and "Navigate to Dashboard" tapped two
+    // A real benchmark run: the cases "Navigate to LendLog" and "Navigate to Dashboard" tapped two
     // links back to the dashboard the agent was already on, and each was reported as a confirmed
     // no-op button — on the healthy application as well as the defective one.
     const defects = detectDefectsInTransition({ action: tapBrand, preObs: screen(base), postObs: screen(base) })
@@ -226,7 +226,7 @@ describe("a control is only dead when nothing at all changed", () => {
   const tapAdd = Action.parse({ type: "tap", target: { snapshotId: "s1", elementId: "add" } })
 
   it("does not report a control that added a row or showed a message", () => {
-    // A real Phase 19 run: the application rejected the submission with a visible message, and
+    // A real benchmark run: the application rejected the submission with a visible message, and
     // the control was still reported as having "produced zero UI or state change", because the
     // comparison ignored everything that is not a control or a heading.
     expect(detectDefectsInTransition({ action: tapAdd, preObs: screen(["Chisel set"]), postObs: screen(["Chisel set", "ITEM-6443"]) })).toEqual([])

@@ -1,5 +1,5 @@
 {
-  "datasetId": "uta-phase19-controlled-seeded",
+  "datasetId": "uta-controlled-defect-benchmark",
   "version": "1.0.0",
   "frozenAt": "2026-12-23T15:26:35.859Z",
   "frozenInputs": {

@@ -3,7 +3,7 @@
  * never inside the agent's reach. The only scoring code is packages/adapter-web/test/
  * defectScorer.ts; this file just adapts what UTA recorded into the scorer's input.
  *
- *   node --liftoff-only --import tsx eval/phase19/harness/score.ts [--label before-fix|after-fix]
+ *   node --liftoff-only --import tsx eval/defect-benchmark/harness/score.ts [--label before-fix|after-fix]
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
 import { join, relative, resolve } from "node:path"
@@ -16,13 +16,13 @@ import {
   type ScoredPrediction,
 } from "../../../packages/adapter-web/test/defectScorer"
 import { datasetDigest, loadDataset, verifyDataset } from "./dataset"
-import { groundTruth, PHASE19_ROOT, REPO_ROOT, type LabelledDefect } from "./variants"
+import { groundTruth, BENCHMARK_ROOT, REPO_ROOT, type LabelledDefect } from "./variants"
 import type { TrialRecord } from "./run-trial"
 
-const TRIALS_ROOT = resolve(REPO_ROOT, ".runs/phase19/trials")
-/** Trials whose source snapshot predates the Phase 19 fixes, kept apart from the after-fix runs. */
-const BEFORE_FIX_TRIALS_ROOT = resolve(REPO_ROOT, ".runs/phase19/trials-before-fix")
-const VARIANTS_TMP = resolve(REPO_ROOT, ".runs/phase19/variants-tmp")
+const TRIALS_ROOT = resolve(REPO_ROOT, ".runs/defect-benchmark/trials")
+/** Trials whose source snapshot predates the benchmark fixes, kept apart from the after-fix runs. */
+const BEFORE_FIX_TRIALS_ROOT = resolve(REPO_ROOT, ".runs/defect-benchmark/trials-before-fix")
+const VARIANTS_TMP = resolve(REPO_ROOT, ".runs/defect-benchmark/variants-tmp")
 
 /** A labelled defect in the scorer's shape: class, aliases and the location constraint. */
 export function toScoredLabel(defect: LabelledDefect): ScoredGroundTruthDefect {
@@ -138,7 +138,7 @@ function markdown(caseScores: CaseScore[]): string {
   return lines.join("\n")
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === resolve(PHASE19_ROOT, "harness", "score.ts")) {
+if (process.argv[1] && resolve(process.argv[1]) === resolve(BENCHMARK_ROOT, "harness", "score.ts")) {
   const labelIndex = process.argv.indexOf("--label")
   const label = labelIndex >= 0 ? (process.argv[labelIndex + 1] ?? "unlabelled") : "unlabelled"
   const problems = verifyDataset(VARIANTS_TMP)
@@ -151,11 +151,11 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(PHASE19_ROOT, "harne
   // Trials from two different source snapshots are never pooled into one score.
   const trialsRoot = label === "before-fix" ? BEFORE_FIX_TRIALS_ROOT : TRIALS_ROOT
   const caseScores = dataset.cases.map(testCase => scoreCase(testCase.caseId, { trialsRoot }))
-  const outDir = resolve(REPO_ROOT, ".runs/phase19/scores", label)
+  const outDir = resolve(REPO_ROOT, ".runs/defect-benchmark/scores", label)
   mkdirSync(outDir, { recursive: true })
   writeFileSync(join(outDir, "scores.json"), `${JSON.stringify({ label, generatedAt: new Date().toISOString(), datasetDigest: datasetDigest(), cases: caseScores }, null, 2)}\n`)
   const text = [
-    `# Phase 19 scores — ${label}`,
+    `# Defect benchmark scores — ${label}`,
     "",
     `trials: ${relative(REPO_ROOT, trialsRoot)}`,
     `dataset digest: ${datasetDigest()} (frozen ${dataset.frozenAt})`,

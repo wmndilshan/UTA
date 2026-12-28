@@ -2,12 +2,12 @@
  * Defect-level scoring of predicted findings against independent ground truth.
  *
  * Used by the ground-truth benchmarks (seededGroundTruth and holdoutGroundTruth.benchmark.test.ts) and by the
- * Phase 19 evaluation harness. The scorer never fabricates labels: it only compares findings
+ * Controlled defect benchmark harness. The scorer never fabricates labels: it only compares findings
  * the agent produced against the labels an authored ground-truth file provides. Ground truth
  * is read only after discovery has finished and never reaches the discovery or driver path
  * (groundTruthIsolation.test.ts).
  *
- * Identity of a prediction (see eval/phase19/dataset.json evaluationRules):
+ * Identity of a prediction (see eval/defect-benchmark/dataset.json evaluationRules):
  * - Class: the prediction's kind equals the label's kind or one of its aliases, or the one
  *   lenient rule applies (a `filter_inaccuracy` prediction may stand for a label whose kind
  *   contains `inaccuracy`).

@@ -1,12 +1,12 @@
 /**
- * The dataset manifest (`eval/phase19/dataset.json`): what is evaluated, how, and a freeze of
+ * The dataset manifest (`eval/defect-benchmark/dataset.json`): what is evaluated, how, and a freeze of
  * every input so a label, an application source or an oracle cannot change after results exist
  * without `verifyDataset()` saying so.
  */
 import { createHash } from "node:crypto"
 import { readFileSync, writeFileSync } from "node:fs"
 import { join, relative } from "node:path"
-import { applicationIds, buildVariant, DATASET_FILE, EVALUATOR_DIR, listFiles, PHASE19_ROOT, sha256File, variantsOf } from "./variants"
+import { applicationIds, buildVariant, DATASET_FILE, EVALUATOR_DIR, listFiles, BENCHMARK_ROOT, sha256File, variantsOf } from "./variants"
 
 export interface EvaluationCase {
   caseId: string
@@ -61,7 +61,7 @@ export function loadDataset(): DatasetManifest {
 /** Every input whose change would alter the evaluation: application sources, labels, manifests, specs, oracles. */
 export function collectFreezeInputs(variantRoot: string): DatasetManifest["frozenInputs"] {
   const files = [
-    ...applicationIds.flatMap(appId => listFiles(join(PHASE19_ROOT, "apps", appId)).map(file => join("apps", appId, file))),
+    ...applicationIds.flatMap(appId => listFiles(join(BENCHMARK_ROOT, "apps", appId)).map(file => join("apps", appId, file))),
     ...listFiles(EVALUATOR_DIR).map(file => join("evaluator", file)),
   ]
   const variants = applicationIds.flatMap(appId =>
@@ -71,7 +71,7 @@ export function collectFreezeInputs(variantRoot: string): DatasetManifest["froze
     }),
   )
   return {
-    files: files.map(path => ({ path: relative(PHASE19_ROOT, path).split("\\").join("/"), sha256: sha256File(join(PHASE19_ROOT, path)) })),
+    files: files.map(path => ({ path: relative(BENCHMARK_ROOT, path).split("\\").join("/"), sha256: sha256File(join(BENCHMARK_ROOT, path)) })),
     variants,
   }
 }

@@ -10,7 +10,7 @@ import { synthesizePlaywrightFromFindings } from "../src/api/playwrightApiRegres
 import { tempDir } from "../../tools/test/tempDir"
 
 /**
- * Phase 19: the API tester against a small real API on loopback. Each defect class is switched on
+ * The API tester against a small real API on loopback. Each defect class is switched on
  * separately, so every probe is shown to stay quiet for correct behaviour and to report exactly
  * its own class — nothing else — for the defective one.
  */
@@ -90,7 +90,7 @@ const routes: Parameters<typeof generateApiTests>[0] = [
   { path: "/api/widgets", method: "POST", platform: "web", component: "create", file: "src/widgets.mjs", line: 3, dynamic: false },
   { path: "/api/widgets/:id/publish", method: "POST", platform: "web", component: "publish", file: "src/widgets.mjs", line: 4, dynamic: true },
 ]
-const ctx = { workspaceRoot: process.cwd(), stateDir: "/tmp/uta-phase19-api-probes" }
+const ctx = { workspaceRoot: process.cwd(), stateDir: "/tmp/uta-api-probes-test" }
 
 async function probe(baseUrl: string): Promise<ApiTestResult[]> {
   const cases = generateApiTests(routes, { includeMutations: true })
