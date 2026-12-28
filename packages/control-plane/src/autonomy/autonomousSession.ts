@@ -64,6 +64,8 @@ import {
 import { writeVerifiedRecordsCsv, type VerifiedRecord } from "./collectionWorkflow"
 import { collectionSites, type CollectionSite, type ScreenVisit } from "./collectionInventory"
 import { startCollectionRun, type CollectionFailure, type CollectionOutcome, type CollectionRun } from "./collectionVerification"
+import { enumerateCollection, mergeEnumeratedRecords, shouldEnumerate } from "./collectionEnumeration"
+import { withReadOnlyGuard } from "../readOnlyGuard"
 import {
   evaluateObjectiveCompletion,
   parseObjective,
@@ -166,6 +168,10 @@ export interface CollectionProgressReport {
   selected?: number
   /** Listing values asserted on details and found there. */
   fieldsAsserted?: number
+  /** Records whose detail showed at least one listing value that was asserted and found. */
+  fieldVerified?: number
+  /** Records verified by name only, because the destination repeated no listing value. */
+  nameOnlyVerified?: number
   /** What was found and what became of each record, per collection. */
   collections?: CollectionOutcome[]
 }
@@ -333,7 +339,8 @@ export async function runAutonomousTestingSession(
   const sessionId = randomUUID()
   const startedAt = new Date().toISOString()
   const startTime = Date.now()
-  const { driver, appId } = options
+  const appId = options.appId
+  let driver = options.driver
   const artifactDir = options.artifactDir ?? join(".uta", "session", sessionId)
   mkdirSync(artifactDir, { recursive: true })
   const reportsDir = join(artifactDir, "reports")
@@ -378,6 +385,7 @@ export async function runAutonomousTestingSession(
   }
 
   const parsed: ParsedObjective = parseObjective(options.objective)
+  if (parsed.readOnly) driver = withReadOnlyGuard(driver)
   let subgoals = parsed.subgoals
 
   const log = (type: AutonomousSessionEvent["type"], message: string, data?: unknown) => {
@@ -578,6 +586,28 @@ export async function runAutonomousTestingSession(
     // A screen is what it shows: a single-page application changes screens without changing its URL.
     screensSearched = new Set(visits.map(visit => visit.observation.signature)).size
     collectionSitesFound = collectionSites(visits)
+    const enumerated: CollectionSite[] = []
+    for (const site of collectionSitesFound) {
+      if (!shouldEnumerate(site) || actionsUsed >= budgets.maxActions - 4) {
+        enumerated.push(site)
+        continue
+      }
+      try {
+        const result = await enumerateCollection(driver, site, {
+          maxSteps: 12,
+          maxRecords: Math.max(parsed.collectionTargetCount * 2, 24),
+          maxMs: Math.max(5_000, budgets.maxRuntimeMs - (Date.now() - startTime) - 8_000),
+          maxActions: Math.max(4, budgets.maxActions - actionsUsed - 8),
+        })
+        actionsUsed += result.scrolls + result.loadMore + site.openSteps.length + 2
+        enumerated.push(mergeEnumeratedRecords(site, result))
+        log("info", `Enumerated ${site.collection.label || site.collection.kind}: ${result.records.length} distinct record(s), ${result.status}`)
+      } catch (err) {
+        enumerated.push(site)
+        log("info", `Enumeration note for ${site.collection.label || site.collection.kind}: ${String(err)}`)
+      }
+    }
+    collectionSitesFound = enumerated
     collectionRun = startCollectionRun({
       sites: collectionSitesFound,
       targetCount: parsed.collectionTargetCount,
@@ -982,10 +1012,11 @@ export async function runAutonomousTestingSession(
         externalDriver: true,
         mode: options.allowDestructive ? "auto" : "review-destructive",
         allowDestructive: options.allowDestructive,
+        readOnly: parsed.readOnly,
         human: options.human,
         tiers: options.tiers,
         skills: options.skills,
-        maxAttempts: budgets.maxRecoveryAttempts,
+        maxAttempts: wantsCollections ? Math.max(budgets.maxRecoveryAttempts, 6) : budgets.maxRecoveryAttempts,
         checkpointPath: caseCheckpointDb,
         onEvent: event => {
           if (event.type === "action") actionsUsed++
@@ -1254,6 +1285,7 @@ export async function runAutonomousTestingSession(
             appId,
             maxReproductionAttempts: 2,
             allowDestructive: options.allowDestructive,
+            readOnly: parsed.readOnly,
             minimizeSteps: true,
           })
           investigations.push(investigation)
@@ -1284,6 +1316,14 @@ export async function runAutonomousTestingSession(
         .flatMap(outcome => outcome.records.filter(record => record.failure).slice(0, 2).map(record => `"${record.title.slice(0, 40)}" — ${record.failure}: ${record.evidence[0] ?? ""}`))
         .slice(0, 8)
       const fieldsAsserted = outcomes.reduce((sum, outcome) => sum + outcome.records.reduce((count, record) => count + record.fieldsAsserted, 0), 0)
+      const verifiedNowRecords = outcomes.flatMap(outcome => outcome.records.filter(record => record.status === "detail_verified"))
+      const earlierRecords = acceptedCheckpoint?.collectionRecords ?? []
+      const fieldVerified =
+        verifiedNowRecords.filter(record => record.fieldsAsserted > 0).length +
+        earlierRecords.filter(record => (record.fieldsAsserted ?? 0) > 0).length
+      const nameOnlyVerified =
+        verifiedNowRecords.filter(record => record.fieldsAsserted === 0).length +
+        earlierRecords.filter(record => (record.fieldsAsserted ?? 0) === 0).length
       const fieldFailures = outcomes.flatMap(outcome =>
         outcome.records.filter(record => record.failure === "ASSERTION_FAILURE" || record.failure === "DETAIL_MISMATCH"),
       )
@@ -1292,7 +1332,7 @@ export async function runAutonomousTestingSession(
       // or a row left for later is not a verified record, and is reported in `failures` instead.
       const rows: VerifiedRecord[] = outcomes.flatMap(outcome =>
         outcome.records
-          .filter(record => record.status === "detail_verified" || (record.status === "not_selected" && !record.failure))
+          .filter(record => record.status === "detail_verified" || record.evidence[0] === "verified by an earlier session")
           .map(record => ({
             recordId: `${outcome.collectionKey}#${record.recordKey}`,
             title: record.title,
@@ -1315,7 +1355,7 @@ export async function runAutonomousTestingSession(
 
       const driverGone = stoppingReason === "driver_lost"
       // Whether anything was left that a bigger budget could have reached.
-      const unattempted = outcomes.some(outcome => outcome.records.some(record => record.status === "not_selected" && Boolean(record.failure)))
+      const unattempted = outcomes.some(outcome => outcome.records.some(record => record.status === "not_selected" && record.evidence[0] !== "verified by an earlier session"))
       const moreToRead = outcomes.some(outcome => outcome.pagination !== "none" || outcome.virtualized)
       const failedRecords = outcomes.some(outcome => outcome.records.some(record => record.status === "failed"))
       const allThereIs = totalVerified > 0 && !unattempted && !moreToRead && !failedRecords
@@ -1332,7 +1372,7 @@ export async function runAutonomousTestingSession(
         detailVerified: verifiedNow.length,
         verifiedEarlier,
         listingOnly: outcomes.reduce((sum, outcome) => sum + outcome.records.filter(record => record.status === "listing_only").length, 0),
-        uniqueIds: new Set(outcomes.flatMap(outcome => outcome.records.map(record => record.recordKey))).size,
+        uniqueIds: new Set(outcomes.flatMap(outcome => outcome.records.map(record => `${outcome.collectionKey}|${record.recordKey}`))).size,
         status,
         paginationStrategy: [...new Set(outcomes.map(outcome => outcome.pagination))].join(", ") || undefined,
         csvPath: rows.length ? csvPath : undefined,
@@ -1346,6 +1386,8 @@ export async function runAutonomousTestingSession(
         ambiguous: outcomes.reduce((sum, outcome) => sum + outcome.ambiguous, 0),
         selected: outcomes.reduce((sum, outcome) => sum + outcome.selected, 0),
         fieldsAsserted,
+        fieldVerified,
+        nameOnlyVerified,
         collections: outcomes,
       }
       const detailProgress = allThereIs && totalVerified < targetCount
@@ -1372,9 +1414,8 @@ export async function runAutonomousTestingSession(
       // Fields are verified where a detail repeats values its listing shows. A record whose
       // destination shows its name and nothing else it was listed with is verified by name only,
       // and is counted as such — never as a detail whose fields were checked.
-      const verifiedRecords = outcomes.flatMap(outcome => outcome.records.filter(record => record.status === "detail_verified"))
-      const verifiedWithFields = verifiedRecords.filter(record => record.fieldsAsserted > 0).length
-      const verifiedByNameOnly = verifiedRecords.length - verifiedWithFields
+      const verifiedWithFields = fieldVerified
+      const verifiedByNameOnly = nameOnlyVerified
       subgoals = updateSubgoal(
         subgoals,
         "verify-fields",
@@ -1392,7 +1433,7 @@ export async function runAutonomousTestingSession(
                   status: "PARTIAL",
                   progress:
                     verifiedWithFields > 0
-                      ? `${fieldsAsserted} listing value(s) asserted on ${verifiedWithFields} of ${verifiedRecords.length} verified record(s); ${verifiedByNameOnly} verified by name only (their destination repeats no listing value)`
+                      ? `${fieldsAsserted} listing value(s) asserted on ${verifiedWithFields} of ${verifiedWithFields + verifiedByNameOnly} verified record(s); ${verifiedByNameOnly} verified by name only (their destination repeats no listing value)`
                       : "names verified on details; no listing value was found repeated on a detail to assert",
                   blockerReason:
                     verifiedWithFields > 0

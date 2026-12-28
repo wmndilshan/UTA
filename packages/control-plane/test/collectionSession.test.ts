@@ -262,6 +262,8 @@ describe("autonomous collection verification", () => {
     expect(collection.status).toBe("COMPLETED")
     expect(collection.failures).toEqual([])
     expect(collection.fieldsAsserted).toBeGreaterThan(0)
+    expect(collection.fieldVerified).toBe(5)
+    expect(collection.nameOnlyVerified).toBe(0)
     expect(collection.collections).toHaveLength(2)
     for (const outcome of collection.collections!) {
       expect(outcome.records.every(record => record.status === "detail_verified")).toBe(true)

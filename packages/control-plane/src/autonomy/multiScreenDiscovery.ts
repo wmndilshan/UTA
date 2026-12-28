@@ -299,6 +299,20 @@ async function settledObservation(
     await pause(options.delayMs ?? 400)
     current = await driver.observe()
   }
+  // A listing can paint its chrome before its rows arrive, without a "Loading" message. If no
+  // collection is visible yet, wait briefly for the rows rather than recording an empty screen.
+  if (!current.app.blocker && discoverCollections(current.root).length === 0) {
+    for (let i = 0; i < 4; i++) {
+      await pause(options.delayMs ?? 400)
+      const next = await driver.observe()
+      current = next
+      if (discoverCollections(current.root).length > 0 || isLoadingScreen(current.root)) break
+    }
+    for (let i = 0; i < (options.tries ?? 6) && !current.app.blocker && isLoadingScreen(current.root); i++) {
+      await pause(options.delayMs ?? 400)
+      current = await driver.observe()
+    }
+  }
   return current
 }
 
