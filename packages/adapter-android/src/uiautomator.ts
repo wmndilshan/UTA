@@ -151,3 +151,56 @@ export function parseUiAutomatorDump(dump: string): ParsedHierarchy {
   const root: UiNode = { id: "a0", role: "document", enabled: true, children: tops }
   return { root, nodeCount, packages: [...packages] }
 }
+
+/** How the driver reaches `uiautomator` for one dump attempt. */
+export interface HierarchySource {
+  /** `uiautomator dump /dev/tty`: the dump text, or a rejection when the device refused. */
+  toTty: () => Promise<string>
+  /** Dump to a file on the device, then read it back: the file's text. */
+  toFile: (path: string) => Promise<string>
+}
+
+export interface ReadHierarchyOptions {
+  /** Dumps tried before giving up. Each try is a tty dump and, when that fails, a file dump. */
+  attempts?: number
+  /** Delay before the n-th retry grows with n (baseDelayMs × n). */
+  baseDelayMs?: number
+  /** Device path used for the file fallback. */
+  filePath?: string
+  sleep?: (ms: number) => Promise<void>
+  /** Called after a failed try, before waiting. */
+  onRetry?: (attempt: number, message: string) => void
+}
+
+export const HIERARCHY_FALLBACK_PATH = "/data/local/tmp/uta-window-dump.xml"
+
+/**
+ * Reads the UI hierarchy with retries. A device whose UI is animating (a Flutter list, an
+ * interstitial) or momentarily busy refuses `uiautomator dump /dev/tty` with "could not get
+ * idle state" or an empty stream; dumping to a file and reading it back usually works, and a
+ * later attempt works when the first did not. The failure that remains after every attempt is
+ * a driver failure, reported as such — never an application defect.
+ */
+export async function readUiHierarchy(source: HierarchySource, options: ReadHierarchyOptions = {}): Promise<ParsedHierarchy> {
+  const attempts = Math.max(1, options.attempts ?? 3)
+  const sleep = options.sleep ?? ((ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)))
+  const filePath = options.filePath ?? HIERARCHY_FALLBACK_PATH
+  const errors: string[] = []
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      return parseUiAutomatorDump(await source.toTty())
+    } catch (error) {
+      errors.push(`tty: ${error instanceof Error ? error.message : String(error)}`)
+    }
+    try {
+      return parseUiAutomatorDump(await source.toFile(filePath))
+    } catch (error) {
+      errors.push(`file: ${error instanceof Error ? error.message : String(error)}`)
+    }
+    if (attempt < attempts) {
+      options.onRetry?.(attempt, errors[errors.length - 1] ?? "dump failed")
+      await sleep((options.baseDelayMs ?? 350) * attempt)
+    }
+  }
+  throw new Error(`uiautomator hierarchy unavailable after ${attempts} attempt(s): ${errors.slice(-2).join(" | ").slice(0, 400)}`)
+}

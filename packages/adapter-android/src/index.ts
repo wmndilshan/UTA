@@ -14,7 +14,17 @@ export { AdbRecovery } from "./adbRecovery"
 export { classifyAdbError, isDeviceEnvironmentFailure, type AdbFailureKind } from "./adbErrors"
 export { probeAndroidDevice, type AndroidDeviceCapabilities, type DeviceCapabilityStatus } from "./deviceCapabilities"
 export { extractCrashEvents, associateCrashWithAction, type AndroidCrashEvent, type AndroidRuntimeClass } from "./mobileCrash"
-export { parseUiAutomatorDump, parseBounds, roleForClass, extractXml } from "./uiautomator"
+export {
+  parseUiAutomatorDump,
+  parseBounds,
+  roleForClass,
+  extractXml,
+  readUiHierarchy,
+  HIERARCHY_FALLBACK_PATH,
+  type HierarchySource,
+  type ReadHierarchyOptions,
+  type ParsedHierarchy,
+} from "./uiautomator"
 export {
   ScreenBridgeClient,
   isWirelessSerial,

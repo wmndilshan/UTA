@@ -22,7 +22,7 @@ import {
 } from "@uta/core"
 import { AdbClient, AdbError } from "./AdbClient"
 import { classifyAdbError } from "./adbErrors"
-import { parseUiAutomatorDump } from "./uiautomator"
+import { HIERARCHY_FALLBACK_PATH, parseUiAutomatorDump, readUiHierarchy, type ParsedHierarchy } from "./uiautomator"
 
 type AndroidTarget = Extract<AppTarget, { platform: "android" }>
 
@@ -34,6 +34,8 @@ export interface AndroidDriverOptions {
    * Without it, long waits (other players' turns, slow loads) let the phone time out and lock.
    */
   keepAwake?: boolean
+  /** How long a launch waits for the application to come to the front (default 8000ms). */
+  foregroundTimeoutMs?: number
 }
 
 const KEYCODES: Record<string, number> = {
@@ -122,8 +124,13 @@ export class AndroidDriver implements DeviceDriver {
   async observe(options: { screenshot?: boolean } = {}): Promise<Observation> {
     // Mid-run display timeout should not look like a lock/blocker to deviceGate.
     await this.ensureScreenAwake()
-    const dump = (await this.client.execOut(["uiautomator", "dump", "/dev/tty"], 30_000)).toString("utf8")
-    const parsed = parseUiAutomatorDump(dump)
+    let parsed: ParsedHierarchy
+    try {
+      parsed = await this.dumpHierarchy()
+    } catch (error) {
+      const message = String(error instanceof Error ? error.message : error)
+      throw new AdbError(message, "ui_hierarchy_unavailable")
+    }
     this.lastRoot = parsed.root
     const snapshotId = this.snapshots.remember(parsed.root)
     const signals = emptySignals()
@@ -212,9 +219,38 @@ export class AndroidDriver implements DeviceDriver {
     }
   }
 
+  /**
+   * One hierarchy read: `uiautomator dump /dev/tty`, falling back to a file dump and retrying
+   * with backoff. A busy or animating UI refuses a dump now and then; that must not fail a case.
+   * When every attempt fails it is a driver failure (adb/uiautomator), never the app's.
+   */
+  private dumpHierarchy(): Promise<ParsedHierarchy> {
+    return readUiHierarchy({
+      toTty: async () => (await this.client.execOut(["uiautomator", "dump", "/dev/tty"], 30_000)).toString("utf8"),
+      toFile: async path => {
+        await this.client.shell(["uiautomator", "dump", path], 30_000)
+        return (await this.client.execOut(["cat", path], 15_000)).toString("utf8")
+      },
+    })
+  }
+
+  /**
+   * Waits until the target application is in front — or something else is (another package's
+   * interstitial, the launcher) or the bounded time is up. A cold start can show the launcher
+   * for a moment; a fixed sleep either wastes time or looks too early.
+   */
+  private async waitForForeground(timeoutMs = this.options.foregroundTimeoutMs ?? 8_000): Promise<void> {
+    const deadline = Date.now() + timeoutMs
+    for (;;) {
+      const state = await this.appState().catch(() => undefined)
+      if (!state || state.foreground || state.blocker) return
+      if (Date.now() >= deadline) return
+      await sleep(300)
+    }
+  }
+
   /** Collapse notification / quick-settings shade so taps hit the app, not tiles. */
-  private async collapseShade(): Promise<void> {
-    await this.client.shell(["cmd", "statusbar", "collapse"]).catch(() => undefined)
+  private async collapseShade(): Promise<void> {    await this.client.shell(["cmd", "statusbar", "collapse"]).catch(() => undefined)
     // Older / OEM builds without cmd statusbar: Back often dismisses an expanded shade.
     // Only send when shade windows are visible to avoid leaving the app.
     const window = await this.client.shell(["dumpsys", "window", "windows"]).catch(() => "")
@@ -294,7 +330,7 @@ export class AndroidDriver implements DeviceDriver {
           const { x, y } = this.pointOf(node!)
           await shell(["input", "tap", x, y])
           await sleep(600)
-          const dump = parseUiAutomatorDump((await this.client.execOut(["uiautomator", "dump", "/dev/tty"])).toString("utf8"))
+          const dump = await this.dumpHierarchy()
           const option = flatten(dump.root).find(candidate => (candidate.name ?? "").toLowerCase() === action.option.toLowerCase())
           if (!option?.bounds) return fail("element_not_found", `option "${action.option}" not shown`)
           const point = centerOf(option.bounds)
@@ -357,6 +393,7 @@ export class AndroidDriver implements DeviceDriver {
               else await this.client.shell(["monkey", "-p", this.target.packageName, "-c", "android.intent.category.LAUNCHER", "1"], 20_000)
             }
           }
+          await this.waitForForeground()
           await this.collapseShade()
           break
         case "terminateApp":
@@ -380,7 +417,7 @@ export class AndroidDriver implements DeviceDriver {
           const wantHidden = action.state === "hidden" || action.state === "detached"
           let lastDetail = "condition not met"
           while (Date.now() < deadline) {
-            const dump = parseUiAutomatorDump((await this.client.execOut(["uiautomator", "dump", "/dev/tty"], 30_000)).toString("utf8"))
+            const dump = await this.dumpHierarchy()
             this.lastRoot = dump.root
             if (anchor) {
               const match = flatten(dump.root).find(candidate => sameAndroidIdentity(candidate, anchor))
@@ -458,7 +495,7 @@ export class AndroidDriver implements DeviceDriver {
    * and never Back (which could leave the app). Returns what it tapped.
    */
   private async dismissDialog(): Promise<string | undefined> {
-    const root = parseUiAutomatorDump((await this.client.execOut(["uiautomator", "dump", "/dev/tty"], 30_000)).toString("utf8")).root
+    const root = (await this.dumpHierarchy()).root
     const button = findDialogDismissButton(root)
     if (!button?.bounds) return undefined
     const { x, y } = centerOf(button.bounds)
