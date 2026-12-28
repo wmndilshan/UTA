@@ -38,6 +38,8 @@ export interface UiNode {
   selected?: boolean
   expanded?: boolean
   clickable?: boolean
+  /** The element itself scrolls (overflow or a native scroll view). */
+  scrollable?: boolean
   children: UiNode[]
 }
 
@@ -61,6 +63,7 @@ export const UiNodeSchema: z.ZodType<UiNode> = z.lazy(() =>
     selected: z.boolean().optional(),
     expanded: z.boolean().optional(),
     clickable: z.boolean().optional(),
+    scrollable: z.boolean().optional(),
     children: z.array(UiNodeSchema),
   }),
 )

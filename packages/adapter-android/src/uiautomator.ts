@@ -143,7 +143,10 @@ export function parseUiAutomatorDump(dump: string): ParsedHierarchy {
     if (raw["@_focused"] === "true") node.focused = true
     if (raw["@_selected"] === "true") node.selected = true
     if (raw["@_checkable"] === "true") node.checked = raw["@_checked"] === "true"
-    if (raw["@_scrollable"] === "true" && role === "generic") node.role = "scrollview"
+    if (raw["@_scrollable"] === "true") {
+      node.scrollable = true
+      if (role === "generic") node.role = "scrollview"
+    }
     return node
   }
 

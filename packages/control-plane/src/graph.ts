@@ -3,6 +3,7 @@ import {
   Action,
   classifyRisk,
   decideApproval,
+  readOnlyDecision,
   describeQuery,
   emptySignals,
   evaluateAssertion,
@@ -37,7 +38,7 @@ import type { LlmUsage, ModelTiers } from "@uta/llm"
 import { parseInstruction } from "@uta/testgen"
 import { judgeExpectation, planVisually, planWithModel, resolveSpec, toSpec } from "./planning/planner"
 import { attemptSelfHealing } from "./planning/selfHealing"
-import { huntLabelsFromInstruction, screenHasAnyLabel, type SkillStore } from "./planning/skills"
+import { huntLabelsFromInstruction, screenHasAllLabels, screenHasAnyLabel, type SkillStore } from "./planning/skills"
 import { changeNear } from "./visualChange"
 
 export interface RunEvent {
@@ -51,6 +52,8 @@ export interface RunContext {
   driver: DeviceDriver
   mode: RunMode
   allowDestructive: boolean
+  /** Objective forbids changing application state: unknown or mutating actions are refused. */
+  readOnly?: boolean
   /** A person can answer interrupts. When false, "ask" decisions block instead. */
   interactive: boolean
   appId: string
@@ -469,6 +472,15 @@ export function buildRunGraph(ctx: RunContext) {
       dialogTitle: dialogContainer?.name,
       screenLocation: observation.app.location,
     })
+    if (ctx.readOnly) {
+      const allowed = readOnlyDecision(proposal.action, element, observation)
+      if (!allowed.allow) {
+        current.status = "blocked"
+        current.error = `read-only session refused ${proposal.summary}: ${allowed.reason}`
+        current.risk = risk
+        return new Command({ update: { current }, goto: "advance" })
+      }
+    }
     const decision = decideApproval(risk, ctx.mode, { allowDestructive: ctx.allowDestructive })
     current.risk = risk
     current.action = reportSafeAction(proposal.action, observation)
@@ -716,7 +728,15 @@ export function buildRunGraph(ctx: RunContext) {
           await driver.perform({ type: "tap", target: { snapshotId: listed.snapshotId, elementId: more.node.id } })
           note = `revealed more items via ${describeQuery(step.revealWith!)}`
         } else {
-          await driver.perform({ type: "scroll", direction, amount: 0.6 })
+          const listed = await driver.observe()
+          const hosts = flatten(listed.root).filter(node => node.scrollable === true || node.role === "scrollview")
+          const host = hosts.sort((a, b) => ((b.bounds?.width ?? 0) * (b.bounds?.height ?? 0)) - ((a.bounds?.width ?? 0) * (a.bounds?.height ?? 0)))[0]
+          await driver.perform({
+            type: "scroll",
+            direction,
+            amount: 0.6,
+            ...(host ? { target: { snapshotId: listed.snapshotId, elementId: host.id } } : {}),
+          })
         }
         current.recoveries = [...current.recoveries, note]
         ctx.log({ type: "recover", step: step.index, message: note })
@@ -751,23 +771,47 @@ export function buildRunGraph(ctx: RunContext) {
     // Scroll-hunt for in-app controls named in the step (e.g. product Share) before
     // falling back to browser chrome or giving up — do not skip the page content.
     const huntLabels = huntLabelsFromInstruction(step.instruction ?? step.description)
+    const scrollListing = async (direction: "up" | "down", amount: number): Promise<Observation> => {
+      const listed = await driver.observe()
+      const hosts = flatten(listed.root).filter(node => node.scrollable === true || node.role === "scrollview")
+      const host = hosts.sort((a, b) => ((b.bounds?.width ?? 0) * (b.bounds?.height ?? 0)) - ((a.bounds?.width ?? 0) * (a.bounds?.height ?? 0)))[0]
+      await driver.perform({
+        type: "scroll",
+        direction,
+        amount,
+        ...(host ? { target: { snapshotId: listed.snapshotId, elementId: host.id } } : {}),
+      })
+      return driver.observe()
+    }
     if (notFound && huntLabels.length && attempt <= ctx.maxAttempts) {
       let observation = await driver.observe()
-      if (!screenHasAnyLabel(observation.root, huntLabels)) {
+      // Every quoted label must be present. A collection heading that is already on screen
+      // must not cancel the hunt for a record that is still outside the rendered window.
+      if (!screenHasAllLabels(observation.root, huntLabels)) {
         const scrolls = Math.min(5, 2 + attempt)
         for (let i = 0; i < scrolls; i++) {
-          await driver.perform({ type: "scroll", direction: "down", amount: 0.55 })
-          observation = await driver.observe()
-          if (screenHasAnyLabel(observation.root, huntLabels)) {
+          observation = await scrollListing("down", 0.55)
+          if (screenHasAllLabels(observation.root, huntLabels)) {
             current.recoveries = [...current.recoveries, `scrolled to find ${huntLabels[0]}`]
             ctx.log({ type: "recover", step: step.index, message: `scroll-hunt found "${huntLabels[0]}" after ${i + 1} scroll(s)` })
             return new Command({ update: { attempt, observation, current, proposal: null }, goto: "plan" })
           }
         }
         current.recoveries = [...current.recoveries, `scroll-hunt missed ${huntLabels.slice(0, 3).join("|")}`]
+        // A recycled list often returns from a detail at the top, or leaves the hunt below the
+        // record. Restore the start of the list, then hunt down again — bounded.
+        for (let up = 0; up < 6; up++) await scrollListing("up", 0.9)
+        observation = await driver.observe()
+        for (let i = 0; i < 8; i++) {
+          if (screenHasAllLabels(observation.root, huntLabels)) {
+            current.recoveries = [...current.recoveries, `restored the list and found ${huntLabels[0]}`]
+            return new Command({ update: { attempt, observation, current, proposal: null }, goto: "plan" })
+          }
+          observation = await scrollListing("down", 0.55)
+        }
       }
     } else if (attempt === 2 && notFound) {
-      await driver.perform({ type: "scroll", direction: "down", amount: 0.5 })
+      await scrollListing("down", 0.5)
     } else {
       await new Promise(resolve => setTimeout(resolve, 800))
     }

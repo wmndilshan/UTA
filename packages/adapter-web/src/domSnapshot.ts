@@ -124,7 +124,7 @@ function walkPage({ maxDepth, maxNodes, idAttribute, idPrefix = "" }: DomSnapsho
     nativeClass?: string; href?: string; placeholder?: string
     bounds?: { x: number; y: number; width: number; height: number }
     enabled: boolean; focused?: boolean; required?: boolean; checked?: boolean | "mixed"; selected?: boolean
-    expanded?: boolean; clickable?: boolean; children: Node0[]
+    expanded?: boolean; clickable?: boolean; scrollable?: boolean; children: Node0[]
   }
 
   const walk = (element: Element, depth: number): Node0 | null => {
@@ -187,6 +187,10 @@ function walkPage({ maxDepth, maxNodes, idAttribute, idPrefix = "" }: DomSnapsho
     if (element.getAttribute("aria-expanded") === "true") node.expanded = true
     if (element.getAttribute("aria-expanded") === "false") node.expanded = false
     if (clickable) node.clickable = true
+    const boxStyle = window.getComputedStyle(element)
+    const scrollsY = (boxStyle.overflowY === "auto" || boxStyle.overflowY === "scroll" || boxStyle.overflowY === "overlay") && html.scrollHeight > html.clientHeight + 2
+    const scrollsX = (boxStyle.overflowX === "auto" || boxStyle.overflowX === "scroll" || boxStyle.overflowX === "overlay") && html.scrollWidth > html.clientWidth + 2
+    if (scrollsY || scrollsX) node.scrollable = true
     return node
   }
 

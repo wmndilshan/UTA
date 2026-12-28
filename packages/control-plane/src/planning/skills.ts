@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname } from "node:path"
 import { z } from "zod"
-import { ActionSpec, screenTokens, type UiNode } from "@uta/core"
+import { ActionSpec, containsBounded, screenTokens, type UiNode } from "@uta/core"
 
 /** ≈ iOS StepSkill.quarantineThreshold — consecutive replay failures before a skill is sidelined. */
 export const SKILL_QUARANTINE_THRESHOLD = 3
@@ -309,8 +309,13 @@ export function screenHasAnyLabel(root: UiNode, labels: string[]): boolean {
   return labels.some(label => {
     const needle = label.trim().toLowerCase()
     if (!needle) return false
-    return nodes.some(hay => hay.includes(needle))
+    return nodes.some(hay => containsBounded(hay, needle))
   })
+}
+
+/** True when every hunt label is on screen. A visible collection name is not enough on its own. */
+export function screenHasAllLabels(root: UiNode, labels: string[]): boolean {
+  return labels.length > 0 && labels.every(label => screenHasAnyLabel(root, [label]))
 }
 
 function flattenLabels(root: UiNode): string[] {

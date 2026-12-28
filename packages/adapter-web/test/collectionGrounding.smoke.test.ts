@@ -45,7 +45,7 @@ describe("autonomous collection verification through a real browser (generic fix
       appId: "collections-fixture",
       objective: "Inspect the first 2 records and verify their details",
       artifactDir,
-      budgets: { maxActions: 150, maxTestCases: 10, maxScreens: 4, maxRuntimeMs: 150_000 },
+      budgets: { maxActions: 280, maxTestCases: 12, maxScreens: 4, maxRuntimeMs: 180_000 },
     })
     const progress = report.collectionProgress!
     // Four screens visited by the tab bar; each shows one kind of collection.
@@ -57,7 +57,8 @@ describe("autonomous collection verification through a real browser (generic fix
     const activity = byLabel.get("Activity feed")!
 
     // Table with no test ids: rows told apart by their title buttons; Load more is paging, not a record.
-    expect(offers).toMatchObject({ kind: "table", pagination: "load_more", recordsObserved: 8, ambiguous: 0 })
+    expect(offers).toMatchObject({ kind: "table", pagination: "load_more", ambiguous: 0 })
+    expect(offers.recordsObserved).toBeGreaterThanOrEqual(8)
     expect(offers.records.map(record => record.title)).toContain("Café Colombo — 10% off on dining")
     expect(offers.records.map(record => record.title)).toContain("25% වට්ටමක් කීල්ස් සුපර් සිට")
     expect(offers.records.some(record => /load more/i.test(record.title))).toBe(false)
@@ -74,9 +75,10 @@ describe("autonomous collection verification through a real browser (generic fix
     expect(campaigns.verified).toBe(0)
     expect(campaigns.unexercisedActions).toEqual(expect.arrayContaining(["Edit", "Delete"]))
 
-    // A windowed feed renders only its visible window: what exists on screen is what is reported.
-    expect(activity.recordsObserved).toBe(6)
-    expect(activity.recordsObserved).toBeLessThan(30)
+    // Enumeration walks the windowed feed; distinct records, not the first window size, are counted.
+    expect(activity.recordsObserved).toBeGreaterThan(6)
+    expect(activity.recordsObserved).toBeLessThanOrEqual(30)
+    expect(new Set(activity.records.map(record => record.recordKey)).size).toBe(activity.recordsObserved)
 
     // One record per collection verified: its name and the listing values its detail repeats.
     expect(progress.detailVerified).toBe(3)
@@ -102,5 +104,5 @@ describe("autonomous collection verification through a real browser (generic fix
     const csv = readFileSync(progress.csvPath!, "utf8")
     expect(csv).toContain("Café Colombo — 10% off on dining")
     expect(csv.trim().split("\n")).toHaveLength(1 + 3)
-  }, 180_000)
+  }, 240_000)
 })

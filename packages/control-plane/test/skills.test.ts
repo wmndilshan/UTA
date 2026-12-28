@@ -7,6 +7,7 @@ import {
   SkillStore,
   SKILL_QUARANTINE_THRESHOLD,
   huntLabelsFromInstruction,
+  screenHasAllLabels,
   screenHasAnyLabel,
   skillLooksSecret,
 } from "../src"
@@ -102,5 +103,12 @@ describe("scroll-hunt helpers", () => {
     )
     expect(screenHasAnyLabel(screen(["Add to Cart", "Share"]), ["Share"])).toBe(true)
     expect(screenHasAnyLabel(screen(["Add to Cart"]), ["Share"])).toBe(false)
+  })
+
+  it("does not treat a visible collection heading as the missing record label", () => {
+    const listing = screen(["Activity feed", "Activity item 1"])
+    expect(screenHasAnyLabel(listing, ["Activity item 5", "Activity feed"])).toBe(true)
+    expect(screenHasAllLabels(listing, ["Activity item 5", "Activity feed"])).toBe(false)
+    expect(screenHasAllLabels(screen(["Activity feed", "Activity item 5"]), ["Activity item 5", "Activity feed"])).toBe(true)
   })
 })

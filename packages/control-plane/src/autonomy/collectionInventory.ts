@@ -40,6 +40,8 @@ export interface CollectionSite {
   visit: ScreenVisit
   /** Steps that open this screen from the start; empty when the collection is on the start screen. */
   openSteps: TestStep[]
+  /** Later windows of a virtualized or paged collection, kept so off-screen records stay grounded. */
+  windowObservations?: Observation[]
 }
 
 /** The records that can be verified: told apart from the others, and with a read-only way in. */

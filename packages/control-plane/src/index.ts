@@ -1,5 +1,6 @@
 export { buildRunGraph, RunState, summarize, type RunContext, type RunEvent } from "./graph"
 export { runCase, type RunOptions } from "./runner"
+export { withReadOnlyGuard } from "./readOnlyGuard"
 export { safeDefaultAnswer } from "./humanTimeout"
 export { resolveSpec, stableQuery, toSpec, planWithModel, planVisually, judgeExpectation, type Resolution } from "./planning/planner"
 export {
@@ -9,6 +10,7 @@ export {
   skillLooksSecret,
   huntLabelsFromInstruction,
   screenHasAnyLabel,
+  screenHasAllLabels,
   type Skill,
   type SkillMatch,
   type SkillGraphNode,
@@ -114,6 +116,13 @@ export {
   type CollectionPaginationStrategy,
   type VerifiedRecord,
 } from "./autonomy/collectionWorkflow"
+export {
+  enumerateCollection,
+  mergeEnumeratedRecords,
+  shouldEnumerate,
+  type EnumerationResult,
+  type EnumerationStatus,
+} from "./autonomy/collectionEnumeration"
 export {
   buildCollectionConfigFromObservation,
   type BuiltCollectionConfig,

@@ -55,6 +55,50 @@ export interface WebDriverOptions {
 const UNSUPPORTED = new Set<Action["type"]>(["openDeepLink", "hideKeyboard"])
 const MAX_FRAMES = 8
 
+/** Move the nearest overflow host, or the page, by one scroll step. Runs in the browser. */
+function scrollOverflow(args: { id: string; direction: string; amount: number; attr: string }): boolean {
+  const canScroll = (node: HTMLElement, axis: "y" | "x"): boolean => {
+    const style = window.getComputedStyle(node)
+    const overflow = axis === "y" ? style.overflowY : style.overflowX
+    if (overflow !== "auto" && overflow !== "scroll" && overflow !== "overlay") return false
+    return axis === "y" ? node.scrollHeight > node.clientHeight + 4 : node.scrollWidth > node.clientWidth + 4
+  }
+  const hostFrom = (start: HTMLElement | null): HTMLElement | null => {
+    let node = start
+    while (node) {
+      if (canScroll(node, "y") || canScroll(node, "x")) return node
+      node = node.parentElement
+    }
+    return null
+  }
+  const start = args.id ? document.querySelector(`[${args.attr}="${args.id}"]`) as HTMLElement | null : null
+  let host = start ? hostFrom(start) : null
+  if (!host && !args.id) {
+    // A page that can scroll a little must not steal the gesture from an inner windowed list
+    // whose hidden overflow is larger: scrolling the document would leave that list in place.
+    const axis: "y" | "x" = args.direction === "left" || args.direction === "right" ? "x" : "y"
+    const overflow = (node: HTMLElement): number => axis === "y" ? node.scrollHeight - node.clientHeight : node.scrollWidth - node.clientWidth
+    const candidates: HTMLElement[] = []
+    const page = document.scrollingElement as HTMLElement | null
+    if (page && (canScroll(page, axis) || overflow(page) > 4)) candidates.push(page)
+    for (const node of Array.from(document.querySelectorAll("*")) as HTMLElement[]) {
+      if (canScroll(node, axis)) candidates.push(node)
+    }
+    host = candidates.sort((a, b) => overflow(b) - overflow(a) || (b.clientWidth * b.clientHeight) - (a.clientWidth * a.clientHeight))[0] ?? null
+  }
+  if (!host) return false
+  // Step by the host's own window, not the page viewport: a 220px feed would otherwise jump
+  // past records that never appear in any observed window.
+  const dy = args.direction === "down" ? host.clientHeight * args.amount : args.direction === "up" ? -host.clientHeight * args.amount : 0
+  const dx = args.direction === "right" ? host.clientWidth * args.amount : args.direction === "left" ? -host.clientWidth * args.amount : 0
+  const beforeTop = host.scrollTop
+  const beforeLeft = host.scrollLeft
+  host.scrollTop += dy
+  host.scrollLeft += dx
+  host.dispatchEvent(new Event("scroll"))
+  return host.scrollTop !== beforeTop || host.scrollLeft !== beforeLeft
+}
+
 /**
  * Playwright adapter. One browser per driver instance; browser-agent's process-wide
  * BrowserManager singleton is deliberately not carried over.
@@ -570,7 +614,8 @@ export class WebDriver implements DeviceDriver {
       switch (action.type) {
         case "tap": {
           // target=_blank links and window.open fire "popup" right after the click.
-          const popup = page.waitForEvent("popup", { timeout: 400 }).catch(() => undefined)
+          // 400 ms is shorter than a real popup under load: the click succeeds and the new tab is missed.
+          const popup = page.waitForEvent("popup", { timeout: 2_500 }).catch(() => undefined)
           await this.locate(action.target.elementId).click({
             timeout,
             button: action.button ?? "left",
@@ -672,6 +717,10 @@ export class WebDriver implements DeviceDriver {
           const direction = action.type === "swipe" ? ({ up: "down", down: "up", left: "right", right: "left" } as const)[action.direction] : action.direction
           const dy = direction === "down" ? viewport.height * amount : direction === "up" ? -viewport.height * amount : 0
           const dx = direction === "right" ? viewport.width * amount : direction === "left" ? -viewport.width * amount : 0
+          // Inner overflow lists (windowed feeds) do not move when the page itself is wheeled.
+          // Serialized by hand: tsx/esbuild wraps named functions in __name(), which does not exist in the page.
+          const scrolled = await page.evaluate(`(() => { const __name = (fn) => fn; return (${scrollOverflow.toString()})(${JSON.stringify({ id: action.target?.elementId ?? "", direction, amount, attr: ID_ATTRIBUTE })}) })()`) as boolean
+          if (scrolled) break
           if (action.target) await this.locate(action.target.elementId).hover({ timeout })
           await page.mouse.wheel(dx, dy)
           break
