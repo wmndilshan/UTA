@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
-# Materialize a disposable copy of a fixture phase (phase13 | phase14) in a temp dir,
-# run its setup script there, and print the copy's path on stdout. The caller owns cleanup.
+# Materialize a disposable copy of a workspace fixture suite (tool-orchestration |
+# failure-investigation) in a temp dir, run its setup script there, and print the copy's path
+# on stdout. The caller owns cleanup.
 #
 # The setup scripts rewrite sources and re-init nested git repos, so they must never run
 # against the checked-in fixtures: that leaves the worktree dirty after every test run and
 # lets parallel test files race on the shared directories.
 set -euo pipefail
 
-PHASE="${1:?usage: materialize.sh <phase13|phase14>}"
+SUITE="${1:?usage: materialize.sh <tool-orchestration|failure-investigation>}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
-SRC="$HERE/../$PHASE"
-[ -f "$SRC/scripts/setup-git-fixtures.sh" ] || { echo "unknown fixture phase: $PHASE" >&2; exit 2; }
+SRC="$HERE/../workspaces/$SUITE"
+[ -f "$SRC/scripts/setup-git-fixtures.sh" ] || { echo "unknown fixture suite: $SUITE" >&2; exit 2; }
 
-DEST="$(mktemp -d "${TMPDIR:-/tmp}/uta-fixture-${PHASE}-XXXXXX")"
+DEST="$(mktemp -d "${TMPDIR:-/tmp}/uta-fixture-${SUITE}-XXXXXX")"
 
 # The copy is handed over by printing its path on the last line, so a run that fails before
 # that has to take the copy back: the caller never learns the path and cannot clean it up.

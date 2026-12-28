@@ -71,5 +71,5 @@ const server = http.createServer(async (req, res) => {
 server.listen(port, "127.0.0.1", () => {
   const addr = server.address()
   const p = typeof addr === "object" && addr ? addr.port : port
-  console.log(`phase15-a-nested-api listening on ${p}`)
+  console.log(`nested-api fixture listening on ${p}`)
 })

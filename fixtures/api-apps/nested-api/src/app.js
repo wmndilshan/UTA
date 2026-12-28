@@ -1,5 +1,5 @@
 /**
- * Express-shaped route map for source discovery (Phase 15 nested routers).
+ * Express-shaped route map for source discovery (nested Express routers).
  * Runtime is served by server.mjs (plain http) implementing the same contracts.
  */
 import express from "express"

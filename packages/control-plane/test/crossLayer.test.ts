@@ -9,7 +9,7 @@ function obs(overrides: Partial<Observation> = {}): Observation {
     snapshotId: "s1",
     platform: "web",
     capturedAt: new Date().toISOString(),
-    app: { appId: "http://127.0.0.1", foreground: true, title: "Phase15 Shop" },
+    app: { appId: "http://127.0.0.1", foreground: true, title: "Fixture Shop" },
     root: {
       id: "root",
       role: "document",

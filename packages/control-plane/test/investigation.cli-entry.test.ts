@@ -1,5 +1,5 @@
 /**
- * Phase 14 acceptance: investigation must run through public orchestration entry
+ * Acceptance: investigation must run through the public orchestration entry
  * (runQaToolWorkflow with investigate objective), not only the helper directly.
  */
 import { readFileSync } from "node:fs"
@@ -14,7 +14,7 @@ let root = ""
 
 describe("public orchestration entry", () => {
   beforeAll(() => {
-    root = materializeFixture("phase14")
+    root = materializeFixture("failure-investigation")
   })
 
   it("runQaToolWorkflow delegates investigate objectives to failure investigation", async () => {

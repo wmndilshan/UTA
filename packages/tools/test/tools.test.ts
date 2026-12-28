@@ -11,7 +11,7 @@ import { processStart, processCleanupOwned } from "../src/process/autProcess"
 import type { ToolExecutionContext } from "../src/types"
 import { tempDir } from "./tempDir"
 
-const FIXTURES = join(process.cwd(), "fixtures/phase13")
+const FIXTURES = join(process.cwd(), "fixtures/workspaces/tool-orchestration")
 
 function ctx(root: string, state?: string): ToolExecutionContext {
   const stateDir = state ?? tempDir("uta-tools-state-")

@@ -8,9 +8,9 @@ import { runQaToolWorkflow } from "../src/autonomy/toolOrchestration"
 let root = ""
 let fixture = ""
 
-describe("Phase 13 tool orchestration", () => {
+describe("Workspace tool orchestration", () => {
   beforeAll(() => {
-    root = materializeFixture("phase13")
+    root = materializeFixture("tool-orchestration")
     fixture = join(root, "a-node-api")
   })
 

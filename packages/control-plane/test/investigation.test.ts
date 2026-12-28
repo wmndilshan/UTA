@@ -12,7 +12,7 @@ let root = ""
 
 describe("investigation engine", () => {
   beforeAll(() => {
-    root = materializeFixture("phase14")
+    root = materializeFixture("failure-investigation")
   })
 
   it("does not manufacture a suite failure when a project has no tests", async () => {

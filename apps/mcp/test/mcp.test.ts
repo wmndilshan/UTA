@@ -83,11 +83,11 @@ describe("MCP Server Integration (Model Context Protocol)", () => {
     // 4. Phase 13: command + memory via MCP
     const cmdResult = await client.callTool({
       name: "command_run",
-      arguments: { executable: "echo", args: ["phase13-mcp"], purpose: "mcp unit" },
+      arguments: { executable: "echo", args: ["fixture-mcp"], purpose: "mcp unit" },
     })
     expect(cmdResult.isError).toBeFalsy()
     const cmdText = ((cmdResult.content as any[])[0]).text as string
-    expect(cmdText).toMatch(/phase13-mcp/)
+    expect(cmdText).toMatch(/fixture-mcp/)
 
     const memStore = await client.callTool({
       name: "memory_store",

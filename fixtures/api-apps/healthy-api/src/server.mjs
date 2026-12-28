@@ -19,5 +19,5 @@ const server = http.createServer((req, res) => {
 
 server.listen(port, "127.0.0.1", () => {
   const addr = server.address()
-  console.log(`phase15-c-healthy-api listening on ${typeof addr === "object" && addr ? addr.port : port}`)
+  console.log(`healthy-api fixture listening on ${typeof addr === "object" && addr ? addr.port : port}`)
 })

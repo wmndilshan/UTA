@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Initialize disposable git history for the tool-orchestration fixtures (node API, git regression, memory).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LOCK="$ROOT/.setup.lock"
@@ -15,6 +16,7 @@ fi
 
 init_repo() {
   local dir="$1"
+  # Robust reset — concurrent vitest beforeAll hooks may race without the flock above.
   rm -rf "$dir/.git"
   mkdir -p "$dir"
   git -C "$dir" init -q
@@ -24,8 +26,7 @@ init_repo() {
   git -C "$dir" commit -qm "baseline"
 }
 
-# A — payment defect + dirty tree
-mkdir -p "$ROOT/a-node-api/src"
+# Fixture A — baseline then dirty worktree marker
 cat > "$ROOT/a-node-api/src/payment.js" <<'PAY'
 /** Deliberate functional defect: tax is added twice when rate > 0. */
 export function calcPayment(amount, taxRate) {
@@ -37,15 +38,16 @@ export function calcPayment(amount, taxRate) {
 
 export const authRoutes = [
   { method: "GET", path: "/auth/github" },
+  // suspicious typo route kept for discovery exercises
   { method: "GET", path: "/auth/gitub" },
 ]
 PAY
 init_repo "$ROOT/a-node-api"
 echo "// dirty note" >> "$ROOT/a-node-api/src/payment.js"
 
-# C — pass then regress
-mkdir -p "$ROOT/c-git-regression/src"
+# Fixture C — passing baseline then regression commit (always rewrite sources)
 cat > "$ROOT/c-git-regression/src/total.js" <<'TOT'
+/** Baseline-correct payment total. */
 export function orderTotal(subtotal, shipping) {
   return subtotal + shipping
 }
@@ -70,10 +72,16 @@ REG_SHA=$(git -C "$ROOT/c-git-regression" rev-parse HEAD)
 echo "$PASS_SHA" > "$ROOT/c-git-regression/.baseline-sha"
 echo "$REG_SHA" > "$ROOT/c-git-regression/.regression-sha"
 
-# E healthy
-init_repo "$ROOT/e-healthy"
-init_repo "$ROOT/d-browser"
-init_repo "$ROOT/b-python"
+# Fixture E — two commits for memory stale checks
+mkdir -p "$ROOT/e-memory/src"
+echo 'export const VERSION = "A"' > "$ROOT/e-memory/src/version.js"
+echo '{"name":"uta-fixture-e","private":true,"scripts":{"test":"node -e \"process.exit(0)\""}}' > "$ROOT/e-memory/package.json"
+init_repo "$ROOT/e-memory"
+echo 'export const VERSION = "B"' > "$ROOT/e-memory/src/version.js"
+git -C "$ROOT/e-memory" add -A
+git -C "$ROOT/e-memory" commit -qm "bump version to B"
 
-echo "Phase 14 git fixtures ready"
+echo "Tool-orchestration fixtures ready"
+echo "  A dirty worktree: $ROOT/a-node-api"
 echo "  C baseline=$PASS_SHA regression=$REG_SHA"
+echo "  E two commits under $ROOT/e-memory"

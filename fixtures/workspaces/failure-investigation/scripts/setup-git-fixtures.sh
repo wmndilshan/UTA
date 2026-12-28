@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Initialize disposable git history for Phase 13 fixtures A, C, E.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LOCK="$ROOT/.setup.lock"
@@ -16,7 +15,6 @@ fi
 
 init_repo() {
   local dir="$1"
-  # Robust reset — concurrent vitest beforeAll hooks may race without the flock above.
   rm -rf "$dir/.git"
   mkdir -p "$dir"
   git -C "$dir" init -q
@@ -26,7 +24,8 @@ init_repo() {
   git -C "$dir" commit -qm "baseline"
 }
 
-# Fixture A — baseline then dirty worktree marker
+# A — payment defect + dirty tree
+mkdir -p "$ROOT/a-node-api/src"
 cat > "$ROOT/a-node-api/src/payment.js" <<'PAY'
 /** Deliberate functional defect: tax is added twice when rate > 0. */
 export function calcPayment(amount, taxRate) {
@@ -38,16 +37,15 @@ export function calcPayment(amount, taxRate) {
 
 export const authRoutes = [
   { method: "GET", path: "/auth/github" },
-  // suspicious typo route kept for discovery exercises
   { method: "GET", path: "/auth/gitub" },
 ]
 PAY
 init_repo "$ROOT/a-node-api"
 echo "// dirty note" >> "$ROOT/a-node-api/src/payment.js"
 
-# Fixture C — passing baseline then regression commit (always rewrite sources)
+# C — pass then regress
+mkdir -p "$ROOT/c-git-regression/src"
 cat > "$ROOT/c-git-regression/src/total.js" <<'TOT'
-/** Baseline-correct payment total. */
 export function orderTotal(subtotal, shipping) {
   return subtotal + shipping
 }
@@ -72,16 +70,10 @@ REG_SHA=$(git -C "$ROOT/c-git-regression" rev-parse HEAD)
 echo "$PASS_SHA" > "$ROOT/c-git-regression/.baseline-sha"
 echo "$REG_SHA" > "$ROOT/c-git-regression/.regression-sha"
 
-# Fixture E — two commits for memory stale checks
-mkdir -p "$ROOT/e-memory/src"
-echo 'export const VERSION = "A"' > "$ROOT/e-memory/src/version.js"
-echo '{"name":"uta-fixture-e","private":true,"scripts":{"test":"node -e \"process.exit(0)\""}}' > "$ROOT/e-memory/package.json"
-init_repo "$ROOT/e-memory"
-echo 'export const VERSION = "B"' > "$ROOT/e-memory/src/version.js"
-git -C "$ROOT/e-memory" add -A
-git -C "$ROOT/e-memory" commit -qm "bump version to B"
+# E healthy
+init_repo "$ROOT/e-healthy"
+init_repo "$ROOT/d-browser"
+init_repo "$ROOT/b-python"
 
-echo "Phase 13 git fixtures ready"
-echo "  A dirty worktree: $ROOT/a-node-api"
+echo "Failure-investigation fixtures ready"
 echo "  C baseline=$PASS_SHA regression=$REG_SHA"
-echo "  E two commits under $ROOT/e-memory"

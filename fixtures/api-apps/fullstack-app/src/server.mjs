@@ -75,5 +75,5 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(port, "127.0.0.1", () => {
   const addr = server.address()
-  console.log(`phase15-b-fullstack listening on ${typeof addr === "object" && addr ? addr.port : port}`)
+  console.log(`fullstack-app fixture listening on ${typeof addr === "object" && addr ? addr.port : port}`)
 })

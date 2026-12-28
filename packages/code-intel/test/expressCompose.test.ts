@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url"
 import { composeExpressRoutes, extractExpressBindings, scanRepository } from "../src"
 
 const fixture = (name: string) =>
-  fileURLToPath(new URL(`../../../fixtures/phase15/${name}`, import.meta.url))
+  fileURLToPath(new URL(`../../../fixtures/api-apps/${name}`, import.meta.url))
 
 describe("Express route composition", () => {
   it("composes nested router mounts into effective paths", () => {
@@ -30,7 +30,7 @@ app.get("/health", health)
   })
 
   it("discovers composed routes in nested-api fixture", async () => {
-    const model = await scanRepository(fixture("a-nested-api"))
+    const model = await scanRepository(fixture("nested-api"))
     const keys = model.routes.map(r => `${r.method ?? "ALL"} ${r.path}`)
     expect(keys).toEqual(expect.arrayContaining([
       "GET /api/items/:id",

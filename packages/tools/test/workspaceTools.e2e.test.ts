@@ -26,7 +26,7 @@ function ctx(workspace: string): ToolExecutionContext {
 
 describe("fixture E2E", () => {
   beforeAll(() => {
-    root = materializeFixture("phase13")
+    root = materializeFixture("tool-orchestration")
   })
 
   afterAll(async () => {
@@ -168,7 +168,7 @@ describe("fixture E2E", () => {
       title: "Payment defect from multi-tool run",
       content: "calcPayment double-applies tax; verified via test_execute failure",
       confidence: "reported",
-      tags: ["phase13", "multi-tool"],
+      tags: ["workspace-tools", "multi-tool"],
     }, c)
     steps.push({ tool: "memory_store", status: mem.status })
     expect(steps.find(s => s.tool === "test_discover")?.status).toBe("success")

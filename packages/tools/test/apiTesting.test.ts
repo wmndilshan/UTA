@@ -7,7 +7,7 @@ import type { ToolExecutionContext } from "../src/types"
 
 const ctx: ToolExecutionContext = {
   workspaceRoot: process.cwd(),
-  stateDir: "/tmp/uta-phase15-api-test",
+  stateDir: "/tmp/uta-api-testing-test",
 }
 
 function listen(handler: (req: any, res: any) => void): Promise<{ baseUrl: string; close: () => Promise<void> }> {
