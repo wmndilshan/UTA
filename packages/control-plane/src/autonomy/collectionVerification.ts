@@ -95,17 +95,59 @@ const specificValue = (record: CollectionRecord, value: string | undefined): val
   return Boolean(value) && !isWeakIdentityValue(value) && textKey(value) !== title && !title.includes(textKey(value))
 }
 
-/** What the detail of `record` repeats from its listing row: learned from that one detail, never assumed. */
+const CONTROL_TEXT_ROLES = new Set([
+  "button", "link", "tab", "menuitem", "option", "checkbox", "radio", "switch", "combobox",
+  "textbox", "searchbox", "slider", "spinbutton",
+])
+const CHROME_ROLES = new Set(["navigation", "banner", "contentinfo", "tablist", "menu", "menubar", "toolbar"])
+
+/**
+ * Text a person reads on the detail as content: not control captions ("Mark Online" is an
+ * action, not the value ONLINE) and not the page chrome around the record.
+ */
+function detailContentText(detailRoot: UiNode): string[] {
+  const out: string[] = []
+  const walk = (node: UiNode, inControl: boolean): void => {
+    const control = inControl || CONTROL_TEXT_ROLES.has(node.role) || node.clickable === true
+    if (!control && !CHROME_ROLES.has(node.role)) {
+      for (const value of [node.name, node.text, node.value]) {
+        const text = textKey(value)
+        if (text) out.push(text)
+      }
+    }
+    for (const child of node.children) walk(child, control)
+  }
+  walk(detailRoot, false)
+  return out
+}
+
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+
+/** The value is on the detail as a whole word or phrase, not inside a longer word. */
+function showsValue(content: string[], value: string): boolean {
+  const key = textKey(value)
+  if (!key) return false
+  const head = /^[\p{L}\p{N}]/u.test(key) ? "(?<![\\p{L}\\p{N}])" : ""
+  const tail = /[\p{L}\p{N}]$/u.test(key) ? "(?![\\p{L}\\p{N}])" : ""
+  const pattern = new RegExp(`${head}${escapeRegExp(key)}${tail}`, "u")
+  return content.some(text => pattern.test(text))
+}
+
+/**
+ * What the detail of `record` repeats from its listing row: learned from that one detail, never
+ * assumed. A value counts as repeated only when the detail shows it as content of its own — a
+ * button that says "Mark Online" does not show the value ONLINE.
+ */
 export function learnDetailContract(record: CollectionRecord, detailRoot: UiNode): DetailContract {
-  const shown = textKey(visibleText(detailRoot))
+  const content = detailContentText(detailRoot)
   const fields: string[] = []
   for (const field of record.fields) {
-    if (field.label && specificValue(record, field.value) && shown.includes(textKey(field.value))) fields.push(field.label)
+    if (field.label && specificValue(record, field.value) && showsValue(content, field.value)) fields.push(field.label)
   }
   const segmentIndexes: number[] = []
   if (record.fields.length === 0) {
     record.segments.flatMap(splitMergedLabel).forEach((piece, index) => {
-      if (specificValue(record, piece) && shown.includes(textKey(piece))) segmentIndexes.push(index)
+      if (specificValue(record, piece) && showsValue(content, piece)) segmentIndexes.push(index)
     })
   }
   return { fields, segmentIndexes }
@@ -246,6 +288,31 @@ function zip(site: CollectionSite, generated: ReturnType<typeof generateCollecti
 }
 
 /**
+ * How many records each collection is allocated: the target spread round-robin over the
+ * collections that have records left to verify, so a collection with one record takes one and
+ * its unused share goes to the others instead of being lost.
+ */
+export function allocateRecords(sites: CollectionSite[], done: Set<string>, targetCount: number, cap: number): Map<string, number> {
+  const capacity = new Map<string, number>()
+  for (const site of sites) {
+    const available = actionableRecords(site.collection).filter(record => !done.has(`${site.collectionKey}|${record.recordKey}`)).length
+    if (available > 0) capacity.set(site.collectionKey, Math.max(1, Math.min(available, cap)))
+  }
+  const allocation = new Map<string, number>([...capacity.keys()].map(key => [key, 0]))
+  let left = targetCount
+  while (left > 0) {
+    const open = [...capacity.keys()].filter(key => allocation.get(key)! < capacity.get(key)!)
+    if (open.length === 0) break
+    for (const key of open) {
+      if (left === 0) break
+      allocation.set(key, allocation.get(key)! + 1)
+      left--
+    }
+  }
+  return allocation
+}
+
+/**
  * The session's collection state. Probes are prepared at once; a probe that verifies its record
  * releases the rest of that collection's cases, learned from the detail the probe reached.
  */
@@ -253,11 +320,8 @@ export function startCollectionRun(options: CollectionRunOptions): CollectionRun
   const { sites } = options
   const alreadyVerified = options.alreadyVerified ?? []
   const done = new Set(alreadyVerified.map(item => `${item.collectionKey}|${item.recordKey}`))
-  const withWayIn = sites.filter(site => actionableRecords(site.collection).some(record => !done.has(`${site.collectionKey}|${record.recordKey}`)))
-  const perCollection = Math.min(
-    options.maxRecordsPerCollection ?? Math.max(8, options.targetCount),
-    Math.max(1, Math.ceil(options.targetCount / Math.max(1, withWayIn.length))),
-  )
+  // How many records each collection is expected to verify (the probe's record included).
+  const allocation = allocateRecords(sites, done, options.targetCount, options.maxRecordsPerCollection ?? Math.max(8, options.targetCount))
 
   const probes = prepareProbes({ sites, alreadyVerified }).probes
   const cases: PlannedCollectionCase[] = [...probes]
@@ -274,9 +338,11 @@ export function startCollectionRun(options: CollectionRunOptions): CollectionRun
     // With something the detail repeats, the probed record is verified again with those values
     // asserted: a name alone is not its details. Without one, the name is all there is to check.
     const hasAssertions = contract.fields.length > 0 || contract.segmentIndexes.length > 0
+    // The probe's record counts toward the collection's share of the target.
+    const limit = allocation.get(site.collectionKey) ?? 0
     const remaining = actionableRecords(site.collection)
       .filter(candidate => candidate.recordKey !== record.recordKey && !done.has(`${site.collectionKey}|${candidate.recordKey}`))
-      .slice(0, Math.max(0, hasAssertions ? perCollection - 1 : perCollection))
+      .slice(0, Math.max(0, limit - 1))
     const recordsToVerify = hasAssertions ? [record, ...remaining] : remaining
     const generated = generateCollectionCases({
       platform: site.visit.observation.platform,

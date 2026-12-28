@@ -71,3 +71,19 @@ describe("text semantics", () => {
     for (const value of ["BOC", "Keells Super", "HNB"]) expect(isWeakIdentityValue(value)).toBe(false)
   })
 })
+
+describe("state messages", () => {
+  it("separates loading and empty-result notices from record titles", async () => {
+    const { isStateMessage, isLoadingScreen } = await import("../src/semantics")
+    for (const message of ["Loading merchants", "Loading banners…", "No duplicate candidates.", "No records found", "No results yet"]) {
+      expect(isStateMessage(message)).toBe(true)
+    }
+    for (const title of ["20% off at Keells Super", "Merchants", "No Brand Cola 10% off", "Keells Super"]) {
+      expect(isStateMessage(title)).toBe(false)
+    }
+    const loading = { id: "r", role: "document", enabled: true, children: [{ id: "t", role: "text", enabled: true, text: "Loading merchants", children: [] }] }
+    const loaded = { id: "r", role: "document", enabled: true, children: [{ id: "t", role: "text", enabled: true, text: "Merchants", children: [] }] }
+    expect(isLoadingScreen(loading)).toBe(true)
+    expect(isLoadingScreen(loaded)).toBe(false)
+  })
+})

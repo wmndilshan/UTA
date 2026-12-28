@@ -1,4 +1,4 @@
-import { labelOf, type UiNode } from "./ui"
+import { flatten, labelOf, type UiNode } from "./ui"
 
 /**
  * Text semantics shared by every platform. Labels arrive as Sinhala, English or any other
@@ -86,6 +86,27 @@ export function splitMergedLabel(text: string): string[] {
 export function isPlaceholderValue(value: string | undefined): boolean {
   const key = textKey(value)
   return key === "" || /^[-—–]+$/.test(key) || /^(n\/a|na|null|none|nil|undefined|-|\?+)$/.test(key)
+}
+
+/**
+ * A message standing in for content: a loading line ("Loading merchants") or an empty-result
+ * notice ("No duplicate candidates."). Never a record's title; a table showing one has no rows yet.
+ */
+export function isStateMessage(value: string | undefined): boolean {
+  const text = normalizeText(value)
+  if (!text || text.length > 80) return false
+  if (/^(loading|fetching|searching|please wait|saving)\b/i.test(text)) return true
+  if (/^no (data|results?|records?|items?|entries|duplicates?|candidates?|duplicate candidates?|matches)\b\.?$/i.test(text)) return true
+  return /^(no|nothing|none|zero)\b[^.!?]{0,60}$/i.test(text) &&
+    /\b(found|available|yet|here|match|matches|result|results|record|records|data|items|entries|duplicates?|candidates?)\b/i.test(text)
+}
+
+/** Whether a screen is still showing a loading message instead of its content. */
+export function isLoadingScreen(root: UiNode): boolean {
+  return flatten(root).some(node => {
+    if (node.role === "progressbar") return true
+    return [node.name, node.text].some(value => Boolean(value) && /^(loading|fetching|please wait)\b/i.test(normalizeText(value)))
+  })
 }
 
 /**

@@ -7,6 +7,7 @@ import {
   discoverCollections,
   flatten,
   isInteractive,
+  isLoadingScreen,
   labelOf,
   type DeviceDriver,
   type Observation,
@@ -258,8 +259,7 @@ function inferRelationships(entities: EntityHypothesis[]): RelationshipHypothesi
  * Some lists render only the window in view (Flutter ListView) and show no records until the
  * first scroll. Bounded: a couple of scrolls, stopped as soon as a collection appears or the
  * screen stops changing. Each observation is kept with the scroll count that produced it.
- */
-async function revealLazyList(driver: DeviceDriver, observation: Observation, log: (message: string) => void): Promise<Array<{ observation: Observation; scrolls: number }>> {
+ */async function revealLazyList(driver: DeviceDriver, observation: Observation, log: (message: string) => void): Promise<Array<{ observation: Observation; scrolls: number }>> {
   if (discoverCollections(observation.root).length > 0 || !flatten(observation.root).some(node => node.role === "scrollview")) return []
   const revealed: Array<{ observation: Observation; scrolls: number }> = []
   let current = observation
@@ -277,6 +277,26 @@ async function revealLazyList(driver: DeviceDriver, observation: Observation, lo
     if (current.signature === observation.signature && scrolls >= 2) break
   }
   return revealed
+}
+
+const pause = (ms: number): Promise<void> => new Promise<void>(resolve => setTimeout(resolve, ms))
+
+/**
+ * Observes a screen, waiting briefly while it shows a loading message instead of its content.
+ * A page that fetches its rows after navigation would otherwise be read as showing a single
+ * record named "Loading …". Bounded, so a screen that never finishes does not stall discovery.
+ */
+async function settledObservation(
+  driver: DeviceDriver,
+  observation: Observation,
+  options: { tries?: number; delayMs?: number } = {},
+): Promise<Observation> {
+  let current = observation
+  for (let i = 0; i < (options.tries ?? 6) && !current.app.blocker && isLoadingScreen(current.root); i++) {
+    await pause(options.delayMs ?? 400)
+    current = await driver.observe()
+  }
+  return current
 }
 
 /**
@@ -311,7 +331,7 @@ export async function discoverMultiScreenApplication(
     for (const step of await revealLazyList(options.driver, observation, log)) visit(step.observation, step.scrolls)
   }
 
-  let current = await options.driver.observe()
+  let current = await settledObservation(options.driver, await options.driver.observe())
   visit(current)
   visitedSignatures.add(current.signature)
 
@@ -361,7 +381,7 @@ export async function discoverMultiScreenApplication(
         await options.driver.perform({ type: "back" })
         actionsUsed++
       } else break
-      current = await options.driver.observe()
+      current = await settledObservation(options.driver, await options.driver.observe())
       trail = routeOf.get(current.signature) ?? trail.slice(0, -1)
       visit(current)
       // If still no forward candidates after back, stop.
@@ -381,13 +401,13 @@ export async function discoverMultiScreenApplication(
       log(`Tap failed for "${next.label}": ${result.failure?.message ?? result.detail ?? "unknown"}`)
       continue
     }
-    current = await options.driver.observe()
+    current = await settledObservation(options.driver, await options.driver.observe())
     if (!current.app.foreground && !current.app.blocker) {
       // The control left the application (another app, an interstitial): come straight back.
       log(`"${next.label}" left the application (${current.app.location ?? "another app"}); returning`)
       await options.driver.perform({ type: "back" })
       actionsUsed++
-      current = await options.driver.observe()
+      current = await settledObservation(options.driver, await options.driver.observe())
       visit(current)
       continue
     }

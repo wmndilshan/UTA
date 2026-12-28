@@ -3,6 +3,7 @@ import { isDestructiveLabel } from "./policy"
 import type { ElementQuery } from "./query"
 import {
   isPlaceholderValue,
+  isStateMessage,
   isWeakIdentityValue,
   normalizeText,
   primaryLabel,
@@ -408,6 +409,17 @@ function claimRecords(claimed: Set<string>, root: UiNode, records: CollectionRec
   for (const record of records) for (const part of flatten(nodeById(root, record.nodeId))) claimed.add(part.id)
 }
 
+/**
+ * A row standing in for content: a loading or empty-result message in a single cell spanning a
+ * table with several columns. A one-row table whose row has the columns' cells is a real record.
+ */
+function isStateRow(row: UiNode, columnCount: number, index: TreeIndex): boolean {
+  if (columnCount < 2) return false
+  const cells = row.children.filter(child => CELL_ROLES.has(child.role))
+  if (cells.length > 1) return false
+  return isStateMessage(textSegments(row).join(" "))
+}
+
 function tableCollection(
   table: UiNode,
   root: UiNode,
@@ -427,9 +439,14 @@ function tableCollection(
   const headerRow = rows.find(row => row.children.some(child => child.role === "columnheader"))
   const headerNodes = headerRow ? headerRow.children.filter(child => child.role === "columnheader") : []
   const headers = headerNodes.map(header => normalizeText(labelOf(header)))
-  // A row that is only a "Load more" control pages the table; it is not a record.
+  // A row that is only a "Load more" control pages the table; a loading or empty-result notice
+  // stands in for rows. Neither is a record.
   const body = rows.filter(
-    row => row !== headerRow && !isPlaceholderValue(textSegments(row).join(" ")) && !pagesOnly(row, pagers, index),
+    row =>
+      row !== headerRow &&
+      !isPlaceholderValue(textSegments(row).join(" ")) &&
+      !pagesOnly(row, pagers, index) &&
+      !isStateRow(row, headerNodes.length || headers.length, index),
   )
   if (body.length === 0) return undefined
   const scans = body.map(row => scanRecord(row, index))
@@ -677,9 +694,23 @@ export function detailShowsRecord(detailRoot: UiNode, record: CollectionRecord):
       collection.records.flatMap(member => flatten(nodeById(detailRoot, member.nodeId)).map(node => node.id)),
     ),
   )
+  // Page chrome (navigation, banner, footer) names sections of the application, not this record:
+  // a record whose title matches a sidebar entry is not shown by the sidebar's link.
+  const CHROME_ROLES = new Set([...NAVIGATION_CONTAINER_ROLES, "contentinfo"])
+  const parent = new Map<string, UiNode>()
+  for (const node of flatten(detailRoot)) for (const child of node.children) parent.set(child.id, node)
+  const inChrome = (node: UiNode): boolean => {
+    let current: UiNode | undefined = node
+    while (current) {
+      if (CHROME_ROLES.has(current.role)) return true
+      current = parent.get(current.id)
+    }
+    return false
+  }
   let where: "heading" | "text" | "none" = "none"
   let outside = false
   for (const node of flatten(detailRoot)) {
+    if (inChrome(node)) continue
     if (!textKey([node.name, node.text, node.value].filter(Boolean).join(" ")).includes(title)) continue
     if (node.role === "heading") where = "heading"
     else if (where === "none") where = "text"

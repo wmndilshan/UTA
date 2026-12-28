@@ -420,3 +420,38 @@ describe("queries by contained text", () => {
     expect(found.some(node => node.role === "document" || node.role === "table")).toBe(false)
   })
 })
+
+describe("rows standing in for content and page chrome", () => {
+  const stateTable = (message: string) =>
+    document([
+      el("table", [
+        row(["Bank", "Title", "Status"].map(columnheader)),
+        row([cell([generic([], { text: message })])]),
+      ], { name: "Offer list" }),
+    ])
+
+  it("does not read a loading or empty-result notice as a record", () => {
+    expect(discoverCollections(stateTable("Loading merchants"))).toEqual([])
+    expect(discoverCollections(stateTable("No duplicate candidates."))).toEqual([])
+    // A one-row table whose row has the table's cells is a real record.
+    const real = document([
+      el("table", [
+        row(["Bank", "Title", "Status"].map(columnheader)),
+        row([cell([generic([], { text: "HNB" })], "HNB"), cell([generic([], { text: "20% off at Keells Super" })], "20% off at Keells Super"), cell([generic([], { text: "PUBLISHED" })], "PUBLISHED")]),
+      ], { name: "Recent runs" }),
+    ])
+    expect(discoverCollections(real)[0]?.records).toHaveLength(1)
+  })
+
+  it("does not let a navigation entry named like the record stand for its detail", () => {
+    const listing = document([offerTable("Offer list", [{ bank: "HNB", title: "Merchants", merchant: "Store", status: "PUBLISHED" }])])
+    const [real] = discoverCollections(listing)[0]!.records
+    const detailWithSidebar = document([
+      el("navigation", [el("list", [el("listitem", [link("Merchants")])])]),
+      el("heading", [text("Something else")], { name: "Something else" }),
+      text("Bank: HNB"),
+    ])
+    // The sidebar links to "Merchants" on every page; that is not this record's detail.
+    expect(detailShowsRecord(detailWithSidebar, real!).shown).toBe(false)
+  })
+})

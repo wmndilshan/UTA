@@ -1358,7 +1358,12 @@ export async function runAutonomousTestingSession(
         ].slice(0, 12),
         blockerReason: totalVerified >= targetCount || allThereIs ? undefined : driverGone ? "the driver was lost before the records could be verified" : why || undefined,
       })
-      const verifiedWithFields = outcomes.some(outcome => outcome.records.some(record => record.status === "detail_verified" && record.fieldsAsserted > 0))
+      // Fields are verified where a detail repeats values its listing shows. A record whose
+      // destination shows its name and nothing else it was listed with is verified by name only,
+      // and is counted as such — never as a detail whose fields were checked.
+      const verifiedRecords = outcomes.flatMap(outcome => outcome.records.filter(record => record.status === "detail_verified"))
+      const verifiedWithFields = verifiedRecords.filter(record => record.fieldsAsserted > 0).length
+      const verifiedByNameOnly = verifiedRecords.length - verifiedWithFields
       subgoals = updateSubgoal(
         subgoals,
         "verify-fields",
@@ -1369,13 +1374,19 @@ export async function runAutonomousTestingSession(
               blockerReason: fieldFailures.slice(0, 4).map(record => `${record.title.slice(0, 40)}: ${record.evidence[0] ?? ""}`).join("; "),
               evidence: fieldFailures.slice(0, 6).map(record => `${record.failure}: ${record.evidence.join(" | ")}`),
             }
-          : verifiedWithFields
+          : verifiedWithFields > 0 && verifiedByNameOnly === 0
             ? { status: "COMPLETED", progress: `${fieldsAsserted} listing value(s) asserted on details and found there`, blockerReason: undefined }
             : totalVerified > 0
               ? {
                   status: "PARTIAL",
-                  progress: "names verified on details; no listing value was found repeated on a detail to assert",
-                  blockerReason: "the details repeat nothing the listings show besides the name",
+                  progress:
+                    verifiedWithFields > 0
+                      ? `${fieldsAsserted} listing value(s) asserted on ${verifiedWithFields} of ${verifiedRecords.length} verified record(s); ${verifiedByNameOnly} verified by name only (their destination repeats no listing value)`
+                      : "names verified on details; no listing value was found repeated on a detail to assert",
+                  blockerReason:
+                    verifiedWithFields > 0
+                      ? `${verifiedByNameOnly} verified record(s) had no listing value repeated on their destination to assert`
+                      : "the details repeat nothing the listings show besides the name",
                 }
               : {
                   status: driverGone ? "BLOCKED" : "FAILED",
