@@ -47,6 +47,7 @@ export function listSourceFiles(root: string, maxFiles = 20_000): string[] {
 export async function scanRepository(rootInput: string, options: ScanOptions = {}): Promise<AppModel> {
   const root = resolve(rootInput)
   const files = options.files ?? listSourceFiles(root, options.maxFiles)
+  const nextApp = isNextRepository(root, files)
   const model: AppModel = {
     root, platforms: [], screens: [], routes: [], elements: [], forms: [], navEdges: [], declarations: {}, references: {}, skipped: [],
   }
@@ -86,7 +87,7 @@ export async function scanRepository(rootInput: string, options: ScanOptions = {
       } else if (TEST_FILE.test(`/${file}`)) {
         continue
       } else if (/\.(tsx?|jsx?|mjs)$/.test(file)) {
-        facts = await extractWeb(file, source)
+        facts = await extractWeb(file, source, { fileRoutes: nextApp })
         const express = extractExpressBindings(file, source)
         allMounts.push(...express.mounts)
         allBindings.push(...express.bindings)
@@ -126,6 +127,21 @@ export async function scanRepository(rootInput: string, options: ScanOptions = {
   model.routes = dedupe(model.routes, route => `${route.platform}|${route.method ?? "NAV"}|${route.path}`)
   model.elements = dedupe(model.elements, element => `${element.platform}|${element.screen}|${element.testId}|${element.label}`)
   return AppModel.parse(model)
+}
+
+/** Next.js projects get file-system routes; other React apps (Vite, CRA) keep them as components. */
+function isNextRepository(root: string, files: string[]): boolean {
+  if (files.some(file => /(?:^|\/)app\/(?:.*\/)?page\.[jt]sx?$/.test(file))) return true
+  try {
+    const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
+      dependencies?: Record<string, string>
+      devDependencies?: Record<string, string>
+    }
+    if (pkg.dependencies?.next !== undefined || pkg.devDependencies?.next !== undefined) return true
+  } catch {
+    // no readable package.json: rely on discovered files only
+  }
+  return false
 }
 
 function dedupe<T>(items: T[], key: (item: T) => string): T[] {

@@ -77,3 +77,27 @@ describe("impact analysis", () => {
     expect(analyzeImpact(model, ["src/pages/LoginPage.tsx"]).risk).toBe("CRITICAL")
   })
 })
+
+describe("file-system route inference", () => {
+  it("only treats pages/ and app/ files as routes in a Next.js repository", async () => {
+    const { extractWeb } = await import("../src/extract/web")
+    const source = "export default function FeedbackPage() { return <div /> }\n"
+    const react = await extractWeb("src/pages/FeedbackPage.tsx", source)
+    expect(react.routes).toEqual([])
+    const next = await extractWeb("src/pages/FeedbackPage.tsx", source, { fileRoutes: true })
+    expect(next.routes.map(route => route.path)).toEqual(["/FeedbackPage"])
+    // The Next fixture still reports its app/ routes.
+    const model = await scanRepository(repo("next-app"))
+    expect(model.routes.map(route => route.path).sort()).toEqual(["/", "/items/:id", "/login", "/settings/profile"])
+  })
+
+  it("only treats object literals with route keys as routes", async () => {
+    const { extractWeb } = await import("../src/extract/web")
+    const source = [
+      "const fields = [{ path: 'title', label: 'Title' }]",
+      "const router = createBrowserRouter([{ path: '/items', element: <ItemsPage /> }])",
+    ].join("\n")
+    const facts = await extractWeb("src/routes.tsx", source)
+    expect(facts.routes.map(route => route.path)).toEqual(["/items"])
+  })
+})

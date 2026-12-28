@@ -94,11 +94,11 @@ function calleeName(call: SyntaxNode): string | undefined {
   return undefined
 }
 
-export async function extractWeb(relPath: string, source: string): Promise<FileFacts> {
+export async function extractWeb(relPath: string, source: string, options: { fileRoutes?: boolean } = {}): Promise<FileFacts> {
   const facts = emptyFacts()
   const grammar: GrammarName = /\.tsx$|\.jsx$|\.js$/.test(relPath) ? "tsx" : "typescript"
-  // File routes need a default export, which also tells src/pages/ component folders apart from Next.js pages.
-  const route = /export\s+default\b/.test(source) ? fileRoute(relPath) : undefined
+  // File-system routes only exist in a Next.js repository; a plain React app's src/pages/*.tsx are components.
+  const route = options.fileRoutes === true && /export\s+default\b/.test(source) ? fileRoute(relPath) : undefined
 
   await withTree(grammar, source, root => {
     walk(root, node => {
@@ -129,6 +129,15 @@ export async function extractWeb(relPath: string, source: string): Promise<FileF
           if (key !== "path") break
           const path = literalString(node.childForFieldName("value"))
           if (path === undefined || node.parent?.type !== "object") break
+          // Only route objects qualify: plain data objects also carry a `path` field
+          // (e.g. { path: 'title', label: 'Title' } in form/field descriptors).
+          const siblingKeys = new Set(
+            node.parent.namedChildren
+              .map(sibling => sibling?.childForFieldName("key")?.text.replace(/["']/g, ""))
+              .filter((entry): entry is string => entry !== undefined),
+          )
+          const ROUTE_OBJECT_KEYS = ["element", "component", "Component", "lazy", "children", "redirectTo", "loader", "action", "errorElement", "index"]
+          if (!ROUTE_OBJECT_KEYS.some(routeKey => siblingKeys.has(routeKey))) break
           let component: string | undefined
           for (const sibling of node.parent.namedChildren) {
             const siblingKey = sibling?.childForFieldName("key")?.text
