@@ -85,8 +85,8 @@ function resolveStepTargets(tc: TestCase, obs?: Observation): { ok: boolean; mis
     const action = step.do as { type?: string; target?: Record<string, unknown> }
     if (!action?.target || typeof action.target !== "object") continue
     if ("elementId" in action.target || "snapshotId" in action.target) continue
-    const q = action.target as { testId?: string; role?: string; name?: string; text?: string }
-    if (!q.testId && !q.role && !q.name && !q.text) continue
+    const q = action.target as { testId?: string; resourceId?: string; role?: string; name?: string; text?: string; hasText?: unknown }
+    if (!q.testId && !q.resourceId && !q.role && !q.name && !q.text && !q.hasText) continue
     const resolved = resolveQuery(obs.root, q as never)
     if (!resolved.ok) {
       missing.push(step.action || JSON.stringify(q))

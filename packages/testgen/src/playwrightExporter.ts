@@ -22,27 +22,38 @@ function escapeString(str: string): string {
 
 /**
  * Converts an ElementQuery into a clean semantic Playwright locator string.
+ * A query scoped with `within` chains from its container; text the element must contain
+ * becomes a filter.
  */
 export function queryToPlaywrightLocator(query: ElementQuery): string {
+  return queryToLocator(query, "page")
+}
+
+function queryToLocator(query: ElementQuery, scope: string): string {
+  const base = query.within ? queryToLocator(query.within, scope) : scope
+  const hasText = query.hasText ? (Array.isArray(query.hasText) ? query.hasText : [query.hasText]) : []
+  const filter = (locator: string): string =>
+    hasText.reduce((acc, needle) => `${acc}.filter({ hasText: '${escapeString(needle)}' })`, locator)
+  let locator: string
   if (query.testId) {
-    return `page.getByTestId('${escapeString(query.testId)}')`
-  }
-  if (query.role) {
-    const role = query.role
+    locator = `${base}.getByTestId('${escapeString(query.testId)}')`
+  } else if (query.role) {
     const name = query.name || query.text
-    if (name) {
-      return `page.getByRole('${role}', { name: '${escapeString(name)}' })`
-    }
-    return `page.getByRole('${role}')`
-  }
-  if (query.name) {
+    locator = name
+      ? `${base}.getByRole('${query.role}', { name: '${escapeString(name)}' })`
+      : `${base}.getByRole('${query.role}')`
+  } else if (query.name) {
     // If name matches button-like or input-like naming or label
-    return `page.getByRole('button', { name: '${escapeString(query.name)}' })`
+    locator = `${base}.getByRole('button', { name: '${escapeString(query.name)}' })`
+  } else if (query.text) {
+    locator = `${base}.getByText('${escapeString(query.text)}')`
+  } else if (hasText.length > 0) {
+    locator = `${base}.getByText('${escapeString(hasText[0]!)}')`
+  } else {
+    locator = base === "page" ? "page.locator('body')" : `${base}.locator('*')`
   }
-  if (query.text) {
-    return `page.getByText('${escapeString(query.text)}')`
-  }
-  return `page.locator('body')`
+  if (hasText.length > 0) locator = filter(locator)
+  return query.index !== undefined ? `${locator}.nth(${query.index})` : locator
 }
 
 /**

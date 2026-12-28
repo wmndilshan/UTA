@@ -56,6 +56,37 @@ describe("Milestone E: Self-Healing & False-Healing Prevention", () => {
     }
   })
 
+  it("never heals a record-scoped query onto a different record with a similar label", () => {
+    const obs = mockObservation([
+      { id: "r1", role: "button", name: "20% off at Keells Supermarket", enabled: true, children: [] },
+      { id: "r2", role: "button", name: "20% off at Keells Express", enabled: true, children: [] },
+    ])
+
+    // "20% off at Keells Super" names one record; a similar label is another record, not a rename.
+    const scoped = attemptSelfHealing({ role: "button", name: "20% off at Keells Super", within: { role: "row", hasText: "HNB" } }, obs, "button")
+    expect(scoped.status).toBe("not_found")
+
+    // An unscoped query keeps the fuzzy healing it always had.
+    const loose = attemptSelfHealing({ role: "button", name: "20% off at Keells Super" }, obs, "button")
+    expect(loose.status).not.toBe("not_found")
+  })
+
+  it("heals a record-scoped query only by an exact match inside the same record", () => {
+    const obs = mockObservation([
+      {
+        id: "row",
+        role: "row",
+        enabled: true,
+        children: [{ id: "inside", role: "button", name: "Review   Offer", enabled: true, children: [] }],
+      },
+      { id: "outside", role: "button", name: "Review Offer", enabled: true, children: [] },
+    ])
+
+    const healed = attemptSelfHealing({ role: "button", name: "review offer", within: { role: "row" } }, obs, "button")
+    expect(healed.status).toBe("healed")
+    if (healed.status === "healed") expect(healed.healedNode?.id).toBe("inside")
+  })
+
   it("strictly prevents false-healing to destructive actions (Gate 1)", () => {
     const obs = mockObservation([
       { id: "btn-del", role: "button", name: "Delete Account", enabled: true, children: [] },

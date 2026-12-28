@@ -15,6 +15,17 @@ describe("Milestone G: Executable Playwright TypeScript Regression Test Generati
     expect(queryToPlaywrightLocator({ text: "Welcome back" })).toBe("page.getByText('Welcome back')")
   })
 
+  it("keeps a record's scope and contained text when exporting", () => {
+    expect(queryToPlaywrightLocator({ role: "row", hasText: "Keells" })).toBe("page.getByRole('row').filter({ hasText: 'Keells' })")
+    expect(queryToPlaywrightLocator({ role: "row", hasText: ["20% off", "HNB"] })).toBe(
+      "page.getByRole('row').filter({ hasText: '20% off' }).filter({ hasText: 'HNB' })",
+    )
+    expect(queryToPlaywrightLocator({ role: "button", name: "Review", within: { role: "row", hasText: "HNB" } })).toBe(
+      "page.getByRole('row').filter({ hasText: 'HNB' }).getByRole('button', { name: 'Review' })",
+    )
+    expect(queryToPlaywrightLocator({ role: "row", index: 2 })).toBe("page.getByRole('row').nth(2)")
+  })
+
   it("converts ActionSpecs to Playwright execution statements", () => {
     const tapStatements = actionToPlaywrightCode({
       type: "tap",

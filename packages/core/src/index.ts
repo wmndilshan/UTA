@@ -1,5 +1,7 @@
 export * from "./platform"
 export * from "./ui"
+export * from "./semantics"
+export * from "./collections"
 export * from "./query"
 export * from "./action"
 export * from "./capability"

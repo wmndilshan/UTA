@@ -261,7 +261,8 @@ export function evaluateAssertion(assertion: Assertion, observation: Observation
         : result("fail", `column "${assertion.header}" is not in ${assertion.order} order: ${values.join(" | ")}`)
     }
     case "tableFiltered": {
-      const rows = queryAll(root, assertion.query)
+      // Header rows name the columns; they are never "filtered" by a value.
+      const rows = queryAll(root, assertion.query).filter(row => !row.children.some(child => child.role === "columnheader"))
       const minRows = assertion.minRows ?? 1
       if (rows.length < minRows) {
         return result("fail", `expected at least ${minRows} filtered rows, got ${rows.length}`)

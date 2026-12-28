@@ -4,6 +4,7 @@ import {
   isDestructiveLabel,
   isInteractive,
   labelOf,
+  queryAll,
   scoreCandidate,
   type ElementQuery,
   type Observation,
@@ -157,6 +158,13 @@ export function attemptSelfHealing(
     return { status: "not_found", healed: false, reason: "Query contains no label or text to heal" }
   }
 
+  // A query scoped to one record (by the text it shows, or to a container) names one specific
+  // thing. A merely similar label there is a different record, not this one under a new name,
+  // so only an exact match inside the same scope may heal it.
+  const scoped = Boolean(query.within || query.hasText)
+  const scope = query.within ? new Set(queryAll(root, query.within).flatMap(node => flatten(node).map(part => part.id))) : undefined
+  const inScope = (node: UiNode): boolean => !scope || scope.has(node.id)
+
   const role = query.role ?? expectedRole
   const candidates: { node: UiNode; score: number; strategy: SelfHealingAuditEntry["strategy"]; rationale: string }[] = []
 
@@ -164,6 +172,7 @@ export function attemptSelfHealing(
   const normalizedTarget = targetLabel.replace(/[\d\W_]+/g, "")
   if (normalizedTarget.length >= 3) {
     for (const node of allNodes) {
+      if (!inScope(node)) continue
       if (!isInteractive(node) && node.role !== "button" && node.role !== "link") continue
       const nodeLabel = labelOf(node).toLowerCase().trim()
       const normNodeLabel = nodeLabel.replace(/[\d\W_]+/g, "")
@@ -179,7 +188,7 @@ export function attemptSelfHealing(
   }
 
   // 2. Semantic Role + Proximity / Substring Search
-  if (candidates.length === 0 && role) {
+  if (!scoped && candidates.length === 0 && role) {
     for (const node of allNodes) {
       if (node.role !== role) continue
       const nodeLabel = labelOf(node).toLowerCase().trim()
@@ -195,7 +204,7 @@ export function attemptSelfHealing(
   }
 
   // 3. High-Threshold Fuzzy Similarity
-  if (candidates.length === 0) {
+  if (!scoped && candidates.length === 0) {
     for (const node of allNodes) {
       if (!isInteractive(node) && node.role !== "button" && node.role !== "link" && node.role !== "textbox") continue
       const nodeLabel = labelOf(node).toLowerCase().trim()
