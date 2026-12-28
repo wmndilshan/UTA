@@ -247,12 +247,20 @@ export function classifyRecordOutcome(input: ClassificationInput): RecordOutcome
   const missing = fields.find(entry => entry.status === "fail")
   if (missing) {
     const text = missing.assertion.kind === "textContains" ? missing.assertion.text : ""
+    // A labelled field's value the probe's detail showed and another record's detail lacks may be
+    // the application's inconsistency. A value learned by position from an unlabelled layout
+    // (a card's discount, a distance badge) is a hypothesis about structure: not finding it on
+    // a differently shaped record is the agent's assumption not holding, never a defect.
+    const labelled = record.fields.some(field => Boolean(field.label) && Boolean(field.value) && textKey(field.value) === textKey(text))
     return {
       ...base,
       failure: "ASSERTION_FAILURE",
       fieldsAsserted: passed,
-      possibleApplicationDefect: true,
-      evidence: [`listing value "${text}" is not on the detail`, ...(detail ? [`destination: ${detail.app.location ?? "unknown screen"}`] : [])],
+      possibleApplicationDefect: labelled,
+      evidence: [
+        `listing value "${text}" is not on the detail${labelled ? "" : " (learned from an unlabelled layout; not a labelled field of this record)"}`,
+        ...(detail ? [`destination: ${detail.app.location ?? "unknown screen"}`] : []),
+      ],
     }
   }
   const shown = detail ? detailShowsRecord(detail.root, record) : undefined

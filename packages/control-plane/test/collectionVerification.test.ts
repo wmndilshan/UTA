@@ -181,6 +181,36 @@ describe("follow-ups for a list that renders a window", () => {
     expect(added.some(item => item.plan.kind === "record-detail" && item.plan.records[0]!.expectedValues.includes("Alpha Shop"))).toBe(true)
   })
 
+  it("does not read a value learned from an unlabelled layout as an application defect", () => {
+    const plain = el("document", [el("generic", [card("a", "Alpha Shop, 20% off on coffee"), card("b", "Beta Shop, 15% off on tea")])])
+    const sites = collectionSites([{ observation: view(plain), path: [], scrolls: 0 }])
+    const suite = startCollectionRun({ sites, targetCount: 2 })
+    const probe = suite.cases[0]!
+    const verifyIndex = probe.plan.verifyStep[0]!
+    const failed = {
+      caseKey: probe.provenance.testCase.key,
+      status: "failed",
+      steps: probe.provenance.testCase.steps.map((_, index) =>
+        index === verifyIndex
+          ? {
+              index,
+              status: "failed",
+              assertions: [
+                { assertion: { kind: "textContains", text: "20% off on coffee", provenance: "user_requirement" }, status: "pass", by: "deterministic", detail: "ok" },
+                { assertion: { kind: "textContains", text: "Alpha Shop", provenance: "model_hypothesis" }, status: "fail", by: "deterministic", detail: "missing" },
+              ],
+              postObservation: view(detail, "app://main/detail"),
+            }
+          : { index, status: "passed" },
+      ),
+    } as unknown as RunReport
+    const outcome = suite.caseOutcomes(probe.provenance.testCase.key, failed)[0]!
+    expect(outcome.status).toBe("failed")
+    expect(outcome.failure).toBe("ASSERTION_FAILURE")
+    // Cards carry no labelled fields: the value was a positional guess, so not an app contradiction.
+    expect(outcome.possibleApplicationDefect).toBe(false)
+  })
+
   it("still chains records in a plain repeated group", () => {
     const plain = el("document", [el("generic", [card("a", "Alpha Shop, 20% off on coffee"), card("b", "Beta Shop, 15% off on tea")])])
     const added = followUpsFor(plain)

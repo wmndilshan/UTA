@@ -1036,6 +1036,10 @@ export async function runAutonomousTestingSession(
         ? collectionRun.caseOutcomes(testCase.key, report).filter(outcome => outcome.status !== "detail_verified")
         : []
       const agentLimitation = unverified.length > 0 && unverified.every(outcome => !outcome.possibleApplicationDefect)
+      // A collection case opens records, checks their details, goes back and searches. Its
+      // failures are accounted for by the collection taxonomy above; generic transition mining
+      // would take the agent's own navigation (a tab already selected) for an application fault.
+      const collectionCase = testCase.tags.includes("collection")
       if (unverified.length) {
         log("info", `[${testCase.key}] ${unverified.map(outcome => `"${outcome.title.slice(0, 50)}": ${outcome.failure ?? outcome.status} — ${outcome.evidence[0] ?? ""}`).join("; ")}`)
       }
@@ -1108,7 +1112,7 @@ export async function runAutonomousTestingSession(
 
       // business oracles on final step observation when relevant
       const lastStep = report.steps[report.steps.length - 1]
-      if (lastStep?.postObservation && !agentLimitation) {
+      if (lastStep?.postObservation && !agentLimitation && !collectionCase) {
         try {
           const oracleBatch = runBusinessOracles({
             observation: lastStep.postObservation,
@@ -1145,7 +1149,7 @@ export async function runAutonomousTestingSession(
       // Per-step defect analysis using observations captured by the graph. Skipped when the
       // agent, not the application, is why the case fell short: the screens it then saw are not
       // evidence of the application's behaviour.
-      for (const step of agentLimitation ? [] : report.steps) {
+      for (const step of agentLimitation || collectionCase ? [] : report.steps) {
         if (!step.action) continue
         const preObs = step.preObservation
         const postObs = step.postObservation
@@ -1233,7 +1237,9 @@ export async function runAutonomousTestingSession(
       }
 
       const failedStepIndex = report.steps.findIndex(s => s.status === "failed" || s.status === "environment_error")
-      if (agentLimitation && (failedStepIndex >= 0 || report.status === "failed")) {
+      if (collectionCase && (failedStepIndex >= 0 || report.status === "failed")) {
+        log("info", `[${testCase.key}] collection outcome classified: ${unverified.map(outcome => `${outcome.title.slice(0, 40)}=${outcome.failure ?? outcome.status}${outcome.possibleApplicationDefect ? " (possible application defect)" : ""}`).join("; ") || "no unverified record"}; not investigated as a generic defect`)
+      } else if (agentLimitation && (failedStepIndex >= 0 || report.status === "failed")) {
         log("info", `[${testCase.key}] not investigated as a defect: ${unverified.map(outcome => outcome.failure).join(", ")} is the agent's limitation, not the application's`)
       } else if (failedStepIndex >= 0 || report.status === "failed") {
         const failedStep = failedStepIndex >= 0 ? report.steps[failedStepIndex]! : report.steps[report.steps.length - 1]!
