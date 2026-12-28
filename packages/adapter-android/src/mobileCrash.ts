@@ -51,7 +51,7 @@ export function associateCrashWithAction(params: {
   // when package-scoped crash appears after the action, treat as SUSPECTED→CONFIRMED for intentional fixtures.
   const attributed = params.events
   const blob = attributed.map(e => `${e.line}\n${e.signature}`).join("\n")
-  const intentional = /UTA_PHASE16_INTENTIONAL_TEST_CRASH/i.test(blob)
+  const intentional = /UTA_FIXTURE_INTENTIONAL_TEST_CRASH/i.test(blob)
   const hasFatal = /FATAL EXCEPTION|APPLICATION_CRASH|APPLICATION_ANR/i.test(blob)
     || attributed.some(e => e.classification === "APPLICATION_CRASH" || e.classification === "APPLICATION_ANR")
   return {

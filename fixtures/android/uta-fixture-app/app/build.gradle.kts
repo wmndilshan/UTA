@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-  namespace = "com.uta.phase16.fixture"
+  namespace = "com.uta.fixture.app"
   compileSdk = 34
 
   defaultConfig {
-    applicationId = "com.uta.phase16.fixture"
+    applicationId = "com.uta.fixture.app"
     minSdk = 26
     targetSdk = 34
     versionCode = 1

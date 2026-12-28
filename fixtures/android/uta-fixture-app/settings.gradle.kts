@@ -12,5 +12,5 @@ dependencyResolutionManagement {
     mavenCentral()
   }
 }
-rootProject.name = "uta-phase16-aut"
+rootProject.name = "uta-fixture-app"
 include(":app")

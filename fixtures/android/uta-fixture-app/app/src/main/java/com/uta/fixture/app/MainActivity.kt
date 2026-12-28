@@ -1,4 +1,4 @@
-package com.uta.phase16.fixture
+package com.uta.fixture.app
 
 import android.content.Context
 import android.os.Bundle
@@ -15,8 +15,8 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 
 /**
- * Disposable UTA Phase 16 AUT.
- * Package: com.uta.phase16.fixture
+ * Disposable UTA Android fixture application.
+ * Package: com.uta.fixture.app
  * Hidden ground truth (evaluator only): Compute Total (seeded bug) returns base+tax*2.
  */
 class MainActivity : AppCompatActivity() {
@@ -102,7 +102,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     findViewById<Button>(R.id.btn_crash).setOnClickListener {
-      throw RuntimeException("UTA_PHASE16_INTENTIONAL_TEST_CRASH")
+      throw RuntimeException("UTA_FIXTURE_INTENTIONAL_TEST_CRASH")
     }
 
     findViewById<Button>(R.id.btn_compute_buggy).setOnClickListener {

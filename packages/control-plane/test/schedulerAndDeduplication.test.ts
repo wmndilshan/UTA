@@ -99,7 +99,7 @@ describe("defect dedupe", () => {
       confidence: 0.9,
       description: "7+3 displayed 11",
       evidence: {
-        location: "com.uta.phase16.fixture/Calc",
+        location: "com.uta.fixture.app/Calc",
         context: `case=${caseKey}; step=3`,
       },
     })
@@ -130,10 +130,10 @@ describe("session checkpoint", () => {
     const checkpoint: AutonomousSessionCheckpoint = {
       version: 1,
       sessionId: "s1",
-      appId: "com.uta.phase16.fixture",
+      appId: "com.uta.fixture.app",
       platform: "android",
       objective: "explore",
-      targetIdentity: { packageName: "com.uta.phase16.fixture" },
+      targetIdentity: { packageName: "com.uta.fixture.app" },
       startedAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       subgoals: [],
