@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Collection reliability fixture</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; padding: 24px; background: #f6f7f9; color: #172033; }
+    .card { background: #fff; border: 1px solid #d6dbe4; border-radius: 8px; padding: 16px; margin: 0 0 12px; cursor: pointer; }
+    .card p { margin: 4px 0; color: #5f6b7a; }
+    .row-actions { display: flex; gap: 8px; margin-top: 8px; }
+    #feed { height: 220px; overflow: auto; border: 1px solid #d6dbe4; background: #fff; }
+    .feed-item { height: 54px; padding: 8px 12px; border-bottom: 1px solid #e4e8ef; cursor: pointer; }
+    .detail { background: #fff; padding: 16px; border: 1px solid #d6dbe4; }
+  </style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+  const params = new URLSearchParams(location.search);
+  const variant = params.get("variant") || "healthy";
+  const OFFERS = [
+    { title: "Alpha Cafe lunch", merchant: "Alpha Cafe", discount: "20% off", distance: "2.8 km", expiry: "2027-01-31" },
+    { title: "Beta Mart weekend", merchant: "Beta Mart", discount: "15% off", expiry: "2027-02-15" },
+    { title: "Gamma Deli special", merchant: "Gamma Deli", discount: "10% off", distance: "700 m" },
+    { title: "Café Colombo dining", merchant: "කැෆේ කොළඹ", discount: "25% වට්ටමක්", expiry: "2027-03-01" }
+  ];
+  const FEED = Array.from({ length: 18 }, (_, i) => ({ title: `Activity item ${i + 1}`, ago: `${i + 1} min ago` }));
+  const view = { detail: null };
+  const el = (tag, attrs = {}, children = []) => {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(attrs)) {
+      if (key === "onclick") node.onclick = value;
+      else node.setAttribute(key, value);
+    }
+    for (const child of [].concat(children)) node.append(child);
+    return node;
+  };
+  const text = value => document.createTextNode(value);
+  function navigate(detail) {
+    view.detail = detail;
+    history.pushState({ detail }, "");
+    render();
+  }
+  window.addEventListener("popstate", event => { view.detail = (event.state && event.state.detail) || null; render(); });
+  history.replaceState({ detail: null }, "");
+
+  function listing() {
+    const cards = el("section", {}, [
+      el("h1", {}, [text("Offer cards")]),
+      el("div", { role: "list", "aria-label": "Offer cards" }, OFFERS.map(offer => {
+        const bits = [offer.merchant, offer.discount, offer.distance, offer.expiry].filter(Boolean);
+        return el("article", { class: "card", role: "button", "aria-label": `${offer.title}, ${bits.join(", ")}`, onclick: () => navigate({ kind: "offer", title: offer.title }) }, [
+          el("h2", {}, [text(offer.title)]),
+          el("p", {}, [text(offer.merchant)]),
+          el("p", {}, [text(offer.discount)]),
+          offer.distance ? el("p", {}, [text(offer.distance)]) : el("span", {}),
+          offer.expiry ? el("p", {}, [text(offer.expiry)]) : el("span", {}),
+          el("div", { class: "row-actions" }, [
+            el("button", { type: "button", onclick: event => { event.stopPropagation(); window.__saved = (window.__saved || 0) + 1; } }, [text("Save")]),
+            el("button", { type: "button", onclick: event => { event.stopPropagation(); window.__favorited = true; } }, [text("Favorite")])
+          ])
+        ]);
+      }))
+    ]);
+    const WINDOW = 4;
+    const ROW = 54;
+    const feed = el("div", { id: "feed", role: "list", "aria-label": "Activity feed" });
+    const paint = () => {
+      const start = Math.min(FEED.length - WINDOW, Math.floor(feed.scrollTop / ROW));
+      const shown = FEED.slice(Math.max(0, start), Math.max(0, start) + WINDOW);
+      feed.replaceChildren(el("div", { style: `height:${FEED.length * ROW}px;padding-top:${Math.max(0, start) * ROW}px;box-sizing:border-box` }, shown.map((item, offset) =>
+        el("div", { class: "feed-item", role: "button", "aria-label": `${item.title}, ${item.ago}`, onclick: () => navigate({ kind: "feed", title: item.title, ago: item.ago }) }, [
+          el("strong", {}, [text(item.title)]),
+          el("div", {}, [text(item.ago)])
+        ])
+      )));
+    };
+    feed.addEventListener("scroll", paint);
+    queueMicrotask(paint);
+    const twins = variant === "ambiguous"
+      ? el("section", {}, [
+          el("h2", {}, [text("Twin drafts")]),
+          el("div", { role: "list", "aria-label": "Twin drafts" }, [1, 2].map(() =>
+            el("article", { class: "card", role: "button", "aria-label": "Twin offer, Same merchant, 10% off", onclick: () => {} }, [
+              el("h2", {}, [text("Twin offer")]),
+              el("p", {}, [text("Same merchant")]),
+              el("p", {}, [text("10% off")])
+            ])
+          ))
+        ])
+      : el("span", {});
+    const mutations = el("p", { id: "mutations" }, [text(`Mutations: ${(window.__saved || 0) + (window.__favorited ? 1 : 0)}`)]);
+    return el("div", {}, [cards, twins, el("h2", {}, [text("Activity feed")]), feed, mutations]);
+  }
+
+  function detail() {
+    if (view.detail.kind === "feed") {
+      return el("div", { class: "detail" }, [
+        el("button", { type: "button", onclick: () => history.back() }, [text("Back")]),
+        el("h1", {}, [text(view.detail.title)]),
+        el("p", {}, [text(view.detail.ago)])
+      ]);
+    }
+    const offer = OFFERS.find(item => item.title === view.detail.title);
+    const discount = variant === "defective" && offer.title === "Beta Mart weekend" ? "99% off" : offer.discount;
+    return el("div", { class: "detail" }, [
+      el("button", { type: "button", onclick: () => history.back() }, [text("Back")]),
+      el("h1", {}, [text(offer.title)]),
+      el("p", {}, [text(`Merchant: ${offer.merchant}`)]),
+      el("p", {}, [text(`Discount: ${discount}`)]),
+      offer.expiry ? el("p", {}, [text(`Expires: ${offer.expiry}`)]) : el("span", {}),
+      el("button", { type: "button", onclick: () => { window.__saved = (window.__saved || 0) + 1; } }, [text("Save")])
+    ]);
+  }
+
+  function render() {
+    document.getElementById("app").replaceChildren(view.detail ? detail() : listing());
+  }
+  render();
+</script>
+</body>
+</html>

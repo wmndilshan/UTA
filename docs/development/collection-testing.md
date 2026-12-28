@@ -47,6 +47,9 @@ reported as such, not hidden.
   `no changes`. Write-oriented generators (workflow/CRUD/negative forms, advanced, business
   probes) do not run, and exploration taps no unknown controls. Use this whenever the target
   must not be changed; pair it with the absence of `--allow-destructive`.
+  Planning exclusion is not the safety boundary: the session wraps the driver so every
+  action is checked again at execution time. `uta run --read-only` and gateway `run_case`
+  with `readOnly: true` apply the same guard to a stored case.
 - A **collection-only** objective (records, no `explore`/`test … workflow` wording) skips
   unrelated suites entirely.
 
@@ -62,8 +65,10 @@ something the objective talks about are visited first.
    with no collection but a scrollable list (bounded), waits (bounded) while a screen shows a
    loading message, and keeps every observation as a visit.
 2. **Read collections** (`collectionInventory.ts`): `discoverCollections` runs on every visited
-   screen; each collection is keyed by `location|route|kind:name:index`. `prepareProbes` makes
-   one identity-only case per collection with a readable way in (keys end `-PROBE`).
+   screen; each collection is keyed by `location|route|kind:name:index`. Windowed lists are
+   enumerated by `enumerateCollection` before probes are prepared, so later cases see distinct
+   records rather than the first visible window. `prepareProbes` makes one identity-only case
+   per collection with a readable way in (keys end `-PROBE`).
 3. **Run probes first** then release the rest: when a probe passes, `startCollectionRun`
    learns which listing values the probe's own detail repeats (`learnDetailContract`) and
    queues field-asserting record cases, a search case when exactly one search field was
@@ -110,7 +115,16 @@ not feed business oracles.
   budget stop + resume without repeating verified records, listing/detail contradiction
   reported as a possible application defect.
 - `packages/control-plane/test/collectionVerification.test.ts` — contract learning (action
-  caption vs. labelled badge; whole-word matching) and target allocation.
+  caption vs. labelled badge; whole-word matching), optional unlabelled badges, and target
+  allocation.
+- `packages/control-plane/test/collectionEnumeration.test.ts` — recycled windows, identity
+  deduplication and bounded scrolling.
+- `packages/control-plane/test/readOnlyGuard.test.ts` — execution-time refusal of Save, Delete,
+  Favorite and unknown actions, including a generated case that asks to Save.
+- `fixtures/web/collection-reliability.html` and
+  `packages/adapter-web/test/collectionReliability.smoke.test.ts` — controlled seeded variants:
+  mixed optional fields, a genuine listing/detail contradiction, ambiguous twins, and a
+  windowed feed. These are authored controls, not a blind benchmark.
 - `packages/core/test/collections.test.ts`, `semantics.test.ts` — identity precedence,
   ambiguity, record queries resolving after re-render, detail checks ignoring page chrome, state
   rows (loading/empty notices).
@@ -120,19 +134,30 @@ packages/testgen/test/collectionCaseGenerator.test.ts packages/adapter-android/t
 and the browser smoke test with `pnpm vitest run packages/adapter-web/test/collectionGrounding.smoke.test.ts`.
 `pnpm check` runs everything deterministic (including smoke tests) offline.
 
+Also run `pnpm vitest run packages/adapter-web/test/collectionReliability.smoke.test.ts` for
+the seeded healthy, defective, ambiguous and virtualized controls.
+
 ## Debugging
 
 - **`TARGET_NOT_FOUND` on a list you know shows the record.** The step's target is resolved
   on the current observation; the runner's scroll-hunt scrolls down (bounded) looking for the
-  record's label. A recycled list that needs more scrolling than the hunt allows is an agent
-  limitation, not a defect; the session API's `budgets.maxRecoveryAttempts` raises the hunt
-  budget for a long deterministic list.
+  record's label. The hunt continues while any quoted label is missing: a collection heading
+  that is already on screen is not the record. A recycled list that needs more scrolling than
+  the hunt allows is an agent limitation, not a defect; the session API's
+  `budgets.maxRecoveryAttempts` raises the hunt budget for a long deterministic list.
+- **A numbered title opened the wrong neighbour.** `hasText` keeps neighbouring values apart.
+  `Activity item 1` next to `1 min ago` is not `Activity item 11`.
 - **`NAVIGATION_FAILURE` — "the screen after opening the record is still the listing".** The
   tap landed but nothing changed; usually the record's way in is not a navigation (a selectable
   row, an in-place preview) or a loading round-trip hid the change. The record is not counted.
-- **Contract asserts a value you did not expect.** Check `learnDetailContract`: only content
-  text of the probe's own detail (whole words) and labelled badges (`Status Active`) are
-  learned; page chrome and action captions (`Mark Online`) are not.
+- **Contract asserts a value you did not expect.** Check `learnDetailContract` and
+  `strengthenContract`: only content text of the probe's own detail (whole words) and labelled
+  badges (`Status Active`) are learned; page chrome and action captions (`Mark Online`) are
+  not. An unlabelled value is asserted on later records only when its shape is supported across
+  the collection and this record actually shows it.
+- **A windowed list reports only the first screen of records.** Enumeration and scroll-hunt
+  scroll the collection's overflow host. If the host is not marked `scrollable`/`scrollview`,
+  or an untargeted page scroll leaves an inner feed in place, only the first window is seen.
 - **A loading table read as one record.** `isStateRow` ignores a single spanning cell that is
   a loading/empty message; discovery also re-observes briefly while a screen shows a loading
   message. If a custom app paints a "Loading" cell across cells, extend `isStateMessage` in

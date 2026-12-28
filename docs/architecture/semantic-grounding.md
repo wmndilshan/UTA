@@ -68,6 +68,12 @@ actions in the policy list) is never treated as a way in.
 `recordContainerQuery` never uses node ids or positions: after a re-render, filter or scroll,
 the same query resolves to the record by what it shows.
 
+`hasText` matches spacing-insensitively inside one text piece, and never glues neighbouring
+pieces. A card that shows `Activity item 1` beside `1 min ago` is not a match for
+`Activity item 11`. A record that lives in a later rendered window is grounded on the
+enumeration observation that showed it; the runner then scroll-hunts until every quoted label
+in the step is on screen, including the record's own title.
+
 ## Checking a detail
 
 `detailShowsRecord(detailRoot, record)` answers whether the record's title is on the detail
@@ -81,6 +87,15 @@ values the detail actually repeats:
 - content text (non-control elements outside page chrome) is matched as whole words/phrases;
 - control captions count only when the caption is the value itself or the field label with the
   value (`Status Active`), never an action phrase (`Mark Online` is not the value `ONLINE`).
+
+Each learned relationship carries an evidence class: `EXPLICIT_LABEL` for a labelled column,
+`SEMANTIC_RELATIONSHIP` when structure names the field, `VERIFIED_REPEATED_PATTERN` when the
+same value shape appears on every identifiable record, `POSITIONAL_HYPOTHESIS` when only one
+card's position suggested the value, and `UNSUPPORTED` otherwise. Hard assertions use only the
+first three. A distance, expiry or other badge that some cards omit stays a hypothesis: the
+engine still asserts the values this record actually shows (merchant, discount) and does not
+treat a missing optional badge as an application defect. A labelled listing value that the
+detail contradicts remains a detectable mismatch.
 
 Only those learned values are asserted on later records. A click, a URL change or a screenshot
 verifies nothing on its own.
@@ -109,7 +124,12 @@ Every record ends in one status with, when it failed, one of:
    screen showing a loading message is re-observed (bounded) before it is read.
 2. **Inventory** reads every visited screen; a collection is keyed by the screen's location and
    route plus its own kind/name/position, so screens of a single-activity app do not collapse
-   into one. One identity-only **probe** per collection with a read-only way in is queued.
+   into one. Windowed, recycled or paginated collections are then enumerated (`collectionEnumeration.ts`):
+   the scrolling host is moved one window at a time, records are kept by identity, and
+   enumeration stops on a bound, a budget, or two windows with no new identity. The visible
+   window size is never reported as the collection size. Status is one of
+   `ENUMERATION_COMPLETE`, `ENUMERATION_PARTIAL`, `WINDOW_ONLY`, `END_NOT_OBSERVED` or
+   `BUDGET_EXHAUSTED`. One identity-only **probe** per collection with a read-only way in is queued.
 3. **Execution** runs probes first. A probe that verified its record releases the collection's
    other record cases (with the learned contract), the search case and, for lists visible
    without scrolling, a multi-record chain. Cases released by a probe queue behind the remaining
@@ -129,12 +149,19 @@ form or advanced generators and no business probes; exploration taps nothing unk
 navigation, record opening, detail checks, Back and searches run. Collection cases open
 records, verify, go back and type into search fields only.
 
+Planning-time exclusion is not the safety boundary. `withReadOnlyGuard` wraps the driver so
+every `perform` — generated cases, recovery, enumeration, resume and MCP `device_act` — is
+checked by `readOnlyDecision`. Save, Delete, Approve, Favorite toggles, unknown buttons and
+coordinate taps fail closed. Human approval does not widen a read-only authorization.
+
 ## Platform notes
 
 - **Web** (`packages/adapter-web/src/domSnapshot.ts`): CSS `cursor` inherits, so only an element
   that sets `cursor: pointer` itself (its parent's cursor differs) is clickable for that reason;
   otherwise a clickable card's text would all turn into controls. A root container carrying an
-  `onclick` handler (React's root) is a page, not a button.
+  `onclick` handler (React's root) is a page, not a button. An element whose overflow actually
+  scrolls is marked `scrollable`, so a windowed feed whose records sit in a spacer is still
+  treated as virtualized and scrolled on that host rather than on the page.
 - **Flutter / Android**: one Activity hosts every screen (`app.location` stays constant) and
   lists are recycled: only visible cards exist in a dump. Collections are therefore keyed with
   the navigation route, records are found by their label through the runner's scroll-hunt from

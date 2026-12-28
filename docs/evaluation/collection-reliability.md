@@ -138,12 +138,56 @@ details"*:
 - `packages/core/test/collections.test.ts`: 25 → 27 tests incl. state rows and page-chrome
   detail check; identity precedence, shared titles, record links, re-render matching.
 
+## Reliability hardening (this stage)
+
+Controlled seeded evaluations, not blind benchmarks. The reliability fixture was authored in
+this repository: mixed offer layouts, optional distance/expiry, Sinhala text, nested Save /
+Favorite, a recycled 18-row feed, duplicate twins, and a listing/detail discount contradiction.
+
+### Generic reliability fixture — three healthy and three defective trials
+
+Each trial used `maxTestCases=12`, so records beyond the case budget stay pending. Healthy
+trials were identical:
+
+| Trial | Observed | Distinct activity | Detail / field verified | Cases | Defects | Objective |
+| --- | --- | --- | --- | --- | --- | --- |
+| healthy 1–3 | 22 | 18 / 18 | 9 / 9 | 12/12 passed | 0 | incomplete (`budget_exhausted_cases`) |
+| defective 1–3 | 22 | 18 / 18 | 8 / 8 | 10 passed, 2 failed | 1 `ASSERTION_FAILURE` on the seeded contradiction | incomplete |
+
+The healthy run verified `Activity item 5`, which is outside the first four-row window. A
+numbered title no longer opens its prefix neighbour (`Activity item 11` is not `Activity item 1`).
+Optional badges did not become hard assertions. The defective variant still fails the genuine
+listing/detail contradiction.
+
+### Admin dashboard — isolated local stack, read-only, after this stage
+
+Run: `.runs/stage-reliability-admin4/2026-12-28T20-28-40-682Z_autonomous`
+
+| Metric | Result |
+| --- | --- |
+| Collections / observed / identifiable / ambiguous | 11 / 49 / 49 / 0 |
+| Detail-verified / field-verified / name-only | **20 / 19 / 1** |
+| Listing values asserted | 34 |
+| Cases | 31/31 passed |
+| Defects / LLM | 0 / 0 |
+| Actions / duration | 147 / ~309 s |
+| Objective | `objectiveCompleted=false`, `verify-fields=PARTIAL` (BOC destination repeats no listing value) |
+| Replica hashes | offers, merchants, banners and banks unchanged before and after |
+
+Unused bank-row slots were reallocated to collections that expose listing fields. The one
+remaining name-only record is reported, not counted as a field verification.
+
+### Android
+
+`adb devices` listed no device. Live Flutter verification is blocked. Hierarchy grounding tests
+passed (7). No live Android claim is made for this stage.
+
 ## Limits that remain
 
-- **Virtualized / recycled lists**: only the window the app rendered is observed and reported
-  (`observed=6` of 30 on the fixture; 2 cards per window on Flutter). Records outside the
-  window are not counted as verified. Multi-record chains are not generated for virtualized
-  lists (the return from a detail lands at the top, not on the next record).
+- **Virtualized / recycled lists**: enumeration now walks rendered windows and deduplicates
+  identities. A case budget can still stop before every enumerated record is opened. Multi-record
+  chains are not generated for virtualized lists (the return from a detail lands at the top).
+- **Android live proof**: the physical device was not connected in this stage.
 - **Android chips are not search fields**: the Flutter app's filters are filter chips (buttons)
   that discovery taps as navigation; no typed-filter case is generated because no text search
   field is exposed in the card lists observed, and multi-record chains are skipped for lists
@@ -151,6 +195,8 @@ details"*:
 - **Name-only verification**: a destination that repeats no listing value (a filtered listing
   behind a dashboard row) verifies the record's name only and is reported as such; the overall
   objective is then `PARTIAL` on `verify-fields` even when `inspect-details` met its target.
+- **No independent holdout**: the reliability fixture is a seeded control written for this
+  stage, not a blind third-party application.
 - **Dashboard summary panels**: a few summary panels on settings/sync pages are structurally
   repeated groups; they have no read-only way in and are reported as `listing_only`, never
   counted verified. They inflate `recordsObserved` (49 includes these), which is why the

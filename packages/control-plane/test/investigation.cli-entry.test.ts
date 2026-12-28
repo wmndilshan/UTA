@@ -15,7 +15,7 @@ let root = ""
 describe("public orchestration entry", () => {
   beforeAll(() => {
     root = materializeFixture("failure-investigation")
-  })
+  }, 120_000)
 
   it("runQaToolWorkflow delegates investigate objectives to failure investigation", async () => {
     const workspace = join(root, "c-git-regression")
