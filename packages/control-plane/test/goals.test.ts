@@ -24,6 +24,14 @@ describe("goals", () => {
     }
   })
 
+  it("reads a read-only objective as forbidding changes, and nothing else as read-only", () => {
+    expect(parseObjective("Test available read-only search and filtering workflows").readOnly).toBe(true)
+    expect(parseObjective("Explore the application and test read-only filters").readOnly).toBe(true)
+    expect(parseObjective("Verify invoices without modifying data").readOnly).toBe(true)
+    expect(parseObjective("Inspect the first 20 offers and verify details").readOnly).toBe(false)
+    expect(parseObjective().readOnly).toBe(false)
+  })
+
   it("does not read a plain workflow objective as a collection objective", () => {
     const parsed = parseObjective("Test the checkout workflow and find defects")
     expect(parsed.kinds).not.toContain("inspect_collection")

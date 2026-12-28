@@ -35,8 +35,16 @@ export interface ParsedObjective {
   /** When inspect_collection is present. */
   collectionTargetCount?: number
   prefersCollectionOnly: boolean
+  /**
+   * The objective asks that nothing be changed ("read-only", "without modifying"): the session
+   * then runs only cases that read, open, navigate, scroll, search or filter.
+   */
+  readOnly: boolean
   subgoals: Subgoal[]
 }
+
+/** An objective that forbids changing the application's data. */
+const READ_ONLY_RE = /\bread[- ]only\b|\bwithout (?:changing|modifying|mutating)\b|\bnon[- ]mutating\b|\bno (?:changes|mutations|writes)\b/i
 
 // What a record may be called in an objective.
 const RECORD_NOUN = "(?:record|offer|item|card|row|listing|product|entr(?:y|ies)|article|post|order|customer|user|account|contact|message|file|deal|event|ticket)s?"
@@ -108,6 +116,7 @@ export function parseObjective(objective?: string): ParsedObjective {
       raw: "",
       kinds: ["explore", "test_workflow", "find_defects"],
       prefersCollectionOnly: false,
+      readOnly: false,
       subgoals: [
         subgoal("discover-features", "Discover features on the initial screen", "explore", "features.length > 0"),
         subgoal("execute-workflows", "Execute prioritized business workflow cases", "test_workflow", "executedCases > 0 OR budget exhausted with attempts"),
@@ -176,7 +185,7 @@ export function parseObjective(objective?: string): ParsedObjective {
     subgoals.push(subgoal("export-regression", "Export Playwright regression scripts for executed cases", "generate_regression", "exportedPlaywrightTests populated"))
   }
 
-  return { raw, kinds, collectionTargetCount, prefersCollectionOnly, subgoals }
+  return { raw, kinds, collectionTargetCount, prefersCollectionOnly, readOnly: READ_ONLY_RE.test(raw), subgoals }
 }
 
 export function updateSubgoal(

@@ -286,6 +286,24 @@ function enrichDefect(
  */
 
 /**
+ * Words too general to point at a screen. Everything else an objective says is a hint for which
+ * navigation entries to visit first (an objective about offers, merchants and banners reaches
+ * those screens before settings or logs).
+ */
+const OBJECTIVE_STOP_WORDS = new Set([
+  "and", "the", "for", "its", "their", "them", "they", "this", "that", "with", "from", "into", "onto",
+  "about", "all", "any", "are", "not", "read", "only", "non", "explore", "discover", "identify",
+  "open", "test", "verify", "check", "inspect", "available", "identifiable", "record", "records",
+  "detail", "details", "collection", "collections", "workflow", "workflows", "filter", "filters",
+  "filtering", "search", "navigation", "application", "dashboard", "admin", "page", "pages",
+  "screen", "screens",
+])
+
+function objectiveTopics(raw: string): string[] {
+  return [...new Set((raw.toLowerCase().match(/[a-z]{4,}/g) ?? []).filter(word => !OBJECTIVE_STOP_WORDS.has(word)))]
+}
+
+/**
  * Observes the application and, when something else is in front of it (another application's
  * interstitial after a launch, a system dialog that has been dismissed), returns to it. Bounded:
  * a device that keeps leaving the application is reported as it is, not chased.
@@ -449,6 +467,8 @@ export async function runAutonomousTestingSession(
           "order",
           "customer",
           "dashboard",
+          // The screens the objective names are the ones to reach first.
+          ...objectiveTopics(parsed.raw),
         ],
         onEvent: msg => log("info", `[MultiScreen] ${msg}`),
       })
@@ -478,6 +498,7 @@ export async function runAutonomousTestingSession(
       // Evidence-driven business probes (arithmetic/sort/validation/persistence/async)
       if (
         !parsed.prefersCollectionOnly &&
+        !parsed.readOnly &&
         (parsed.kinds.includes("find_defects") ||
           parsed.kinds.includes("verify_business_rule") ||
           parsed.kinds.includes("explore") ||
@@ -634,7 +655,10 @@ export async function runAutonomousTestingSession(
     }
     const workflowScreen = [...observedScreens].sort((a, b) => formRichness(b) - formRichness(a) || richness(b) - richness(a))[0]!
 
-    if (!collectionOnly) {
+    if (parsed.readOnly && !collectionOnly) {
+      log("info", "Read-only objective: write-oriented workflow, advanced and CRUD generators are not run")
+    }
+    if (!collectionOnly && !parsed.readOnly) {
       log("phase", "Phase 2b: Generating business workflows + advanced generator suites")
       const dataGen = options.dataGenerator ?? new TestDataGenerator(42)
       const workflowSuite: GeneratedWorkflowSuite = generateBusinessWorkflows(discovery, {
@@ -1432,8 +1456,11 @@ export async function runAutonomousTestingSession(
       ]
 
   const exploreAlreadyDone = subgoals.some(s => s.id === "explore-screens" && s.status === "COMPLETED")
+  // A read-only objective taps nothing unknown: screens were already visited by multi-screen
+  // discovery through navigation entries, and exploration here would press arbitrary controls.
   if (
     !parsed.prefersCollectionOnly &&
+    !parsed.readOnly &&
     !exploreAlreadyDone &&
     actionsUsed < budgets.maxActions &&
     Date.now() - startTime < budgets.maxRuntimeMs - 5_000
@@ -1459,9 +1486,11 @@ export async function runAutonomousTestingSession(
   } else if (!exploreAlreadyDone && subgoals.some(s => s.id === "explore-screens")) {
     // Honest: exploration skipped to protect budget / already covered by multi-screen.
     const reason =
-      multiScreenResult && multiScreenResult.screens.length > 0
-        ? "covered by multi-screen discovery"
-        : "skipped to preserve budget for verification/reporting"
+      parsed.readOnly
+        ? "read-only objective: screens visited through navigation entries only"
+        : multiScreenResult && multiScreenResult.screens.length > 0
+          ? "covered by multi-screen discovery"
+          : "skipped to preserve budget for verification/reporting"
     subgoals = updateSubgoal(subgoals, "explore-screens", {
       status: multiScreenResult && multiScreenResult.screens.length > 0 ? "COMPLETED" : "SKIPPED",
       progress: reason,
