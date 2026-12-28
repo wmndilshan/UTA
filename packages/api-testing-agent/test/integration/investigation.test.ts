@@ -39,14 +39,16 @@ function makeCase(overrides: Partial<TestCase> = {}): TestCase {
   };
 }
 
-function failedAssertion(type: string, subject?: string): AssertionResult {
+function failedAssertion(type: string, subject?: string, statuses?: number[]): AssertionResult {
   return {
-    assertion: { type: type as AssertionResult['assertion']['type'], description: 'desc', severity: 'defect' },
+    assertion: { type: type as AssertionResult['assertion']['type'], statuses, description: 'desc', severity: 'defect' },
     outcome: 'failed',
     message: 'failed',
     subject
   };
 }
+
+const CLIENT_ERRORS = Array.from({ length: 100 }, (_, index) => 400 + index);
 
 describe('defect classification', () => {
   it('routes transport failures to ENVIRONMENT_FAILURE, never to defects', () => {
@@ -70,6 +72,29 @@ describe('defect classification', () => {
     });
     expect(outcome?.category).toBe('validation_gap');
     expect(outcome?.classification).toBe('CONFIRMED');
+  });
+
+  it('a 4xx rejection assertion flags an accepted documented violation as a CONFIRMED validation gap', () => {
+    const outcome = classifyFailure({
+      testCase: makeCase({ violation: { kind: 'maximum', field: 'query.limit', documented: true, expected: '<= 500' } }),
+      operation: makeOp({ method: 'GET', path: '/offers' }),
+      failedAssertion: failedAssertion('status-in', 'request.query.limit.maximum', CLIENT_ERRORS),
+      responseStatus: 200
+    });
+    expect(outcome?.category).toBe('validation_gap');
+    expect(outcome?.classification).toBe('CONFIRMED');
+  });
+
+  it('a 5xx on a documented constraint violation is a CONFIRMED server error, never a rejection', () => {
+    const outcome = classifyFailure({
+      testCase: makeCase({ violation: { kind: 'type', field: 'query.limit', documented: true, expected: 'integer' } }),
+      operation: makeOp({ method: 'GET', path: '/offers' }),
+      failedAssertion: failedAssertion('status-in', 'request.query.limit.type', CLIENT_ERRORS),
+      responseStatus: 500
+    });
+    expect(outcome?.category).toBe('unexpected_server_error');
+    expect(outcome?.classification).toBe('CONFIRMED');
+    expect(outcome?.severity).toBe('major');
   });
 
   it('undocumented constraint observations stay INCONCLUSIVE', () => {

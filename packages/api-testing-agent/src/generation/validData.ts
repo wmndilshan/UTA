@@ -327,6 +327,7 @@ export function generateValidRequest(op: ApiOperation, rng: Rng, opts?: { useExa
   const useExamples = opts?.useExamples ?? true;
   const pathParams: Record<string, string> = {};
   const query: Record<string, string | number | boolean | undefined> = {};
+  const headers: Record<string, string> = {};
 
   for (const param of op.parameters) {
     const value = generateParamValue(param, rng);
@@ -336,6 +337,8 @@ export function generateValidRequest(op: ApiOperation, rng: Rng, opts?: { useExa
       if (param.required || rng.next() < 0.35) {
         query[param.name] = value;
       }
+    } else if (param.in === 'header' && param.required && value !== undefined) {
+      headers[param.name] = String(value);
     }
   }
 
@@ -355,5 +358,5 @@ export function generateValidRequest(op: ApiOperation, rng: Rng, opts?: { useExa
     }
   }
 
-  return { pathParams, query, headers: {}, body, contentType, usedExample };
+  return { pathParams, query, headers, body, contentType, usedExample };
 }

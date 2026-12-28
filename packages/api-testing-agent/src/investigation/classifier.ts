@@ -101,6 +101,20 @@ export function classifyFailure(input: ClassificationInput): ClassifiedFinding |
 
   switch (assertion.type) {
     case 'status-in': {
+      // Constraint-violation negatives expect a 4xx rejection. Accepting the violation (2xx)
+      // is a validation gap; a 5xx is an unhandled server error, never a valid rejection.
+      const rejectionExpected = assertion.statuses !== undefined && assertion.statuses.length > 0
+        && assertion.statuses.every((status) => status >= 400 && status < 500)
+        && (testCase.kind === 'negative' || testCase.kind === 'boundary');
+      if (rejectionExpected) {
+        if (responseStatus !== undefined && responseStatus >= 500) {
+          return candidate('unexpected_server_error', 'CONFIRMED', subject, summaryFor(input), failedAssertion, 'major');
+        }
+        if (!(testCase.violation?.documented ?? false)) {
+          return candidate('validation_gap', 'INCONCLUSIVE', subject, summaryFor(input), failedAssertion, 'info');
+        }
+        return candidate('validation_gap', 'CONFIRMED', subject, summaryFor(input), failedAssertion, 'major');
+      }
       // Valid request received an undocumented status.
       if (responseStatus !== undefined && responseStatus >= 500) {
         return candidate('unexpected_server_error', 'SUSPECTED', subject, summaryFor(input), failedAssertion, 'major');

@@ -3,6 +3,7 @@ import type { JsonSchema, ApiOperation, CapturedResponse } from '../../src/domai
 import { validateJsonSchema } from '../../src/oracles/schemaValidator.js';
 import { evaluateInvariant, compileExpression } from '../../src/oracles/businessOracle.js';
 import { checkStatusAssertion, documentedSuccessStatuses } from '../../src/oracles/statusOracle.js';
+import { negativeAssertions } from '../../src/oracles/evaluate.js';
 import { checkContentType, isStatusDocumented, recognizeProblemDetails, responseSchemaForStatus } from '../../src/oracles/contractOracle.js';
 
 const userSchema: JsonSchema = {
@@ -192,6 +193,20 @@ describe('status oracle', () => {
     expect(documentedSuccessStatuses(['200', '404'])).toEqual([200]);
     expect(documentedSuccessStatuses(['2XX', '4XX']).length).toBe(100);
     expect(documentedSuccessStatuses(['default'])).toEqual([]);
+  });
+
+  it('documented negative assertions require a 4xx rejection and fail on 5xx server errors', () => {
+    const [documented] = negativeAssertions(true);
+    expect(documented?.type).toBe('status-in');
+    expect(documented?.statuses?.[0]).toBe(400);
+    expect(documented?.statuses?.at(-1)).toBe(499);
+    expect(checkStatusAssertion(documented!, response(400)).passed).toBe(true);
+    expect(checkStatusAssertion(documented!, response(200)).passed).toBe(false);
+    expect(checkStatusAssertion(documented!, response(500)).passed).toBe(false);
+
+    const [advisory] = negativeAssertions(false);
+    expect(advisory?.type).toBe('not-status');
+    expect(advisory?.severity).toBe('warning');
   });
 });
 

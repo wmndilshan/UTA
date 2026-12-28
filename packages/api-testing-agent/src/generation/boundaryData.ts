@@ -132,19 +132,24 @@ function collectFieldBoundaries(schema: JsonSchema | undefined, field: string, o
     }
     if (maxLength !== undefined) {
       out.push({ field, value: 'x'.repeat(maxLength), valueDescription: `at maxLength (${maxLength})`, expectation: 'accept' });
-      out.push({
-        field,
-        value: 'x'.repeat(Math.min(maxLength + 1, 300)),
-        valueDescription: 'above maxLength',
-        expectation: 'reject',
-        violation: {
-          kind: 'maxLength',
+      // The violating value must really exceed the bound: capping it below maxLength
+      // (e.g. at 300 chars for maxLength 4096) makes it valid input and turns an
+      // accepted request into a false validation_gap finding.
+      if (maxLength < 10_000) {
+        out.push({
           field,
-          documented: true,
-          expected: `${field} must have at most ${maxLength} characters`,
-          actual: `${Math.min(maxLength + 1, 300)} characters`
-        }
-      });
+          value: 'x'.repeat(maxLength + 1),
+          valueDescription: `above maxLength (${maxLength + 1})`,
+          expectation: 'reject',
+          violation: {
+            kind: 'maxLength',
+            field,
+            documented: true,
+            expected: `${field} must have at most ${maxLength} characters`,
+            actual: `${maxLength + 1} characters`
+          }
+        });
+      }
     }
     if (minLength === undefined && maxLength === undefined) {
       out.push({ field, value: '', valueDescription: 'empty string (undocumented minLength)', expectation: 'probe' });

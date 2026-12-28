@@ -314,7 +314,9 @@ function buildUrl(baseUrl: string, request: RegressionRequest): string {
 function expectedStatusPattern(regression: RegressionCase): string {
   const statuses = regression.assertions.find((a) => a.type === 'status-in')?.statuses;
   if (statuses !== undefined && statuses.length > 0) {
-    return statuses.join('|');
+    // A rejection assertion lists every 4xx; keep the reproduction check readable.
+    const allClientErrors = statuses.length === 100 && statuses.every((status, index) => status === 400 + index);
+    return allClientErrors ? '4\\d\\d' : statuses.join('|');
   }
   const notStatus = regression.assertions.find((a) => a.type === 'not-status')?.statuses;
   if (notStatus !== undefined && notStatus.length > 0) {

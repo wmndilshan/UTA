@@ -29,10 +29,10 @@ export function evaluateAssertions(
           expected: outcome.expected,
           actual: outcome.actual,
           subject:
-            assertion.type === 'status-in'
-              ? `status:${outcome.expected}`
-              : testCase.violation !== undefined
-                ? `request.${testCase.violation.field}.${testCase.violation.kind}`
+            testCase.violation !== undefined
+              ? `request.${testCase.violation.field}.${testCase.violation.kind}`
+              : assertion.type === 'status-in'
+                ? `status:${outcome.expected}`
                 : `forbidden-status:${outcome.expected}`
         });
         break;
@@ -246,15 +246,27 @@ export function positiveAssertions(operation: ApiOperation, opts?: { allowNotFou
 
 /** Build negative-case assertions: documented violations must be rejected. */
 export function negativeAssertions(documented: boolean): TestCase['assertions'] {
-  const forbidden = Array.from({ length: 30 }, (_, i) => 200 + i);
+  if (!documented) {
+    const forbidden = Array.from({ length: 30 }, (_, i) => 200 + i);
+    return [
+      {
+        type: 'not-status',
+        statuses: forbidden,
+        description: 'undocumented constraint: rejection preferred (advisory, never a defect finding)',
+        severity: 'warning'
+      }
+    ];
+  }
+  // A documented constraint violation must be rejected as a client error (4xx).
+  // A 5xx is a server crash, not a rejection: it fails this assertion and is reported
+  // as unexpected_server_error instead of being mistaken for correct rejection.
+  const clientErrors = Array.from({ length: 100 }, (_, i) => 400 + i);
   return [
     {
-      type: 'not-status',
-      statuses: forbidden,
-      description: documented
-        ? 'documented constraint violation must be rejected with a 4xx/5xx status'
-        : 'undocumented constraint: rejection preferred (advisory, never a defect finding)',
-      severity: documented ? 'defect' : 'warning'
+      type: 'status-in',
+      statuses: clientErrors,
+      description: 'documented constraint violation must be rejected with a 4xx status (a 5xx server error is not a rejection)',
+      severity: 'defect'
     }
   ];
 }

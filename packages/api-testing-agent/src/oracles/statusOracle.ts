@@ -23,7 +23,7 @@ export function checkStatusAssertion(assertion: AssertionSpec, response: Capture
       message: passed
         ? `status ${response.status} matches expectation`
         : `status ${response.status} is not one of the expected statuses`,
-      expected: statuses.join(' | '),
+      expected: formatStatuses(statuses),
       actual: String(response.status)
     };
   }
@@ -33,12 +33,25 @@ export function checkStatusAssertion(assertion: AssertionSpec, response: Capture
       passed,
       message: passed
         ? `status ${response.status} correctly avoided forbidden statuses`
-        : `status ${response.status} is forbidden (${statuses.join(' | ')}) but was returned`,
-      expected: `not in [${statuses.join(' | ')}]`,
+        : `status ${response.status} is forbidden (${formatStatuses(statuses)}) but was returned`,
+      expected: `not in [${formatStatuses(statuses)}]`,
       actual: String(response.status)
     };
   }
   return { passed: true, message: 'status assertion not applicable' };
+}
+
+/** Render status lists compactly: consecutive runs of 3+ collapse to `first-last` (400-499). */
+export function formatStatuses(statuses: number[]): string {
+  const sorted = [...new Set(statuses)].sort((left, right) => left - right);
+  const parts: string[] = [];
+  for (let index = 0; index < sorted.length; ) {
+    let end = index;
+    while (end + 1 < sorted.length && sorted[end + 1] === sorted[end]! + 1) end++;
+    parts.push(end - index >= 2 ? `${sorted[index]}-${sorted[end]}` : sorted.slice(index, end + 1).join(' | '));
+    index = end + 1;
+  }
+  return parts.join(' | ');
 }
 
 /** Success statuses documented for an operation (2xx keys or examples). */

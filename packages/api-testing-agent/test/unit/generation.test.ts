@@ -290,6 +290,35 @@ describe('boundary generation', () => {
     const cases = generateBoundaryCases(op, base, { maxCases: 2 });
     expect(cases).toHaveLength(2);
   });
+
+  it('keeps the above-maxLength value actually above large bounds', () => {
+    const bigOp = makeOp({
+      requestBody: {
+        required: true,
+        content: {
+          'application/json': {
+            schema: { type: 'object', required: ['token'], properties: { token: { type: 'string', maxLength: 4096 } } }
+          }
+        }
+      }
+    });
+    const bigBase = generateValidRequest(bigOp, createRng(4));
+    const above = generateBoundaryCases(bigOp, bigBase, { maxCases: 50 })
+      .find((c) => c.field === 'body.token' && c.valueDescription.startsWith('above maxLength'));
+    expect(above?.violation?.documented).toBe(true);
+    expect(String((above?.request.body as Record<string, unknown>)['token']).length).toBe(4097);
+  });
+});
+
+describe('required header parameters', () => {
+  it('are filled into request headers', () => {
+    const headerOp = makeOp({
+      parameters: [{ name: 'X-Device-Token', in: 'header', required: true, schema: { type: 'string' } }]
+    });
+    const request = generateValidRequest(headerOp, createRng(5));
+    expect(typeof request.headers['X-Device-Token']).toBe('string');
+    expect(request.headers['X-Device-Token']!.length).toBeGreaterThan(0);
+  });
 });
 
 describe('property-based variations', () => {
