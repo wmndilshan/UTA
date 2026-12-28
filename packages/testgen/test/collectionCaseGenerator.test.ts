@@ -98,7 +98,14 @@ describe("collection case generation", () => {
       platform: "android",
       collection: collection!,
       records: collection!.records,
-      detailContract: { fields: [], segmentIndexes: [0, 2] },
+      detailContract: {
+        fields: [],
+        segmentIndexes: [0, 2],
+        relations: [
+          { shape: "text", sample: "PickMe Pass", evidence: "POSITIONAL_HYPOTHESIS", position: 0 },
+          { shape: "percent", sample: "100% වට්ටමක්", evidence: "POSITIONAL_HYPOTHESIS", position: 2 },
+        ],
+      },
     })
     // "PickMe Pass" is already inside its record's title, so only the discount is asserted there.
     // The third plan is the multi-record case, whose first record is the first card again.

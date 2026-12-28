@@ -23,11 +23,14 @@ import {
   type RunReport,
   type UiCollection,
   type UiNode,
+  valueShape,
 } from "@uta/core"
 import {
   generateCollectionCases,
+  strengthenContract,
   type CollectionCasePlan,
   type DetailContract,
+  type LearnedRelation,
 } from "@uta/testgen"
 import { actionableRecords, prepareProbes, type CollectionSite, type PlannedCollectionCase } from "./collectionInventory"
 
@@ -74,6 +77,7 @@ export interface CollectionOutcome {
   withoutWayIn: number
   virtualized: boolean
   pagination: string
+  enumeration?: string
   selected: number
   verified: number
   /** Verified by an earlier session of this objective and not repeated here. */
@@ -88,11 +92,21 @@ export interface VerifiedRecord {
   collectionKey: string
   recordKey: string
   title: string
+  fieldsAsserted?: number
 }
 
 const MAX_UNEXERCISED = 12
+/** When the stored title is still the merged card label, compare against the longest piece instead. */
+function listingTitle(record: CollectionRecord): string {
+  const pieces = record.segments.flatMap(splitMergedLabel)
+  if (pieces.length >= 2 && textKey(record.title) === textKey(record.segments.join(", "))) {
+    return pieces.reduce((best, piece) => (piece.length > best.length ? piece : best), "")
+  }
+  return record.title
+}
+
 const specificValue = (record: CollectionRecord, value: string | undefined): value is string => {
-  const title = textKey(record.title)
+  const title = textKey(listingTitle(record))
   return Boolean(value) && !isWeakIdentityValue(value) && textKey(value) !== title && !title.includes(textKey(value))
 }
 
@@ -172,16 +186,25 @@ function detailShowsField(text: DetailText, value: string, label?: string): bool
 export function learnDetailContract(record: CollectionRecord, detailRoot: UiNode): DetailContract {
   const text = detailText(detailRoot)
   const fields: string[] = []
+  const relations: LearnedRelation[] = []
   for (const field of record.fields) {
-    if (field.label && specificValue(record, field.value) && detailShowsField(text, field.value, field.label)) fields.push(field.label)
+    if (field.label && specificValue(record, field.value) && detailShowsField(text, field.value, field.label)) {
+      fields.push(field.label)
+      relations.push({ label: field.label, shape: valueShape(field.value), sample: field.value, evidence: "EXPLICIT_LABEL" })
+    }
   }
   const segmentIndexes: number[] = []
   if (record.fields.length === 0) {
     record.segments.flatMap(splitMergedLabel).forEach((piece, index) => {
-      if (specificValue(record, piece) && detailShowsField(text, piece)) segmentIndexes.push(index)
+      if (specificValue(record, piece) && detailShowsField(text, piece)) {
+        segmentIndexes.push(index)
+        // A value the detail repeated is a hypothesis about shape, not about the position it
+        // occupied on this one card. Positions are kept only as evidence of what was seen.
+        relations.push({ shape: valueShape(piece), sample: piece, evidence: "POSITIONAL_HYPOTHESIS", position: index })
+      }
     })
   }
-  return { fields, segmentIndexes }
+  return { fields, segmentIndexes, relations }
 }
 
 interface ClassificationInput {
@@ -228,6 +251,22 @@ export function classifyRecordOutcome(input: ClassificationInput): RecordOutcome
   const identity = verifyAssertions.find(entry => entry.assertion.kind === "textContains" && entry.assertion.provenance === "user_requirement")
   if (!identity || identity.status !== "pass") {
     const mismatch = identity?.status === "fail"
+    const openedAnother = Boolean(
+      detail &&
+        site.collection.records.some(
+          candidate => candidate.recordKey !== record.recordKey && detailShowsRecord(detail.root, candidate).shown,
+        ),
+    )
+    if (mismatch && openedAnother) {
+      return {
+        ...base,
+        failure: "NAVIGATION_FAILURE",
+        evidence: [
+          "the destination shows a different record from the same collection",
+          detail ? `destination: ${detail.app.location ?? "unknown screen"}` : "detail observation unavailable",
+        ],
+      }
+    }
     return {
       ...base,
       failure: mismatch ? "DETAIL_MISMATCH" : "ASSERTION_FAILURE",
@@ -252,13 +291,14 @@ export function classifyRecordOutcome(input: ClassificationInput): RecordOutcome
     // (a card's discount, a distance badge) is a hypothesis about structure: not finding it on
     // a differently shaped record is the agent's assumption not holding, never a defect.
     const labelled = record.fields.some(field => Boolean(field.label) && Boolean(field.value) && textKey(field.value) === textKey(text))
+    const hardAsserted = (plan.records[recordIndex]?.expectedValues ?? []).some(value => textKey(value) === textKey(text))
     return {
       ...base,
       failure: "ASSERTION_FAILURE",
       fieldsAsserted: passed,
-      possibleApplicationDefect: labelled,
+      possibleApplicationDefect: labelled || hardAsserted,
       evidence: [
-        `listing value "${text}" is not on the detail${labelled ? "" : " (learned from an unlabelled layout; not a labelled field of this record)"}`,
+        `listing value "${text}" is not on the detail${labelled || hardAsserted ? "" : " (learned from an unlabelled layout; not a labelled field of this record)"}`,
         ...(detail ? [`destination: ${detail.app.location ?? "unknown screen"}`] : []),
       ],
     }
@@ -367,6 +407,8 @@ export function startCollectionRun(options: CollectionRunOptions): CollectionRun
   const cases: PlannedCollectionCase[] = [...probes]
   const byCollection = new Map<string, PlannedCollectionCase>()
   for (const probe of probes) byCollection.set(probe.site.collectionKey, probe)
+  const contracts = new Map<string, DetailContract>()
+  const released = new Set<string>()
 
   /** Cases for the rest of a collection, built on what the probe's detail repeated. */
   const followUps = (probe: PlannedCollectionCase, report: RunReport): PlannedCollectionCase[] => {
@@ -374,15 +416,38 @@ export function startCollectionRun(options: CollectionRunOptions): CollectionRun
     const record = site.collection.records.find(candidate => candidate.recordKey === probe.plan.records[0]?.recordKey)
     if (!record) return []
     const verify = report.steps[probe.plan.verifyStep[0] ?? -1]
-    const contract = verify?.postObservation ? learnDetailContract(record, verify.postObservation.root) : { fields: [], segmentIndexes: [] }
-    // With something the detail repeats, the probed record is verified again with those values
-    // asserted: a name alone is not its details. Without one, the name is all there is to check.
-    const hasAssertions = contract.fields.length > 0 || contract.segmentIndexes.length > 0
+    const learned = verify?.postObservation ? learnDetailContract(record, verify.postObservation.root) : { fields: [], segmentIndexes: [], relations: [] }
+    const contract = strengthenContract(learned, site.collection)
+    contracts.set(site.collectionKey, contract)
+    released.add(site.collectionKey)
+    // With something the detail repeats that is supported across the collection, the probed
+    // record is verified again with those values asserted: a name alone is not its details.
+    const hasAssertions =
+      contract.fields.length > 0 ||
+      (contract.relations ?? []).some(relation => relation.evidence === "VERIFIED_REPEATED_PATTERN" || relation.evidence === "EXPLICIT_LABEL" || relation.evidence === "SEMANTIC_RELATIONSHIP")
+    // A destination that repeats no listing value cannot prove fields. Keep the probe's
+    // name-only verification, and give the unused share of the target to collections that can.
+    if (!hasAssertions) {
+      const unused = Math.max(0, (allocation.get(site.collectionKey) ?? 1) - 1)
+      allocation.set(site.collectionKey, 1)
+      let left = unused
+      for (const other of sites) {
+        if (left <= 0) break
+        if (other.collectionKey === site.collectionKey) continue
+        const room = Math.max(0, actionableRecords(other.collection).filter(candidate => !done.has(`${other.collectionKey}|${candidate.recordKey}`)).length - (allocation.get(other.collectionKey) ?? 0))
+        const take = Math.min(room, left)
+        if (take <= 0) continue
+        allocation.set(other.collectionKey, (allocation.get(other.collectionKey) ?? 0) + take)
+        left -= take
+      }
+    }
     // The probe's record counts toward the collection's share of the target.
     const limit = allocation.get(site.collectionKey) ?? 0
-    const remaining = actionableRecords(site.collection)
-      .filter(candidate => candidate.recordKey !== record.recordKey && !done.has(`${site.collectionKey}|${candidate.recordKey}`))
-      .slice(0, Math.max(0, limit - 1))
+    const remaining = hasAssertions
+      ? actionableRecords(site.collection)
+          .filter(candidate => candidate.recordKey !== record.recordKey && !done.has(`${site.collectionKey}|${candidate.recordKey}`))
+          .slice(0, Math.max(0, limit - 1))
+      : []
     const recordsToVerify = hasAssertions ? [record, ...remaining] : remaining
     const generated = generateCollectionCases({
       platform: site.visit.observation.platform,
@@ -461,14 +526,16 @@ export function startCollectionRun(options: CollectionRunOptions): CollectionRun
             recordKey: record.recordKey,
             title: record.title,
             status: "not_selected",
-            failure: verifiedEarlier ? undefined : probeBlocked ? probeOutcome.failure : "BUDGET_EXHAUSTED",
+            failure: verifiedEarlier ? undefined : probeBlocked ? probeOutcome.failure : stoppingReason.startsWith("budget_exhausted") ? "BUDGET_EXHAUSTED" : undefined,
             fieldsAsserted: 0,
             evidence: [
               verifiedEarlier
                 ? "verified by an earlier session"
                 : probeBlocked
                   ? `not attempted: the way in to this collection was not proven — opening "${probeOutcome.title.slice(0, 40)}" ended in ${probeOutcome.failure}`
-                  : "not reached within this session's budget",
+                  : stoppingReason.startsWith("budget_exhausted")
+                    ? "not reached within this session's budget"
+                    : "not selected within this session's target allocation",
             ],
           }
         })
@@ -483,6 +550,7 @@ export function startCollectionRun(options: CollectionRunOptions): CollectionRun
           withoutWayIn: identifiable.filter(record => !record.open).length,
           virtualized: collection.virtualized,
           pagination: collection.pagination.kind,
+          enumeration: collection.evidence.find(line => line.startsWith("enumeration ")),
           selected: selected.size,
           verified: records.filter(record => record.status === "detail_verified").length,
           /** Verified by an earlier session of this objective and not repeated here. */
@@ -501,7 +569,7 @@ export function startCollectionRun(options: CollectionRunOptions): CollectionRun
       if (!item) return undefined
       // The listing is where the record's targets were read; each navigation hop was read on
       // the screen before it. All of them together are what the case is grounded on.
-      return [item.site.visit.observation, ...item.site.visit.path.map(hop => hop.screen)]
+      return [item.site.visit.observation, ...(item.site.windowObservations ?? []), ...item.site.visit.path.map(hop => hop.screen)]
     },
     afterCase: (caseKey, report) => {
       const probe = byCollection.get(cases.find(item => item.provenance.testCase.key === caseKey)?.site.collectionKey ?? "")
@@ -511,10 +579,70 @@ export function startCollectionRun(options: CollectionRunOptions): CollectionRun
       const record = probe.site.collection.records.find(candidate => candidate.recordKey === probe.plan.records[0]?.recordKey)
       if (!record) return []
       const outcome = classifyRecordOutcome({ site: probe.site, record, plan: probe.plan, recordIndex: 0, report, stoppingReason: "" })
-      if (outcome.status !== "detail_verified") return []
+      if (outcome.status !== "detail_verified") {
+        // The probe spent a target slot without verifying. Give that slot to collections that can.
+        const unused = allocation.get(probe.site.collectionKey) ?? 0
+        allocation.set(probe.site.collectionKey, 0)
+        let left = unused
+        for (const other of sites) {
+          if (left <= 0) break
+          if (other.collectionKey === probe.site.collectionKey) continue
+          const room = Math.max(0, actionableRecords(other.collection).filter(candidate => !done.has(`${other.collectionKey}|${candidate.recordKey}`)).length - (allocation.get(other.collectionKey) ?? 0))
+          const take = Math.min(room, left)
+          if (take <= 0) continue
+          allocation.set(other.collectionKey, (allocation.get(other.collectionKey) ?? 0) + take)
+          left -= take
+        }
+        const extra: PlannedCollectionCase[] = []
+        for (const other of sites) {
+          if (!released.has(other.collectionKey)) continue
+          const contract = contracts.get(other.collectionKey)
+          if (!contract) continue
+          const planned = new Set(cases.filter(item => item.site === other).flatMap(item => item.plan.records.map(plannedRecord => plannedRecord.recordKey)))
+          const limit = allocation.get(other.collectionKey) ?? 0
+          const more = actionableRecords(other.collection)
+            .filter(candidate => !planned.has(candidate.recordKey) && !done.has(`${other.collectionKey}|${candidate.recordKey}`))
+            .slice(0, Math.max(0, limit - planned.size))
+          if (more.length === 0) continue
+          extra.push(...zip(other, generateCollectionCases({
+            platform: other.visit.observation.platform,
+            collection: other.collection,
+            records: more,
+            openSteps: other.openSteps,
+            detailContract: contract,
+            includeMultiRecord: false,
+            includeFilter: false,
+            collectionIndex: other.collectionIndex,
+          })))
+        }
+        cases.push(...extra)
+        return extra
+      }
       const added = followUps(probe, report)
-      cases.push(...added)
-      return added
+      const extra: PlannedCollectionCase[] = []
+      for (const other of sites) {
+        if (!released.has(other.collectionKey) || other.collectionKey === probe.site.collectionKey) continue
+        const contract = contracts.get(other.collectionKey)
+        if (!contract) continue
+        const planned = new Set(cases.filter(item => item.site === other).flatMap(item => item.plan.records.map(record => record.recordKey)))
+        const limit = allocation.get(other.collectionKey) ?? 0
+        const more = actionableRecords(other.collection)
+          .filter(candidate => !planned.has(candidate.recordKey) && !done.has(`${other.collectionKey}|${candidate.recordKey}`))
+          .slice(0, Math.max(0, limit - planned.size))
+        if (more.length === 0) continue
+        extra.push(...zip(other, generateCollectionCases({
+          platform: other.visit.observation.platform,
+          collection: other.collection,
+          records: more,
+          openSteps: other.openSteps,
+          detailContract: contract,
+          includeMultiRecord: false,
+          includeFilter: false,
+          collectionIndex: other.collectionIndex,
+        })))
+      }
+      cases.push(...added, ...extra)
+      return [...added, ...extra]
     },
     caseOutcomes,
     outcomes,
@@ -524,7 +652,7 @@ export function startCollectionRun(options: CollectionRunOptions): CollectionRun
       outcomes(options).flatMap(outcome =>
         outcome.records
           .filter(record => record.status === "detail_verified")
-          .map(record => ({ collectionKey: outcome.collectionKey, recordKey: record.recordKey, title: record.title })),
+          .map(record => ({ collectionKey: outcome.collectionKey, recordKey: record.recordKey, title: record.title, fieldsAsserted: record.fieldsAsserted })),
       ),
   }
 }

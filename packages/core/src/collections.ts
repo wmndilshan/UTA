@@ -8,6 +8,7 @@ import {
   normalizeText,
   primaryLabel,
   splitMergedLabel,
+  containsBounded,
   squashText,
   textKey,
   textLines,
@@ -147,6 +148,45 @@ function withinNavigation(node: UiNode, index: TreeIndex): boolean {
     current = index.parent.get(current.id)
   }
   return false
+}
+
+const isScrollHost = (node: UiNode): boolean => node.role === "scrollview" || node.scrollable === true
+
+/** A list inside a scroll view renders a window; records outside it are not on this observation. */
+function inScrollable(node: UiNode, index: TreeIndex): boolean {
+  if (isScrollHost(node)) return true
+  let current = index.parent.get(node.id)
+  while (current) {
+    if (isScrollHost(current)) return true
+    current = index.parent.get(current.id)
+  }
+  return false
+}
+
+/**
+ * The scrolling host of a collection: the container itself or the nearest ancestor that
+ * actually scrolls. A windowed web feed often wraps its records in a spacer, so the
+ * collection's parent is not the element a scroll must move.
+ */
+export function collectionScrollHost(root: UiNode, collection: UiCollection): UiNode | undefined {
+  const index = indexTree(root)
+  let current: UiNode | undefined = flatten(root).find(node => node.id === collection.containerId)
+  while (current) {
+    if (isScrollHost(current)) return current
+    current = index.parent.get(current.id)
+  }
+  return undefined
+}
+
+/** A query that names `host` again on a fresh observation. */
+export function scrollHostQuery(host: UiNode, root: UiNode): ElementQuery {
+  const sameRole = flatten(root).filter(node => node.role === host.role)
+  const name = normalizeText(host.name)
+  if (name && sameRole.filter(node => normalizeText(node.name) === name).length === 1) return { role: host.role, name }
+  if (host.scrollable && sameRole.filter(node => node.scrollable).length === 1) {
+    return { role: host.role, index: Math.max(0, sameRole.indexOf(host)) }
+  }
+  return { role: host.role, index: Math.max(0, sameRole.indexOf(host)) }
 }
 
 const isControl = (node: UiNode): boolean => CONTROL_ROLES.has(node.role) || node.clickable === true
@@ -599,7 +639,7 @@ function groupCollection(parent: UiNode, group: UiNode[], root: UiNode, index: T
     columns: [],
     records,
     recordQuery,
-    virtualized: parent.role === "scrollview",
+    virtualized: isScrollHost(parent) || inScrollable(parent, index),
     pagination: detectPagination(root, new Set(kept.flatMap(node => flatten(node).map(part => part.id)))),
     filters: detectFilters(root, index),
     confidence: !canOpen ? 0.5 : kind === "cards" ? 0.8 : 0.75,
@@ -711,7 +751,7 @@ export function detailShowsRecord(detailRoot: UiNode, record: CollectionRecord):
   let outside = false
   for (const node of flatten(detailRoot)) {
     if (inChrome(node)) continue
-    if (!textKey([node.name, node.text, node.value].filter(Boolean).join(" ")).includes(title)) continue
+    if (!containsBounded(textKey([node.name, node.text, node.value].filter(Boolean).join(" ")), title)) continue
     if (node.role === "heading") where = "heading"
     else if (where === "none") where = "text"
     if (!inCollection.has(node.id)) outside = true

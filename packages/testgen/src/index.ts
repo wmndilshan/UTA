@@ -91,4 +91,8 @@ export {
   type CollectionCaseKind,
   type DetailContract,
   type PlannedRecord,
+  type ContractEvidence,
+  type LearnedRelation,
+  expectedValues,
+  strengthenContract,
 } from "./collectionCaseGenerator"

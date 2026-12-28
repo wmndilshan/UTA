@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
+  collectionScrollHost,
   detailShowsRecord,
   discoverCollections,
   matchRecord,
@@ -277,6 +278,20 @@ describe("lists and cards", () => {
     }
   })
 
+  it("treats a list inside an overflow host as virtualized even when a spacer sits between them", () => {
+    const card = (title: string, y: number): UiNode =>
+      el("button", [text(title), text("10% off")], { name: `${title}, 10% off`, clickable: true, bounds: { x: 0, y, width: 320, height: 64 } })
+    const root = document([
+      el("list", [generic([card("Alpha Cafe lunch", 0), card("Beta Mart weekend", 64), card("Gamma Deli special", 128)])], {
+        name: "Activity feed",
+        scrollable: true,
+      }),
+    ])
+    const [list] = discoverCollections(root)
+    expect(list).toMatchObject({ kind: "list", virtualized: true })
+    expect(collectionScrollHost(root, list!)?.name).toBe("Activity feed")
+  })
+
   it("keeps a card clipped at the edge of the list in the same collection as a full one", () => {
     const root = document([
       el("scrollview", [
@@ -412,6 +427,29 @@ describe("queries by contained text", () => {
     expect(resolved.ok && resolved.node.name).toBe("Up to 25% off at ODEL")
     expect(queryAll(tree, { role: "button", within: { role: "row", hasText: "Keells" } }).map(node => node.name)).toEqual(["20% off at Keells Super"])
     expect(queryAll(tree, { role: "button", within: { role: "row", hasText: ["Keells", "ODEL"] } })).toEqual([])
+  })
+
+  it("does not treat a numeric title as a prefix of a longer numbered title", () => {
+    const feed = document([
+      el("list", [
+        button("Activity item 1, 1 min ago"),
+        button("Activity item 11, 11 min ago"),
+      ], { name: "Activity feed" }),
+    ])
+    expect(queryAll(feed, { role: "button", hasText: "Activity item 1" }).map(node => node.name)).toEqual(["Activity item 1, 1 min ago"])
+    expect(queryAll(feed, { role: "button", hasText: "Activity item 11" }).map(node => node.name)).toEqual(["Activity item 11, 11 min ago"])
+  })
+
+  it("does not invent a longer numbered title by gluing neighbouring text pieces", () => {
+    const feed = document([
+      el("list", [
+        el("button", [text("Activity item 1"), text("1 min ago")], { name: "Activity item 1, 1 min ago", clickable: true }),
+        el("button", [text("Activity item 2"), text("2 min ago")], { name: "Activity item 2, 2 min ago", clickable: true }),
+      ], { name: "Activity feed" }),
+    ])
+    expect(queryAll(feed, { role: "button", hasText: "Activity item 1" }).map(node => node.name)).toEqual(["Activity item 1, 1 min ago"])
+    expect(queryAll(feed, { role: "button", hasText: "Activity item 11" })).toEqual([])
+    expect(resolveQuery(feed, { role: "button", hasText: "Activity item 11" }).ok).toBe(false)
   })
 
   it("returns the innermost element for an unscoped contained-text query", () => {

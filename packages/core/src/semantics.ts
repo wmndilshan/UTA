@@ -117,3 +117,67 @@ export function isWeakIdentityValue(value: string | undefined): boolean {
   const text = normalizeText(value)
   return isPlaceholderValue(text) || text.length < 3 || /^[\d\s.,%+\-–—:/]+$/.test(text)
 }
+
+/**
+ * A typed reading of a listing value. Layouts that omit a badge change which string sits in a
+ * given position; the shape of the value stays the same, so a distance is still a distance
+ * when a neighbouring card shows none.
+ */
+export type ValueShape =
+  | "distance"
+  | "percent"
+  | "date"
+  | "relative-time"
+  | "currency"
+  | "code"
+  | "number"
+  | "text"
+
+const DISTANCE_RE = /^\d+(?:[.,]\d+)?\s*(?:km|m|mi|км)\b/i
+const PERCENT_RE = /\d+(?:[.,]\d+)?\s*%|\b(?:cashback|off|discount|වට්ටම)/i
+const DATE_RE =
+  /\b(?:\d{4}-\d{2}-\d{2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}|\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*)\b/i
+const SINHALA_DATE_RE = /(?:වලංගු|දිනය|ජන|පෙබ|මාර්තු|අප්‍රේල්|මැයි|ජූනි|ජූලි|අගෝ|සැප්|ඔක්|නොවැ|දෙසැ)/
+const RELATIVE_RE = /\b\d+\s*(?:min|mins|minute|minutes|hour|hours|day|days|ago)\b/i
+const CURRENCY_RE = /(?:rs\.?|lkr|usd|\$|€|£)\s*\d|\d[\d,]*\s*(?:rs\.?|lkr)\b/i
+const CODE_RE = /^[A-Z]{2,6}$/
+const NUMBER_RE = /^\d+(?:[.,]\d+)?$/
+
+/** Classify a visible value by the shape a person would recognise, independent of language. */
+export function valueShape(value: string | undefined): ValueShape {
+  const text = normalizeText(value)
+  if (!text) return "text"
+  if (DISTANCE_RE.test(text)) return "distance"
+  if (PERCENT_RE.test(text)) return "percent"
+  if (DATE_RE.test(text) || SINHALA_DATE_RE.test(text)) return "date"
+  if (RELATIVE_RE.test(text)) return "relative-time"
+  if (CURRENCY_RE.test(text)) return "currency"
+  if (CODE_RE.test(text)) return "code"
+  if (NUMBER_RE.test(text)) return "number"
+  return "text"
+}
+
+/** Matching form that ignores spacing around units and punctuation a renderer may insert. */
+export function comparableValue(value: string | undefined): string {
+  return textKey(value).replace(/\s+/g, "").replace(/[.,]/g, "")
+}
+
+/**
+ * True when `haystack` contains `needle`, without letting a numeric suffix grow:
+ * "Activity item 1" is not found inside "Activity item 11".
+ */
+export function containsBounded(haystack: string, needle: string): boolean {
+  if (!needle) return false
+  let from = 0
+  while (from <= haystack.length - needle.length) {
+    const at = haystack.indexOf(needle, from)
+    if (at < 0) return false
+    const before = at === 0 ? "" : haystack[at - 1]!
+    const after = haystack[at + needle.length] ?? ""
+    const startOk = !/\d/u.test(needle[0] ?? "") || !/\d/u.test(before)
+    const endOk = !/\d/u.test(needle[needle.length - 1] ?? "") || !/\d/u.test(after)
+    if (startOk && endOk) return true
+    from = at + 1
+  }
+  return false
+}

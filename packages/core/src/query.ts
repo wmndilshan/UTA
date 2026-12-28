@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { flatten, labelOf, type UiNode } from "./ui"
-import { primaryLabel, squashText, textKey } from "./semantics"
+import { containsBounded, primaryLabel, squashText, textKey } from "./semantics"
 
 /**
  * Platform-neutral way to name an element. Test cases and the planner speak in
@@ -57,12 +57,19 @@ function testIdMatches(node: UiNode, wanted: string): boolean {
   return id === wanted || id.endsWith(`:id/${wanted}`)
 }
 
+/**
+ * Piece boundary inside a subtree haystack. Squashing removes spaces, so two neighbouring
+ * values must not be glued: "Activity item 1" next to "1 min ago" would otherwise read as
+ * "Activity item 11".
+ */
+const TEXT_PIECE = "\u0001"
+
 function hasTextMatches(haystack: string, wanted: string | string[]): boolean {
   const needles = (Array.isArray(wanted) ? wanted : [wanted]).map(needle => squashText(needle).toLowerCase())
-  return needles.every(needle => haystack.includes(needle))
+  return needles.every(needle => containsBounded(haystack, needle))
 }
 
-const subtreeKey = (node: UiNode): string => squashText([node.name, node.text, node.value].filter(Boolean).join("")).toLowerCase()
+const subtreeKey = (node: UiNode): string => squashText([node.name, node.text, node.value].filter(Boolean).join(" ")).toLowerCase()
 
 export function nodeMatches(node: UiNode, query: ElementQuery, subtree?: string): boolean {
   if (query.testId && !testIdMatches(node, query.testId)) return false
@@ -74,7 +81,7 @@ export function nodeMatches(node: UiNode, query: ElementQuery, subtree?: string)
   }
   if (query.text) {
     const haystack = norm([node.name, node.text, node.value, node.placeholder].filter(Boolean).join(" "))
-    if (!haystack.includes(norm(query.text))) return false
+    if (!containsBounded(haystack, norm(query.text))) return false
   }
   if (query.hasText && !hasTextMatches(subtree ?? subtreeKey(node), query.hasText)) return false
   return true
@@ -91,9 +98,8 @@ function descendants(node: UiNode): UiNode[] {
 function subtreeIndex(nodes: UiNode[]): Map<string, string> {
   const index = new Map<string, string>()
   const walk = (node: UiNode): string => {
-    let text = ""
-    for (const child of node.children) text += walk(child)
-    const whole = subtreeKey(node) + text
+    const pieces = [subtreeKey(node), ...node.children.map(walk)].filter(Boolean)
+    const whole = pieces.join(TEXT_PIECE)
     index.set(node.id, whole)
     return whole
   }

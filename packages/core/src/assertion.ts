@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { describeQuery, ElementQuerySchema, queryAll, resolveQuery } from "./query"
+import { containsBounded } from "./semantics"
 import { Bounds, isTextSorted, labelOf, screenSignature, tableColumns, visibleText, type Observation } from "./ui"
 
 export const OracleProvenance = z.enum([
@@ -136,7 +137,7 @@ export function evaluateAssertion(assertion: Assertion, observation: Observation
       // Text that reads the same is the same, whatever its Unicode form or how it was wrapped.
       const readable = (value: string): string => value.normalize("NFC").replace(/\s+/g, " ").toLowerCase()
       const text = readable(scope.map(visibleText).join("\n"))
-      return text.includes(readable(assertion.text)) ? result("pass", `text contains "${assertion.text}"`) : result("fail", `text "${assertion.text}" not on screen`)
+      return containsBounded(text, readable(assertion.text)) ? result("pass", `text contains "${assertion.text}"`) : result("fail", `text "${assertion.text}" not on screen`)
     }
     case "textEquals": {
       const resolved = resolveQuery(root, assertion.query)

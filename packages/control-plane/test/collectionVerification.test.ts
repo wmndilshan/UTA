@@ -9,6 +9,8 @@ import {
 } from "@uta/core"
 import { collectionSites } from "../src/autonomy/collectionInventory"
 import { allocateRecords, learnDetailContract, startCollectionRun } from "../src/autonomy/collectionVerification"
+import { generateCollectionCases } from "@uta/testgen"
+import { valueShape } from "@uta/core"
 
 let seq = 0
 const el = (role: string, children: UiNode[] = [], extra: Partial<UiNode> = {}): UiNode => ({
@@ -92,6 +94,107 @@ describe("detail contract learning", () => {
     expect(learnDetailContract(record, nearMiss).fields).toEqual([])
     const shown = el("document", [el("heading", [text("Disabled sample offer")], { name: "Disabled sample offer" }), el("text", [], { text: "Bank code: BOC (Colombo)" })])
     expect(learnDetailContract(record, shown).fields).toEqual(["Bank"])
+  })
+})
+
+describe("optional unlabelled fields", () => {
+  const card = (id: string, label: string, y: number): UiNode => ({
+    id, role: "button", clickable: true, enabled: true, name: label, children: [], bounds: { x: 0, y, width: 700, height: 180 },
+  })
+
+  it("does not assert a distance badge that only some cards show", () => {
+    const listing = el("document", [el("scrollview", [
+      card("a", "Alpha Cafe, 20% off, 2.8 km", 0),
+      card("b", "Beta Mart, 15% off", 200),
+    ])])
+    const collection = discoverCollections(listing)[0]!
+    const probe = collection.records[0]!
+    const detail = el("document", [
+      el("heading", [text(probe.title)], { name: probe.title }),
+      el("text", [], { text: "Alpha Cafe" }),
+      el("text", [], { text: "20% off" }),
+      el("text", [], { text: "2.8 km" }),
+    ])
+    const contract = learnDetailContract(probe, detail)
+    expect((contract.relations ?? []).map(relation => relation.sample)).toEqual(expect.arrayContaining(["2.8 km"]))
+    expect(contract.segmentIndexes.length).toBeGreaterThan(0)
+    const generated = generateCollectionCases({
+      platform: "android",
+      collection,
+      records: collection.records,
+      detailContract: contract,
+      includeMultiRecord: false,
+    })
+    const beta = generated.plans.find(plan => plan.records[0]?.title.includes("15% off") || plan.records[0]?.expectedValues.includes("15% off"))
+    const betaRecord = collection.records.find(record => record.segments.join(" ").includes("Beta Mart"))!
+    const betaPlan = generated.plans.find(plan => plan.records[0]?.recordKey === betaRecord.recordKey)!
+    expect(betaPlan.records[0]!.expectedValues).not.toContain("2.8 km")
+    expect(betaPlan.records[0]!.expectedValues.some(value => valueShape(value) === "distance")).toBe(false)
+    expect(betaPlan.records[0]!.expectedValues.some(value => /15%/.test(value))).toBe(true)
+    expect(beta).toBeDefined()
+  })
+
+  it("still asserts a labelled field that the detail contradicts", () => {
+    const observation = tableObservation("Offers", [{ bank: "BOC", title: "City Centre dining", scope: "ONLINE" }])
+    const record = discoverCollections(observation.root)[0]!.records[0]!
+    const detail = el("document", [
+      el("heading", [text("City Centre dining")], { name: "City Centre dining" }),
+      el("text", [], { text: "Bank: HNB" }),
+    ])
+    expect(learnDetailContract(record, detail).fields).not.toContain("Bank")
+  })
+
+  it("asserts a distance only when every identifiable card shows that shape", () => {
+    const listing = el("document", [el("generic", [
+      card("a", "Alpha Cafe, 20% off, 2.8 km", 0),
+      card("b", "Beta Mart, 15% off, 700 m", 200),
+    ])])
+    const collection = discoverCollections(listing)[0]!
+    const probe = collection.records[0]!
+    const detail = el("document", [
+      el("heading", [text(probe.title)], { name: probe.title }),
+      el("text", [], { text: "Alpha Cafe" }),
+      el("text", [], { text: "20% off" }),
+      el("text", [], { text: "2.8 km" }),
+    ])
+    const generated = generateCollectionCases({
+      platform: "android",
+      collection,
+      records: collection.records,
+      detailContract: learnDetailContract(probe, detail),
+      includeMultiRecord: false,
+    })
+    const beta = collection.records.find(record => record.segments.join(" ").includes("Beta Mart"))!
+    const betaPlan = generated.plans.find(plan => plan.records[0]?.recordKey === beta.recordKey)!
+    expect(betaPlan.records[0]!.expectedValues).toEqual(expect.arrayContaining(["15% off", "700 m"]))
+    expect(betaPlan.records[0]!.expectedValues.some(value => valueShape(value) === "distance")).toBe(true)
+  })
+
+  it("keeps supported values when cards reorder their badges and mix Sinhala with English", () => {
+    const listing = el("document", [el("generic", [
+      card("a", "Alpha Cafe, Alpha Cafe, 20% off, 2.8 km", 0),
+      card("b", "කැෆේ කොළඹ, 25% වට්ටමක්, Colombo dining", 200),
+    ])])
+    const collection = discoverCollections(listing)[0]!
+    const probe = collection.records[0]!
+    const detail = el("document", [
+      el("heading", [text(probe.title)], { name: probe.title }),
+      el("text", [], { text: "Alpha Cafe" }),
+      el("text", [], { text: "20% off" }),
+      el("text", [], { text: "2.8 km" }),
+    ])
+    const generated = generateCollectionCases({
+      platform: "web",
+      collection,
+      records: collection.records,
+      detailContract: learnDetailContract(probe, detail),
+      includeMultiRecord: false,
+    })
+    const cafe = collection.records.find(record => record.segments.join(" ").includes("කැෆේ"))!
+    const plan = generated.plans.find(item => item.records[0]?.recordKey === cafe.recordKey)!
+    expect(plan.records[0]!.expectedValues).toContain("25% වට්ටමක්")
+    expect(plan.records[0]!.expectedValues.some(value => valueShape(value) === "distance")).toBe(false)
+    expect(new Set(plan.records[0]!.expectedValues).size).toBe(plan.records[0]!.expectedValues.length)
   })
 })
 
