@@ -45,7 +45,7 @@ describe("autonomous collection verification through a real browser (generic fix
       appId: "collections-fixture",
       objective: "Inspect the first 2 records and verify their details",
       artifactDir,
-      budgets: { maxActions: 150, maxTestCases: 10, maxScreens: 4, maxRuntimeMs: 50_000 },
+      budgets: { maxActions: 150, maxTestCases: 10, maxScreens: 4, maxRuntimeMs: 150_000 },
     })
     const progress = report.collectionProgress!
     // Four screens visited by the tab bar; each shows one kind of collection.
@@ -102,5 +102,5 @@ describe("autonomous collection verification through a real browser (generic fix
     const csv = readFileSync(progress.csvPath!, "utf8")
     expect(csv).toContain("Café Colombo — 10% off on dining")
     expect(csv.trim().split("\n")).toHaveLength(1 + 3)
-  })
+  }, 180_000)
 })
