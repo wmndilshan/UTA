@@ -24,6 +24,9 @@ export function suite(include: string[], options: { exclude?: string[]; offline?
       // pattern would otherwise collect each test once per copy of its package.
       exclude: ["**/node_modules/**", "**/dist/**", ...(options.exclude ?? [])],
       testTimeout: 60_000,
+      // beforeAll hooks materialize fixture copies with a script that shells out to git; that is
+      // well under a second on Linux/macOS but can exceed 10s on Windows with a slow disk.
+      hookTimeout: 60_000,
       pool: "forks",
       // The prebuilt Swift grammar needs V8's baseline wasm compiler on Node 24.
       poolOptions: { forks: { execArgv: ["--liftoff-only"] } },

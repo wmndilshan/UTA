@@ -1,5 +1,5 @@
 import { chmodSync, readFileSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { delimiter, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 import { ACTION_TYPES, resolveQuery } from "@uta/core"
@@ -43,7 +43,7 @@ describe("iOS adapter (idb)", () => {
     expect(idbClientForHost({ PATH: bin }, "darwin")).toBeUndefined()
     writeFileSync(join(bin, "idb"), "#!/bin/sh\n")
     chmodSync(join(bin, "idb"), 0o755)
-    expect(idbClientForHost({ PATH: `/nonexistent:${bin}` }, "darwin")).toBeInstanceOf(CliIdbClient)
+    expect(idbClientForHost({ PATH: ["/nonexistent", bin].join(delimiter) }, "darwin")).toBeInstanceOf(CliIdbClient)
   })
 
   it("maps describe-all output onto UiNode", () => {
@@ -152,7 +152,8 @@ describe("iOS adapter (idb)", () => {
     expect(await limited.perform({ type: "openDeepLink", url: "shop://product/42" })).toMatchObject({ ok: false, failure: { kind: "unsupported" } })
   })
 
-  it("passes the deep link to idb as one argument, never through a shell", async () => {
+  it.runIf(process.platform !== "win32")("passes the deep link to idb as one argument, never through a shell", async () => {
+    // Windows cannot execFile a POSIX shebang script; the argument-vector guarantee is POSIX-only.
     const dir = tempDir("uta-idb-fake-")
     const out = join(dir, "args.txt")
     writeFileSync(join(dir, "idb"), `#!/bin/sh\nprintf '%s\\n' "$@" > '${out}'\n`)

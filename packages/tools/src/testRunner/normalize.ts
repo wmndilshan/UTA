@@ -112,9 +112,11 @@ function parseExpectedActual(text: string): { expected?: string; actual?: string
   const errorType = text.match(/\b(AssertionError|TypeError|ReferenceError|Error)\b/)?.[1]
   const assertion = text.match(/AssertionError[:\s]+([^\n]+)/)?.[1]?.trim()
     ?? text.match(/assert\.\w+|expect\(/)?.[0]
+  // node:test prints error properties as `expected: 110,` — the comma is punctuation, not value.
+  const clean = (value: string | undefined) => value?.replace(/[\s,]+$/, "").slice(0, 200)
   return {
-    expected: (exp ?? ne?.[2])?.slice(0, 200),
-    actual: (act ?? ne?.[1])?.slice(0, 200),
+    expected: clean(exp ?? ne?.[2]),
+    actual: clean(act ?? ne?.[1]),
     assertion: assertion?.slice(0, 200),
     errorType,
   }

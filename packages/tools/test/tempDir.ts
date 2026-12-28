@@ -16,7 +16,15 @@ import { afterAll } from "vitest"
 const created: string[] = []
 
 afterAll(() => {
-  for (const dir of created.splice(0)) rmSync(dir, { recursive: true, force: true })
+  for (const dir of created.splice(0)) {
+    try {
+      // Windows releases handles (git children, file watchers, AV scans) shortly after a test ends,
+      // so a single rmSync can fail with EPERM. Retry briefly; cleanup must not fail the suite.
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+    } catch (error) {
+      console.warn(`[tempDir] could not remove ${dir}: ${String(error)}`)
+    }
+  }
 })
 
 /** A new empty directory under the OS temp dir, named `<prefix>` + random suffix. */

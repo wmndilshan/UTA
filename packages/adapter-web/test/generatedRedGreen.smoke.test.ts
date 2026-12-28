@@ -2,7 +2,7 @@ import { createServer, type Server } from "node:http"
 import { readFileSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs"
 import { execFile } from "node:child_process"
 import { promisify } from "node:util"
-import { resolve } from "node:path"
+import { basename, resolve } from "node:path"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { exportDefectRegressionScript } from "../../testgen/src"
 import { tempDir } from "../../tools/test/tempDir"
@@ -67,11 +67,14 @@ describe("generated Playwright red/green regression", () => {
     writeFileSync(scriptPath, script)
     writeFileSync(resolve(evidenceDir, "generated-negative-price.spec.ts"), script)
 
-    const runner = resolve(__dirname, "../node_modules/.bin/playwright")
+    // Run the CLI with node directly: the .bin shim is a POSIX script execFile cannot launch on Windows.
+    const runner = resolve(__dirname, "../node_modules/playwright/cli.js")
     const run = async (variant: "defective" | "corrected") => {
       writeFileSync(modeFile, variant)
       try {
-        const result = await execFileAsync(runner, ["test", scriptPath, "--reporter=line"], {
+        // Playwright matches test-file filters against forward-slash paths; a Windows backslash
+        // absolute path matches nothing. cwd is runnerDir, so the basename selects the spec.
+        const result = await execFileAsync(process.execPath, [runner, "test", basename(scriptPath), "--reporter=line"], {
           cwd: runnerDir,
           env: { ...process.env, CI: "1" },
           encoding: "utf8",

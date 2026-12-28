@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process"
 import { randomUUID } from "node:crypto"
-import { createWriteStream, mkdirSync } from "node:fs"
-import { join } from "node:path"
+import { createWriteStream, existsSync, mkdirSync } from "node:fs"
+import { dirname, join } from "node:path"
 import { classifyCommand, riskClassNeedsApproval } from "../policy/commandPolicy"
 import { resolveInWorkspace } from "../policy/paths"
 import {
@@ -89,6 +89,28 @@ function appendBounded(current: string, chunk: string, max: number): { text: str
   return { text: next.slice(0, max), truncated: true }
 }
 
+/**
+ * On Windows npm/npx/pnpm/yarn are `.cmd` shims that `spawn` refuses with `shell:false`
+ * (ENOENT). Launch their JavaScript CLI with the running Node binary instead, so the
+ * dependency-free argv spawn guarantee is kept and no shell sees the arguments.
+ */
+export function resolveSpawnCommand(executable: string, args: string[]): { executable: string; args: string[] } {
+  if (process.platform !== "win32" || /[\\/]/.test(executable) || /\.(exe|cmd|bat|js|mjs|cjs)$/i.test(executable)) {
+    return { executable, args }
+  }
+  const nodeDir = dirname(process.execPath)
+  const cliCandidates: Record<string, string[]> = {
+    npm: [join(nodeDir, "node_modules/npm/bin/npm-cli.js")],
+    npx: [join(nodeDir, "node_modules/npm/bin/npx-cli.js")],
+    pnpm: [join(nodeDir, "node_modules/corepack/dist/pnpm.js"), join(nodeDir, "node_modules/pnpm/bin/pnpm.cjs")],
+    yarn: [join(nodeDir, "node_modules/corepack/dist/yarn.js"), join(nodeDir, "node_modules/yarn/bin/yarn.js")],
+  }
+  for (const cli of cliCandidates[executable.toLowerCase()] ?? []) {
+    if (existsSync(cli)) return { executable: process.execPath, args: [cli, ...args] }
+  }
+  return { executable, args }
+}
+
 export async function runCommand(input: CommandRunInput, ctx: ToolExecutionContext): Promise<QAToolResult<CommandRunData>> {
   const started = Date.now()
   const args = input.args ?? []
@@ -130,14 +152,15 @@ export async function runCommand(input: CommandRunInput, ctx: ToolExecutionConte
 
   let child: ChildProcess
   try {
+    const launch = input.shell ? { executable: input.executable, args } : resolveSpawnCommand(input.executable, args)
     child = input.shell
-      ? spawn(input.executable, args, {
+      ? spawn(launch.executable, launch.args, {
           cwd: cwdResolved.path,
           env: selectEnv(ctx, input.env),
           shell: true,
           stdio: ["ignore", "pipe", "pipe"],
         })
-      : spawn(input.executable, args, {
+      : spawn(launch.executable, launch.args, {
           cwd: cwdResolved.path,
           env: selectEnv(ctx, input.env),
           shell: false,

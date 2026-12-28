@@ -152,10 +152,15 @@ describe("WebDriver against local fixtures", () => {
 
   it("saves downloads as artifacts", async () => {
     await driver.perform({ type: "tap", target: node(await driver.observe(), { role: "link", name: "Download report" }) })
-    await new Promise(resolve => setTimeout(resolve, 500))
+    const saved = join(artifacts.dir, "download-report.txt")
+    // download.saveAs() finishes asynchronously after perform() returns; on a slow disk it can
+    // take longer than a fixed sleep, so wait for the artifact itself before reading it.
+    for (let attempt = 0; attempt < 50 && !existsSync(saved); attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 100))
+    }
     const after = await driver.observe()
     expect(after.signals.downloads).toEqual(["report.txt"])
-    expect(readFileSync(join(artifacts.dir, "download-report.txt"), "utf8")).toContain("Fixture data only.")
+    expect(readFileSync(saved, "utf8")).toContain("Fixture data only.")
   })
 
   it("never leaves the app under test: off-host links and navigate are blocked before any request", async () => {

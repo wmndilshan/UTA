@@ -28,7 +28,7 @@ function productionSources(): string[] {
 
 describe("benchmark ground truth stays out of the agent's reach", () => {
   it("covers the production sources", () => {
-    const sources = productionSources().map(path => relative(ROOT, path))
+    const sources = productionSources().map(path => relative(ROOT, path).replace(/\\/g, "/"))
     // Guards the guard: an empty or partial scan must not pass the test below.
     expect(sources).toContain("packages/adapter-web/src/index.ts")
     expect(sources).toContain("packages/control-plane/src/index.ts")
@@ -38,7 +38,7 @@ describe("benchmark ground truth stays out of the agent's reach", () => {
   it("no production module refers to ground truth", () => {
     const offenders = productionSources()
       .filter(path => /ground[_-]?truth/i.test(readFileSync(path, "utf-8")))
-      .map(path => relative(ROOT, path))
+      .map(path => relative(ROOT, path).replace(/\\/g, "/"))
     expect(offenders).toEqual([])
   })
 

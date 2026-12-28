@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, statSync } from "node:fs"
-import { dirname, join, relative, resolve } from "node:path"
+import { join, posix, relative, resolve } from "node:path"
 import { extractAndroidXml, extractJava, extractKotlin, parseManifest, parseStrings } from "./extract/android"
 import { extractSwift } from "./extract/ios"
 import { extractWeb } from "./extract/web"
@@ -30,7 +30,8 @@ export function listSourceFiles(root: string, maxFiles = 20_000): string[] {
       if (entry.isDirectory()) {
         if (!IGNORED_DIRS.has(entry.name) && !entry.name.startsWith(".")) visit(join(dir, entry.name))
       } else if (/\.(tsx?|jsx?|mjs|kt|java|swift|xml)$/.test(entry.name) && !entry.name.endsWith(".d.ts")) {
-        out.push(relative(root, join(dir, entry.name)))
+        // Forward slashes on every host: models, route matchers and impact paths are POSIX-style.
+        out.push(relative(root, join(dir, entry.name)).replace(/\\/g, "/"))
       }
     }
   }
@@ -143,7 +144,7 @@ function resolveReferences(files: string[], imports: Record<string, string[]>, d
     const targets = new Set<string>()
     for (const spec of specs) {
       if (spec.startsWith(".")) {
-        const base = join(dirname(file), spec)
+        const base = posix.join(posix.dirname(file), spec)
         const candidates = ["", ".ts", ".tsx", ".js", ".jsx", "/index.ts", "/index.tsx", "/index.js"].map(ext => base + ext)
         const hit = candidates.find(candidate => fileSet.has(candidate))
         if (hit) targets.add(hit)

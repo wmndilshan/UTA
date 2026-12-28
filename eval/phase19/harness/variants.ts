@@ -67,13 +67,14 @@ export function groundTruth(appId: string, root: string = PHASE19_ROOT): GroundT
   return JSON.parse(readFileSync(labelsFile(appId, root), "utf8")) as GroundTruth
 }
 
-/** Every regular file under `root`, as sorted relative paths. Skips data directories and dotfiles. */
+/** Every regular file under `root`, as sorted POSIX-style relative paths. Skips data directories and dotfiles. */
 export function listFiles(root: string, dir: string = root, out: string[] = []): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (entry.name.startsWith(".") || entry.name === "data" || entry.name === "node_modules") continue
     const full = join(dir, entry.name)
     if (entry.isDirectory()) listFiles(root, full, out)
-    else out.push(relative(root, full))
+    // Forward slashes keep tree digests and manifest paths identical on every host.
+    else out.push(relative(root, full).replace(/\\/g, "/"))
   }
   return out.sort()
 }

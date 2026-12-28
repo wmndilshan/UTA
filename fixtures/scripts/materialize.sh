@@ -28,4 +28,10 @@ find "$DEST" -name .git -type d -prune -exec rm -rf '{}' +
 find "$DEST" \( -name .baseline-sha -o -name .regression-sha -o -name .setup.lock \) -type f -delete
 bash "$DEST/scripts/setup-git-fixtures.sh" >/dev/null
 
-(cd "$DEST" && pwd -P)
+# Hand the caller a path its runtime can open: on Git Bash/MSYS, pwd -P yields /tmp/... which
+# Node resolves against the current drive (D:\tmp\...). cygpath -m gives C:/... usable by both.
+if command -v cygpath >/dev/null 2>&1; then
+  cygpath -m "$(cd "$DEST" && pwd -P)"
+else
+  (cd "$DEST" && pwd -P)
+fi

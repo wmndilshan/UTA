@@ -5,7 +5,14 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LOCK="$ROOT/.setup.lock"
 mkdir -p "$ROOT"
 exec 9>"$LOCK"
-flock 9
+if command -v flock >/dev/null 2>&1; then
+  flock 9
+else
+  # Git Bash on Windows has no flock(1); mkdir is atomic on POSIX and MSYS.
+  LOCK_DIR="$LOCK.d"
+  while ! mkdir "$LOCK_DIR" 2>/dev/null; do sleep 0.1; done
+  trap 'rmdir "$LOCK_DIR" 2>/dev/null || true' EXIT
+fi
 
 init_repo() {
   local dir="$1"
