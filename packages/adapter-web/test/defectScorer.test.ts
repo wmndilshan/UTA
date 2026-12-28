@@ -211,7 +211,7 @@ describe("defectScorer", () => {
   })
 
   describe("regression: the Milestone K scorer this replaces", () => {
-    // The Phase 7 Milestone K scoring loop as committed in 8539fb0, transcribed. It walked the
+    // The original scoring loop (commit 8539fb0), transcribed. It walked the
     // seeded defects and never consumed a match, and never incremented falsePositives.
     function milestoneK(apps: ScoredApp[], predictionsByApp: Record<string, ScoredPrediction[] | undefined>) {
       let truePositives = 0

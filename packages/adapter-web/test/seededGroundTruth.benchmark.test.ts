@@ -16,7 +16,7 @@ import {
 } from "./benchmarkApps"
 
 const GROUND_TRUTH_PATH = resolve(__dirname, "../../../fixtures/ground_truth_defects.json")
-const BENCHMARK = "Phase 7 confusion matrix"
+const BENCHMARK = "seeded ground-truth confusion matrix"
 
 describe("ground-truth benchmark", () => {
   it("Milestone K: Independent Ground Truth Evaluation & Defect Confusion Matrix", async () => {
@@ -44,7 +44,7 @@ describe("ground-truth benchmark", () => {
 
       const groundTruthApps = parseGroundTruthApps(readFileSync(GROUND_TRUTH_PATH, "utf-8"), BENCHMARK, "seededDefects")
       const scores = scoreDefectDetection(groundTruthApps, discoveredByApp)
-      console.log(`\n${formatScoreMatrix("PHASE 7 INDEPENDENT BENCHMARK DEFECT CONFUSION MATRIX", scores)}\n`)
+      console.log(`\n${formatScoreMatrix("SEEDED GROUND-TRUTH DEFECT CONFUSION MATRIX", scores)}\n`)
 
       // `supported` fails, and the printed matrix says why, if the ground truth labels no
       // defects or a discovery above is keyed by an application it does not label.

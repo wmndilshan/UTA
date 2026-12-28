@@ -1,5 +1,5 @@
 /**
- * Holdout-app exploration steps for the Phase 9 benchmark. Shared by the deterministic
+ * Holdout-app exploration steps for the holdout benchmark. Shared by the deterministic
  * smoke suite (which asserts every seeded defect is found) and the ground-truth
  * benchmark (which scores them), so both always exercise exactly the same steps.
  */

@@ -33,7 +33,7 @@ describe("Gateway tool catalogue and dispatch", () => {
     expect(names).toContain("detect_captcha")
     expect(names).toContain("human_takeover")
     expect(names).toContain("extract_data")
-    // Phase 13 QA tools
+    // Workspace QA tools
     expect(names).toContain("command_run")
     expect(names).toContain("git_status")
     expect(names).toContain("test_discover")

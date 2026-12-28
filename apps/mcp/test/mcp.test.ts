@@ -42,7 +42,7 @@ describe("MCP Server Integration (Model Context Protocol)", () => {
     expect(toolNames).toContain("detect_captcha")
     expect(toolNames).toContain("run_case")
     expect(toolNames).toContain("explore")
-    // Phase 13 QA tools
+    // Workspace QA tools
     expect(toolNames).toContain("command_run")
     expect(toolNames).toContain("git_status")
     expect(toolNames).toContain("test_discover")
@@ -80,7 +80,7 @@ describe("MCP Server Integration (Model Context Protocol)", () => {
     const captchaData = JSON.parse(captchaContent.text)
     expect(captchaData).toMatchObject({ detected: false })
 
-    // 4. Phase 13: command + memory via MCP
+    // 4. Workspace tools: command + memory via MCP
     const cmdResult = await client.callTool({
       name: "command_run",
       arguments: { executable: "echo", args: ["fixture-mcp"], purpose: "mcp unit" },

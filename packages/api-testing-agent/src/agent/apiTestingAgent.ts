@@ -273,7 +273,7 @@ class ApiTestingAgentImpl implements ApiTestingAgent {
 
       const aborted = (): boolean => opts.signal?.aborted === true;
 
-      // Phase 1: stateful workflows.
+      // Step 1: stateful workflows.
       for (const workflow of plan.workflows) {
         if (aborted()) {
           runStatus = 'cancelled';
@@ -295,7 +295,7 @@ class ApiTestingAgentImpl implements ApiTestingAgent {
         }
       }
 
-      // Phase 2: plan items (operation tests, auth checks, consistency).
+      // Step 2: plan items (operation tests, auth checks, consistency).
       if (runStatus === 'completed') {
         for (const item of plan.items) {
           if (aborted()) {
@@ -362,7 +362,7 @@ class ApiTestingAgentImpl implements ApiTestingAgent {
         }
       }
 
-      // Phase 3: investigation.
+      // Step 3: investigation.
       const allowReproduction = runStatus === 'completed' && budget.canMakeRequest();
       const persist = opts.persist ?? this.config.persistRuns ?? true;
       const outputRoot = opts.outputDir ?? this.config.outputDir ?? 'api-agent-runs';
@@ -398,7 +398,7 @@ class ApiTestingAgentImpl implements ApiTestingAgent {
       );
       warnings.push(...investigation.warnings);
 
-      // Phase 4: cleanup of run-created resources (mutation mode only).
+      // Step 4: cleanup of run-created resources (mutation mode only).
       let cleanupSummary = { deleted: 0, failed: 0 };
       if (mode === 'mutation' && !aborted()) {
         cleanupSummary = await lifecycle.cleanup(async (operationId, id) => {
@@ -436,7 +436,7 @@ class ApiTestingAgentImpl implements ApiTestingAgent {
         }
       }
 
-      // Phase 5: report + artifacts.
+      // Step 5: report + artifacts.
       const finishedAt = new Date().toISOString();
       const usage = budget.usage();
       const counters = buildCounters(plan, history, workflowOutcomes, usage);

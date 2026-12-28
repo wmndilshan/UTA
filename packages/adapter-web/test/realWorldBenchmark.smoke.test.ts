@@ -461,7 +461,7 @@ describe("Master Benchmark: Blind Real-World Autonomous Software Testing", () =>
     // a confusion matrix cannot be computed. This is a count-level regression check — exactly
     // the seeded number of findings, no more — and it must not be reported as precision/recall.
     const totalFindings = Object.values(discoveredDefectsByApp).reduce((sum, defects) => sum + defects.length, 0)
-    console.log(`\nPhase 8 blind benchmark: ${totalFindings} findings across ${Object.keys(discoveredDefectsByApp).length} apps. No defect-level ground truth exists for these fixtures, so precision/recall/F1 are not computed.\n`)
+    console.log(`\nBlind benchmark: ${totalFindings} findings across ${Object.keys(discoveredDefectsByApp).length} apps. No defect-level ground truth exists for these fixtures, so precision/recall/F1 are not computed.\n`)
     expect(totalFindings).toBe(11)
   })
 })

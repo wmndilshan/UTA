@@ -1,5 +1,5 @@
 /**
- * Discovery steps for the Phase 7 benchmark apps. Shared by the deterministic smoke suite
+ * Discovery steps for the enterprise benchmark apps. Shared by the deterministic smoke suite
  * (which asserts every seeded defect is found) and the ground-truth benchmark (which
  * scores them), so both always exercise exactly the same steps.
  */

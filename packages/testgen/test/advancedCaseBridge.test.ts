@@ -38,7 +38,7 @@ function makeObs(): Observation {
   }
 }
 
-describe("Phase 11 advanced case bridge", () => {
+describe("Advanced case bridge", () => {
   it("produces executable metamorphic and property cases from observation", () => {
     const observation = makeObs()
     const knowledge = buildKnowledgeModel({ appId: "adv", platform: "web", observation })

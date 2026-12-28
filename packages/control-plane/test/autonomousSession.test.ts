@@ -224,7 +224,7 @@ describe("Milestone A & B: Complete Autonomous Testing Loop", () => {
     expect(report.defects.filter(defect => defect.kind === "noop_button")).toEqual([])
     expect(report.runReports.find(run => run.title.startsWith("Create new entity"))?.status).toBe("passed")
 
-    // Verify report summary (Phase 11 wording)
+    // Verify report summary wording
     expect(report.summary).toContain("mock-inventory")
     expect(report.objectiveCompleted !== undefined).toBe(true)
     expect(report.subgoals.length).toBeGreaterThan(0)

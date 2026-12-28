@@ -173,7 +173,7 @@ Overlay controls:
 
     expect(recovery.actionToPerform.toLowerCase()).toMatch(/cookie|close|accept|dismiss/)
 
-    // --- Strict Phase 7 Cost & Budget Verification ---
+    // --- Strict cost & budget verification ---
     // 1. Total Call count constraint: bounded strictly <= 20 calls
     expect(usage.calls).toBeLessThanOrEqual(20)
     expect(usage.calls).toBeGreaterThanOrEqual(4)

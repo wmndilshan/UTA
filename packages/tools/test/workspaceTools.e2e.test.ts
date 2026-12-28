@@ -1,5 +1,5 @@
 /**
- * Phase 13 independent E2E against disposable fixtures (A–E).
+ * Workspace tools independent E2E against disposable fixtures (A–E).
  *
  * `fixtures/scripts/materialize.sh` copies the phase into a temp dir and runs
  * `scripts/setup-git-fixtures.sh` there: setup rewrites sources and re-inits nested

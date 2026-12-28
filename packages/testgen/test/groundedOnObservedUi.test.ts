@@ -7,7 +7,7 @@ import { Assertion, TestCase } from "@uta/core"
 import type { TestStep, UiNode } from "@uta/core"
 
 /**
- * The templates must be grounded on the live screen. A real Phase 19 run generated, against a
+ * The templates must be grounded on the live screen. A real benchmark run generated, against a
  * tool-lending application, a search for "Laptop" and a submit of a "Save" button that does not
  * exist: 8 of 12 cases could not run, and the one that did failed on its own invented keyword.
  */
@@ -40,7 +40,7 @@ const row = (name: string, id: string): UiNode => ({
   children: [{ id: `${id}-name`, role: "cell", name, text: name, enabled: true, children: [] }, field(`${id}-qty`, "cell", "3")],
 })
 
-/** The Tools screen of the Phase 19 application, as its accessibility tree presents it. */
+/** The Tools screen of the benchmark application, as its accessibility tree presents it. */
 function toolsScreen(): UiNode {
   return {
     id: "doc",
@@ -124,7 +124,7 @@ describe("workflow templates grounded on the live screen", () => {
 
 describe("test data for the observed fields", () => {
   it("gives a count a whole number, because a decimal is not a valid value for it", () => {
-    // A real Phase 19 run typed "289.99" into a Quantity field; the application rightly refused.
+    // A real benchmark run typed "289.99" into a Quantity field; the application rightly refused.
     const data = new TestDataGenerator(42)
     for (const name of ["Quantity", "Stock", "Age", "Number of guests", "How many tickets"]) {
       expect(data.valueForField(name, "number"), name).toMatch(/^\d+$/)

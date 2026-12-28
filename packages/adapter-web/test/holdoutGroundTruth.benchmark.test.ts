@@ -13,7 +13,7 @@ import {
 } from "./holdoutApps"
 
 const GROUND_TRUTH_PATH = resolve(__dirname, "../../../fixtures/phase9_ground_truth_defects.json")
-const BENCHMARK = "Phase 9 confusion matrix"
+const BENCHMARK = "holdout confusion matrix"
 
 describe("ground-truth benchmark", () => {
   it("Milestone L: Benchmark Confusion Matrix & Hidden Ground Truth Evaluation", async () => {
@@ -36,7 +36,7 @@ describe("ground-truth benchmark", () => {
       // authored file does not have that shape rather than scoring a guess.
       const groundTruthApps = parseGroundTruthApps(readFileSync(GROUND_TRUTH_PATH, "utf-8"), BENCHMARK, "defects")
       const scores = scoreDefectDetection(groundTruthApps, discoveredDefectsByApp)
-      console.log(`\n${formatScoreMatrix("PHASE 9 HOLDOUT GENERALIZATION BENCHMARK CONFUSION MATRIX", scores)}\n`)
+      console.log(`\n${formatScoreMatrix("HOLDOUT GENERALIZATION CONFUSION MATRIX", scores)}\n`)
 
       // The bar is a perfect matrix: every labeled defect found exactly once, nothing else
       // reported on any app, including the healthy control.
