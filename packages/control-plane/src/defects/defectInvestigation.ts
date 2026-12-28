@@ -117,6 +117,8 @@ export interface DefectInvestigationOptions {
   signals: Signals
   maxReproductionAttempts?: number
   allowDestructive?: boolean
+  /** Replay stays inside a read-only authorization when the original session did. */
+  readOnly?: boolean
   minimizeSteps?: boolean
   maxMinimizationRounds?: number
   onLog?: (msg: string) => void
@@ -128,6 +130,7 @@ export interface MinimizeStepsOptions {
   originalCase: TestCase
   steps: TestCase["steps"]
   allowDestructive?: boolean
+  readOnly?: boolean
   maxMinimizationRounds?: number
   onLog?: (msg: string) => void
 }
@@ -138,7 +141,7 @@ export interface MinimizeStepsOptions {
  * verifying if the target defect still reproduces at the final step.
  */
 export async function minimizeReproductionSteps(options: MinimizeStepsOptions): Promise<TestCase["steps"]> {
-  const { driver, appId, originalCase, steps, allowDestructive = false, maxMinimizationRounds = 5 } = options
+  const { driver, appId, originalCase, steps, allowDestructive = false, readOnly = false, maxMinimizationRounds = 5 } = options
   const log = options.onLog ?? (() => undefined)
   if (steps.length <= 1) return steps
 
@@ -171,6 +174,7 @@ export async function minimizeReproductionSteps(options: MinimizeStepsOptions): 
         appId,
         mode: "auto",
         allowDestructive,
+        readOnly,
         screenshots: false,
         verifyTimeoutMs: 200,
         maxAttempts: 1,
@@ -241,6 +245,7 @@ export async function investigateDefect(options: DefectInvestigationOptions): Pr
       originalCase,
       steps: relevantSteps,
       allowDestructive: options.allowDestructive ?? false,
+      readOnly: options.readOnly ?? false,
       maxMinimizationRounds,
       onLog: log,
     })
@@ -278,6 +283,7 @@ export async function investigateDefect(options: DefectInvestigationOptions): Pr
         appId,
         mode: "auto",
         allowDestructive: options.allowDestructive ?? false,
+        readOnly: options.readOnly,
         screenshots: false,
         verifyTimeoutMs: 200,
         maxAttempts: 1,

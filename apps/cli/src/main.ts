@@ -63,6 +63,7 @@ function printEvent(event: RunEvent): void {
 interface RunFlags extends TargetFlags {
   mode: string
   allowDestructive?: boolean
+  readOnly?: boolean
   interactive?: boolean
   approvalTimeout?: string
   screens: boolean
@@ -91,6 +92,7 @@ async function runOne(testCase: TestCase, target: AppTarget, flags: RunFlags): P
     runId,
     mode: RunMode.parse(flags.mode),
     allowDestructive: flags.allowDestructive,
+    readOnly: flags.readOnly,
     human: interactive ? new TerminalHuman({ timeoutMs: approvalTimeoutMs(flags.approvalTimeout) }) : undefined,
     tiers: tiersFromEnv(),
     skills: new SkillStore(join(STATE_DIR, "skills.json")),
@@ -121,6 +123,7 @@ targetOptions(program.command("run").description("Run test case files (YAML/JSON
   .argument("<cases...>", "case files or keys in the cases directory")
   .option("-m, --mode <mode>", "auto | review-destructive | step-by-step", "review-destructive")
   .option("--allow-destructive", "allow destructive steps without asking")
+  .option("--read-only", "refuse actions that change application state")
   .option("--no-interactive", "never prompt; unanswerable approvals block the step")
   .option("--interactive", "prompt for approvals and guidance")
   .option("--approval-timeout <ms>", "a prompt left unanswered this long takes the safe choice (nothing is approved)")

@@ -15,6 +15,7 @@ import {
 } from "@uta/core"
 import { metricsFromUsage, type LlmUsage, type ModelTiers } from "@uta/llm"
 import { buildRunGraph, type RunEvent, type RunStateValue } from "./graph"
+import { withReadOnlyGuard } from "./readOnlyGuard"
 import { safeDefaultAnswer } from "./humanTimeout"
 import type { SkillStore } from "./planning/skills"
 
@@ -25,6 +26,8 @@ export interface RunOptions {
   runId?: string
   mode?: RunMode
   allowDestructive?: boolean
+  /** When true, every action is checked against the read-only execution policy. */
+  readOnly?: boolean
   human?: HumanChannel
   tiers?: ModelTiers
   skills?: SkillStore
@@ -56,11 +59,13 @@ export async function runCase(options: RunOptions): Promise<RunReport> {
   const startedAt = new Date(startedAtMs).toISOString()
   const checkpointer: BaseCheckpointSaver = options.checkpointPath ? SqliteSaver.fromConnString(options.checkpointPath) : new MemorySaver()
   const stepTransitions = new Map<number, { preObs?: import("@uta/core").Observation; postObs?: import("@uta/core").Observation }>()
+  const driver = options.readOnly ? withReadOnlyGuard(options.driver) : options.driver
   const graph = buildRunGraph({
     ir: options.ir,
-    driver: options.driver,
+    driver,
     mode,
     allowDestructive: options.allowDestructive ?? false,
+    readOnly: options.readOnly,
     interactive: Boolean(options.human),
     appId: options.appId,
     tiers: options.tiers,

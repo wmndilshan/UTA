@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { classifyRisk, isSensitiveField } from "../src"
+import { classifyRisk, containsBounded, isSensitiveField, readOnlyDecision, valueShape } from "../src"
 
 describe("field safety policy", () => {
   it("recognizes password and authentication secret fields", () => {
@@ -17,5 +17,51 @@ describe("action risk classification", () => {
     expect(classifyRisk({ type: "openTab", url: "/help" })).toBe("reversible")
     expect(classifyRisk({ type: "closeTab" })).toBe("reversible")
     expect(classifyRisk({ type: "back" })).toBe("reversible")
+  })
+})
+
+describe("read-only execution policy", () => {
+  const tap = { type: "tap" as const, target: { snapshotId: "s", elementId: "e" } }
+  const node = (role: string, name: string, extra: Record<string, unknown> = {}) => ({
+    id: "e", role, name, enabled: true, children: [], ...extra,
+  })
+
+  it("allows navigation, record opening, search typing and scrolling", () => {
+    expect(readOnlyDecision({ type: "scroll", direction: "down", amount: 0.5 }).allow).toBe(true)
+    expect(readOnlyDecision({ type: "back" }).allow).toBe(true)
+    expect(readOnlyDecision(tap, node("tab", "Offers")).allow).toBe(true)
+    expect(readOnlyDecision(tap, node("link", "Merchants")).allow).toBe(true)
+    expect(readOnlyDecision(tap, node("link", "Publish & sync")).allow).toBe(true)
+    expect(readOnlyDecision(tap, node("button", "Publish")).allow).toBe(false)
+    expect(readOnlyDecision(tap, node("button", "20% off at Keells Super, HNB, PUBLISHED", { clickable: true })).allow).toBe(true)
+    expect(readOnlyDecision({ type: "typeText", target: { snapshotId: "s", elementId: "e" }, text: "Keells", clear: true, submit: false }, node("searchbox", "Search offers")).allow).toBe(true)
+  })
+
+  it("refuses writes, toggles, unknown buttons and coordinate taps", () => {
+    expect(readOnlyDecision(tap, node("button", "Save")).allow).toBe(false)
+    expect(readOnlyDecision(tap, node("button", "Delete")).allow).toBe(false)
+    expect(readOnlyDecision(tap, node("button", "Approve")).allow).toBe(false)
+    expect(readOnlyDecision(tap, node("switch", "Favorite")).allow).toBe(false)
+    expect(readOnlyDecision(tap, node("button", "Do the thing")).allow).toBe(false)
+    expect(readOnlyDecision({ type: "tapPoint", x: 10, y: 10, reason: "somewhere" }).allow).toBe(false)
+    expect(readOnlyDecision({ type: "launchApp", reset: true }).allow).toBe(false)
+  })
+})
+
+describe("value shapes", () => {
+  it("recognises distances, percents, dates and mixed-script badges", () => {
+    expect(valueShape("2.8 km")).toBe("distance")
+    expect(valueShape("2,8 km")).toBe("distance")
+    expect(valueShape("700 m")).toBe("distance")
+    expect(valueShape("100% වට්ටමක්")).toBe("percent")
+    expect(valueShape("වලංගු දිනය 2027 ජන 31")).toBe("date")
+    expect(valueShape("2026-12-28")).toBe("date")
+    expect(valueShape("HNB")).toBe("code")
+  })
+
+  it("does not treat a numbered label as a prefix of a longer number", () => {
+    expect(containsBounded("activity item 11", "activity item 1")).toBe(false)
+    expect(containsBounded("activity item 1, 1 min ago", "activity item 1")).toBe(true)
+    expect(containsBounded("keells super", "keells")).toBe(true)
   })
 })

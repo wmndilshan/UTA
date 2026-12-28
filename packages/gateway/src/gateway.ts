@@ -5,6 +5,7 @@ import {
   AppTarget,
   appIdOf,
   classifyRisk,
+  readOnlyDecision,
   emptySignals,
   findAncestors,
   isSensitiveField,
@@ -19,7 +20,7 @@ import {
   type RunReport,
 } from "@uta/core"
 import { analyzeImpact, changedFiles, scanRepository } from "@uta/code-intel"
-import { classifyFailure, exploreApp, investigateDefect, resolveSpec, runAutonomousApiSession, runAutonomousTestingSession, runCase, runFailureInvestigation, SkillStore, summarize } from "@uta/control-plane"
+import { classifyFailure, exploreApp, investigateDefect, resolveSpec, runAutonomousApiSession, runAutonomousTestingSession, runCase, runFailureInvestigation, SkillStore, summarize, withReadOnlyGuard } from "@uta/control-plane"
 import { tiersFromEnv } from "@uta/llm"
 import { FileArtifactStore, listRuns, newRunDir, writeRunReport } from "@uta/reporting"
 import { buildKnowledgeModel, compileCase, draftCases, FileCaseStore, generateFormCases, generateSmokeSuite, generateStatefulSuite } from "@uta/testgen"
@@ -51,7 +52,7 @@ const tool = <I extends z.ZodTypeAny>(definition: GatewayTool<I>): GatewayTool =
  * MCP server both expose exactly this list, so what callers see is what is enforced.
  */
 export class Gateway {
-  private session?: { key: string; driver: DeviceDriver; artifacts: FileArtifactStore; last?: Observation }
+  private session?: { key: string; driver: DeviceDriver; artifacts: FileArtifactStore; last?: Observation; readOnly?: boolean }
   readonly tools: GatewayTool[]
 
   constructor(private readonly deps: GatewayDeps) {
@@ -76,10 +77,10 @@ export class Gateway {
       tool({
         name: "device_observe",
         description: "Start (or reuse) a session on the target app and return the current screen as an element list with ids for device_act.",
-        inputSchema: z.object({ target: AppTarget }),
+        inputSchema: z.object({ target: AppTarget, readOnly: z.boolean().optional() }),
         risk: "readOnly",
-        run: async ({ target }) => {
-          const session = await this.sessionFor(target)
+        run: async ({ target, readOnly }) => {
+          const session = await this.sessionFor(target, readOnly)
           session.last = await session.driver.observe({ screenshot: true })
           return {
             snapshotId: session.last.snapshotId,
@@ -116,6 +117,12 @@ export class Gateway {
             dialogTitle: dialogContainer?.name,
             screenLocation: session.last.app.location,
           })
+          if (session.readOnly) {
+            const allowed = readOnlyDecision(resolved.action, resolved.element, session.last)
+            if (!allowed.allow) {
+              return { ok: false, risk, error: `read-only session refused ${action.type}: ${allowed.reason}` }
+            }
+          }
           if (risk === "destructive") {
             const label = summarize(resolved.action, session.last)
             const hint = resolved.action.type === "launchApp" && resolved.action.reset
@@ -165,11 +172,11 @@ export class Gateway {
       tool({
         name: "run_case",
         description: "Run a stored test case end to end and return the report. Unattended: destructive steps are blocked unless allowDestructive.",
-        inputSchema: z.object({ key: z.string(), target: AppTarget, mode: z.enum(["auto", "review-destructive", "step-by-step"]).default("auto"), allowDestructive: z.boolean().default(false) }),
+        inputSchema: z.object({ key: z.string(), target: AppTarget, mode: z.enum(["auto", "review-destructive", "step-by-step"]).default("auto"), allowDestructive: z.boolean().default(false), readOnly: z.boolean().default(false) }),
         risk: "reversible",
-        run: async ({ key, target, mode, allowDestructive }) => {
+        run: async ({ key, target, mode, allowDestructive, readOnly }) => {
           await this.close()
-          return summarizeReport(await this.runOne(cases.read(key), target, mode, allowDestructive, skills))
+          return summarizeReport(await this.runOne(cases.read(key), target, mode, allowDestructive, skills, readOnly))
         },
       }),
       tool({
@@ -182,7 +189,7 @@ export class Gateway {
           const model = repo ? await scanRepository(repo) : undefined
           const suite = generateSmokeSuite(model, { platform: target.platform, maxRoutes })
           const reports: RunReport[] = []
-          for (const testCase of suite) reports.push(await this.runOne(testCase, target, "auto", false, skills))
+          for (const testCase of suite) reports.push(await this.runOne(testCase, target, "auto", false, skills, false))
           return reports.map(summarizeReport)
         },
       }),
@@ -571,20 +578,21 @@ export class Gateway {
     return session ? session.driver.stop() : []
   }
 
-  private async sessionFor(target: AppTarget) {
-    const key = JSON.stringify(target)
+  private async sessionFor(target: AppTarget, readOnly = false) {
+    const key = JSON.stringify({ target, readOnly })
     if (this.session?.key === key) return this.session
     await this.close()
     const { dir } = newRunDir(this.deps.runsDir, "session")
     const artifacts = new FileArtifactStore(dir)
-    const driver = this.deps.createDriver(target, artifacts)
+    const created = this.deps.createDriver(target, artifacts)
+    const driver = readOnly ? withReadOnlyGuard(created) : created
     await driver.start()
     await driver.perform({ type: "launchApp", reset: false })
-    this.session = { key, driver, artifacts }
+    this.session = { key, driver, artifacts, readOnly }
     return this.session
   }
 
-  private async runOne(testCase: TestCase, target: AppTarget, mode: RunMode, allowDestructive: boolean, skills: SkillStore): Promise<RunReport> {
+  private async runOne(testCase: TestCase, target: AppTarget, mode: RunMode, allowDestructive: boolean, skills: SkillStore, readOnly = false): Promise<RunReport> {
     const { runId, dir } = newRunDir(this.deps.runsDir, testCase.key)
     const artifacts = new FileArtifactStore(dir)
     const report = await runCase({
@@ -594,6 +602,7 @@ export class Gateway {
       runId,
       mode,
       allowDestructive,
+      readOnly,
       human: this.deps.human,
       tiers: tiersFromEnv(),
       skills,
