@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Operations console</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; padding: 24px; color: #172033; background: #f7f8fa; }
+    h1 { font-size: 24px; margin: 0 0 16px; }
+    h2 { font-size: 18px; margin: 20px 0 8px; }
+    h3 { font-size: 16px; margin: 0 0 4px; }
+    .tabs { display: flex; gap: 4px; border-bottom: 1px solid #c6ccd8; margin-bottom: 16px; }
+    .tabs button { background: none; border: 0; padding: 10px 16px; font-size: 14px; cursor: pointer; border-bottom: 2px solid transparent; }
+    .tabs button[aria-selected="true"] { font-weight: 700; border-bottom-color: #0972d3; color: #0972d3; }
+    table { border-collapse: collapse; width: 100%; background: #fff; }
+    th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid #e4e8ef; font-size: 14px; }
+    th { color: #5f6b7a; font-weight: 600; }
+    .title-button { background: none; border: 0; padding: 0; color: #0972d3; text-decoration: underline; font-size: 14px; cursor: pointer; }
+    .cards { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+    .card { background: #fff; border: 1px solid #d6dbe4; border-radius: 8px; padding: 16px; min-height: 140px; box-sizing: border-box; }
+    .card.clickable { cursor: pointer; }
+    .card p { margin: 0 0 8px; color: #5f6b7a; font-size: 13px; }
+    .row-actions { display: flex; gap: 8px; }
+    .row-actions button { font-size: 13px; padding: 4px 10px; cursor: pointer; }
+    .toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
+    .toolbar input { padding: 6px 10px; font-size: 14px; min-width: 240px; }
+    .toolbar button { padding: 6px 12px; font-size: 14px; cursor: pointer; }
+    #feed { height: 384px; overflow: auto; border: 1px solid #d6dbe4; border-radius: 8px; background: #fff; }
+    .feed-item { height: 64px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; padding: 0 16px; border-bottom: 1px solid #e4e8ef; cursor: pointer; }
+    .feed-item strong { font-size: 14px; }
+    .feed-item span { font-size: 12px; color: #5f6b7a; }
+    .detail { background: #fff; border: 1px solid #d6dbe4; border-radius: 8px; padding: 20px; max-width: 640px; }
+    .detail p { margin: 6px 0; font-size: 14px; }
+    .back { margin-bottom: 12px; padding: 6px 12px; cursor: pointer; }
+  </style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+  // A generic console: no test ids, only what a person sees (names, labels, text).
+  const OFFERS = [
+    { bank: "COMBANK", title: "Café Colombo — 10% off on dining", status: "PUBLISHED", updated: "2026-12-28" },
+    { bank: "HNB", title: "20% off at Keells Super", status: "PUBLISHED", updated: "2026-12-28" },
+    { bank: "BOC", title: "25% වට්ටමක් කීල්ස් සුපර් සිට", status: "REVIEW_REQUIRED", updated: "2026-12-25" },
+    { bank: "COMBANK", title: "40% off at Colombo City Centre", status: "APPROVED", updated: "2026-12-27" },
+    { bank: "SAMPATH", title: "15% off at Cargills Food City", status: "PUBLISHED", updated: "2026-12-28" },
+    { bank: "HNB", title: "10% off at ODEL", status: "PUBLISHED", updated: "2026-12-26" },
+    { bank: "PEOPLES", title: "30% off at Shangri-La Colombo", status: "PUBLISHED", updated: "2026-12-24" },
+    { bank: "DFCC", title: "12% off at Coffee Bean", status: "PUBLISHED", updated: "2026-12-24" },
+    { bank: "SEYLAN", title: "5% cashback on Online Shopping", status: "PUBLISHED", updated: "2026-12-23" },
+    { bank: "NSB", title: "8% off at Partner Stores", status: "REVIEW_REQUIRED", updated: "2026-12-23" },
+    { bank: "PABC", title: "14% off at Pan Asia Holidays", status: "DISCOVERED", updated: "2026-12-22" },
+    { bank: "HNB", title: "50% off at Void Merchant", status: "REJECTED", updated: "2026-12-22" }
+  ];
+  const MERCHANTS = [
+    { name: "Keells Super", status: "Active", slug: "keells" },
+    { name: "ODEL", status: "Draft", slug: "odel" },
+    { name: "Cargills Food City", status: "Active", slug: "cargills" },
+    { name: "Shangri-La Colombo", status: "Active", slug: "shangri-la" }
+  ];
+  // Two campaigns share a title and show nothing that tells them apart: ambiguous, never guessed.
+  const CAMPAIGNS = [
+    { title: "Weekend boost", channel: "Email", sent: "2,400 sent" },
+    { title: "Weekend boost", channel: "Push", sent: "900 sent" },
+    { title: "Draft spring promo", channel: "Email", sent: "Not sent" },
+    { title: "Draft app banner", channel: "Push", sent: "Not sent" }
+  ];
+  const ACTIVITY = Array.from({ length: 30 }, (_, i) => ({
+    event: i % 2 ? "Offer approved" : "Offer published",
+    title: OFFERS[i % OFFERS.length].title,
+    ago: `${i + 1} min ago`
+  }));
+
+  const TABS = ["Offers", "Merchants", "Campaigns", "Activity"];
+  const view = { tab: "Offers", detail: null };
+  let query = "";
+  let sorted = false;
+  let offersShown = 8;
+
+  const el = (tag, attrs = {}, children = []) => {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(attrs)) {
+      if (key === "onclick") node.onclick = value;
+      else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+      else node.setAttribute(key, value);
+    }
+    for (const child of [].concat(children)) node.append(child);
+    return node;
+  };
+  const textNode = value => document.createTextNode(value);
+
+  function navigate(next) {
+    Object.assign(view, { tab: next.tab, detail: next.detail ?? null });
+    if (next.detail) history.pushState({ tab: view.tab, detail: view.detail }, "");
+    else history.pushState({ tab: view.tab, detail: null }, "");
+    render();
+    window.scrollTo(0, 0);
+  }
+  window.addEventListener("popstate", event => {
+    const state = event.state || { tab: "Offers", detail: null };
+    view.tab = state.tab || "Offers";
+    view.detail = state.detail || null;
+    render();
+  });
+  history.replaceState({ tab: "Offers", detail: null }, "");
+
+  const tabBar = () =>
+    el("div", { role: "tablist", class: "tabs", "aria-label": "Sections" }, TABS.map(name =>
+      el("button", {
+        type: "button",
+        role: "tab",
+        "aria-selected": view.tab === name ? "true" : "false",
+        onclick: () => { if (view.tab !== name) navigate({ tab: name }); },
+      }, [textNode(name)]),
+    ));
+
+  const backButton = () => el("button", { type: "button", class: "back", onclick: () => history.back() }, [textNode("Back")]);
+
+  function renderOffers() {
+    const needle = query.trim().toLowerCase();
+    const rows = OFFERS.filter(o => `${o.bank} ${o.title} ${o.status} ${o.updated}`.toLowerCase().includes(needle));
+    const ordered = sorted ? [...rows].sort((a, b) => a.title.localeCompare(b.title)) : rows;
+    const visible = ordered.slice(0, offersShown);
+    const table = el("table", { "aria-label": "Offer list" }, [
+      el("thead", {}, [el("tr", {}, ["Bank", "Title", "Status", "Updated"].map(h => el("th", {}, [textNode(h)])))]),
+      el("tbody", {}, visible.map(offer =>
+        el("tr", {}, [
+          el("td", {}, [textNode(offer.bank)]),
+          el("td", {}, [el("button", { type: "button", class: "title-button", onclick: () => navigate({ tab: "Offers", detail: { kind: "offer", title: offer.title } }) }, [textNode(offer.title)])]),
+          el("td", {}, [textNode(offer.status)]),
+          el("td", {}, [textNode(offer.updated)]),
+        ]),
+      )),
+    ]);
+    const toolbar = el("div", { class: "toolbar" }, [
+      el("input", {
+        type: "search",
+        "aria-label": "Search offers",
+        placeholder: "Search offers",
+        value: query,
+        oninput: event => { query = event.target.value; render(); },
+      }),
+      el("button", { type: "button", onclick: () => { sorted = !sorted; render(); } }, [textNode("Sort by title")]),
+    ]);
+    const fragment = el("section", {}, [el("h2", {}, [textNode("Offers")]), toolbar, table]);
+    if (visible.length < ordered.length) {
+      fragment.append(el("button", { type: "button", class: "load-more", onclick: () => { offersShown = offersShown + 4; render(); } }, [textNode("Load more")]));
+    }
+    return fragment;
+  }
+
+  function renderMerchants() {
+    return el("section", {}, [
+      el("h2", {}, [textNode("Merchants")]),
+      el("ul", { class: "cards", "aria-label": "Merchant cards" }, MERCHANTS.map(merchant =>
+        el("li", { class: "card clickable", onclick: () => navigate({ tab: "Merchants", detail: { kind: "merchant", name: merchant.name } }) }, [
+          el("h3", {}, [textNode(merchant.name)]),
+          el("p", {}, [textNode(`${merchant.status} · ${merchant.slug}`)]),
+          el("div", { class: "row-actions" }, [
+            el("button", { type: "button", onclick: event => { event.stopPropagation(); event.currentTarget.textContent = "Saved"; } }, [textNode("Save")]),
+          ]),
+        ]),
+      )),
+    ]);
+  }
+
+  function renderCampaigns() {
+    // Drafts: only Edit/Delete exist, so no record here offers a read-only way in.
+    return el("section", {}, [
+      el("h2", {}, [textNode("Campaign drafts")]),
+      el("div", { class: "cards" }, CAMPAIGNS.map(campaign =>
+        el("article", { class: "card" }, [
+          el("h3", {}, [textNode(campaign.title)]),
+          el("p", {}, [textNode(`${campaign.channel} · ${campaign.sent}`)]),
+          el("div", { class: "row-actions" }, [
+            el("button", { type: "button", onclick: () => {} }, [textNode("Edit")]),
+            el("button", { type: "button", onclick: () => {} }, [textNode("Delete")]),
+          ]),
+        ]),
+      )),
+    ]);
+  }
+
+  const WINDOW = 6;
+  const ROW = 64;
+  function renderFeedWindow() {
+    const feed = document.getElementById("feed");
+    if (!feed) return;
+    const start = Math.min(ACTIVITY.length - WINDOW, Math.floor(feed.scrollTop / ROW));
+    const shown = ACTIVITY.slice(Math.max(0, start), Math.max(0, start) + WINDOW);
+    feed.replaceChildren(el("div", { style: `height:${ACTIVITY.length * ROW}px;padding-top:${Math.max(0, start) * ROW}px;box-sizing:border-box` }, shown.map((item, offset) =>
+      el("div", {
+        role: "button",
+        class: "feed-item",
+        "aria-label": `${item.event}, ${item.title}, ${item.ago}`,
+        onclick: () => navigate({ tab: "Activity", detail: { kind: "activity", index: Math.max(0, start) + offset } }),
+      }, [
+        el("strong", {}, [textNode(item.event)]),
+        el("span", {}, [textNode(item.title)]),
+        el("span", {}, [textNode(item.ago)]),
+      ]),
+    )));
+  }
+  function renderActivity() {
+    const section = el("section", {}, [
+      el("h2", {}, [textNode("Activity feed")]),
+      el("div", { id: "feed", role: "list", "aria-label": "Activity feed", onscroll: () => renderFeedWindow() }, [el("div", {})]),
+    ]);
+    queueMicrotask(renderFeedWindow);
+    return section;
+  }
+
+  function renderDetail() {
+    const detail = view.detail;
+    if (!detail) return el("div", {});
+    if (detail.kind === "offer") {
+      const offer = OFFERS.find(o => o.title === detail.title);
+      return el("div", { class: "detail" }, [
+        backButton(),
+        el("h1", {}, [textNode(offer.title)]),
+        el("p", {}, [textNode(`Bank: ${offer.bank}`)]),
+        el("p", {}, [textNode(`Status: ${offer.status}`)]),
+        el("p", {}, [textNode(`Updated: ${offer.updated}`)]),
+      ]);
+    }
+    if (detail.kind === "merchant") {
+      const merchant = MERCHANTS.find(m => m.name === detail.name);
+      return el("div", { class: "detail" }, [
+        backButton(),
+        el("h1", {}, [textNode(merchant.name)]),
+        el("p", {}, [textNode(`Status: ${merchant.status}`)]),
+        el("p", {}, [textNode(`Slug: ${merchant.slug}`)]),
+      ]);
+    }
+    const item = ACTIVITY[detail.index];
+    return el("div", { class: "detail" }, [
+      backButton(),
+      el("h1", {}, [textNode(item.title)]),
+      el("p", {}, [textNode(`Event: ${item.event}`)]),
+      el("p", {}, [textNode(`When: ${item.ago}`)]),
+    ]);
+  }
+
+  function render() {
+    const app = document.getElementById("app");
+    app.replaceChildren(
+      el("h1", {}, [textNode("Operations console")]),
+      tabBar(),
+      view.detail
+        ? renderDetail()
+        : view.tab === "Offers"
+          ? renderOffers()
+          : view.tab === "Merchants"
+            ? renderMerchants()
+            : view.tab === "Campaigns"
+              ? renderCampaigns()
+              : renderActivity(),
+    );
+    if (view.tab === "Activity" && !view.detail) queueMicrotask(renderFeedWindow);
+  }
+
+  render();
+</script>
+</body>
+</html>

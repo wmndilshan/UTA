@@ -554,7 +554,8 @@ export async function runAutonomousTestingSession(
   if (wantsCollections && parsed.collectionTargetCount) {
     log("phase", `Phase 2a: Collections — reading the records on every screen seen (target ${parsed.collectionTargetCount} verified)`)
     const visits: ScreenVisit[] = multiScreenResult?.visits.length ? multiScreenResult.visits : [{ observation: initialObs, path: [], scrolls: 0 }]
-    screensSearched = new Set(visits.map(visit => visit.observation.app.location ?? visit.observation.signature)).size
+    // A screen is what it shows: a single-page application changes screens without changing its URL.
+    screensSearched = new Set(visits.map(visit => visit.observation.signature)).size
     collectionSitesFound = collectionSites(visits)
     collectionRun = startCollectionRun({
       sites: collectionSitesFound,
@@ -1252,35 +1253,29 @@ export async function runAutonomousTestingSession(
         outcome.records.filter(record => record.failure === "ASSERTION_FAILURE" || record.failure === "DETAIL_MISMATCH"),
       )
       const csvPath = join(artifactDir, "verified-records.csv")
+      // Only records whose detail was verified are exported: a listing row, an ambiguous row
+      // or a row left for later is not a verified record, and is reported in `failures` instead.
       const rows: VerifiedRecord[] = outcomes.flatMap(outcome =>
-        outcome.records.map(record => ({
-          recordId: `${outcome.collectionKey}#${record.recordKey}`,
-          title: record.title,
-          fields: {
-            collection: outcome.label || outcome.kind,
-            fieldsAsserted: String(record.fieldsAsserted),
-            failure: record.failure ?? "",
-          },
-          sourceUrl: outcome.screen,
-          listingUrl: outcome.screen,
-          verificationStatus:
-            record.status === "detail_verified" || (record.status === "not_selected" && !record.failure)
-              ? "detail_verified"
-              : record.status === "listing_only"
-                ? "listing_only"
-                : "blocked",
-          evidence: [
-            record.status === "detail_verified"
-              ? "verified in this session"
-              : record.status === "not_selected" && !record.failure
-                ? "verified by an earlier session"
-                : (record.failure ?? record.status),
-            ...record.evidence,
-          ],
-        })),
+        outcome.records
+          .filter(record => record.status === "detail_verified" || (record.status === "not_selected" && !record.failure))
+          .map(record => ({
+            recordId: `${outcome.collectionKey}#${record.recordKey}`,
+            title: record.title,
+            fields: {
+              collection: outcome.label || outcome.kind,
+              fieldsAsserted: String(record.fieldsAsserted),
+            },
+            sourceUrl: outcome.screen,
+            listingUrl: outcome.screen,
+            verificationStatus: "detail_verified" as const,
+            evidence: [
+              record.status === "detail_verified" ? "verified in this session" : "verified by an earlier session",
+              ...record.evidence,
+            ],
+          })),
       )
       if (rows.length) {
-        writeVerifiedRecordsCsv(csvPath, rows, ["recordId", "title", "collection", "fieldsAsserted", "failure", "sourceUrl", "listingUrl", "verificationStatus", "evidence"])
+        writeVerifiedRecordsCsv(csvPath, rows, ["recordId", "title", "collection", "fieldsAsserted", "sourceUrl", "listingUrl", "verificationStatus", "evidence"])
       }
 
       const driverGone = stoppingReason === "driver_lost"

@@ -151,8 +151,13 @@ function walkPage({ maxDepth, maxNodes, idAttribute, idPrefix = "" }: DomSnapsho
       element.getAttribute("data-test") || element.getAttribute("data-cy") || undefined
     const rect = element.getBoundingClientRect()
     const zeroSize = rect.width === 0 && rect.height === 0
+    // cursor inherits: a card with cursor:pointer makes every text inside it compute as pointer.
+    // Only an element that sets it itself (its parent's cursor differs) is a control for that reason.
+    const cursor = window.getComputedStyle(element).cursor
+    const parentCursor = element.parentElement ? window.getComputedStyle(element.parentElement).cursor : ""
+    const pointerHere = cursor === "pointer" && parentCursor !== "pointer"
     const clickable = ["button", "link", "checkbox", "radio", "tab", "menuitem", "option", "switch"].includes(role) ||
-      html.onclick !== null || element.hasAttribute("onclick") || window.getComputedStyle(element).cursor === "pointer"
+      html.onclick !== null || element.hasAttribute("onclick") || pointerHere
 
     const isUseful = role !== "generic" || Boolean(name) || Boolean(leafText) || Boolean(testId) || children.length > 0 || html.isContentEditable
     if (!isUseful || (zeroSize && children.length === 0 && role !== "document")) return null
