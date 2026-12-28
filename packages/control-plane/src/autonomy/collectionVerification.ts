@@ -11,6 +11,7 @@
 import {
   detailShowsRecord,
   isWeakIdentityValue,
+  labelOf,
   resolveQuery,
   sameLocation,
   splitMergedLabel,
@@ -101,24 +102,39 @@ const CONTROL_TEXT_ROLES = new Set([
 ])
 const CHROME_ROLES = new Set(["navigation", "banner", "contentinfo", "tablist", "menu", "menubar", "toolbar"])
 
+interface DetailText {
+  /** Content the page displays: names, texts and values of non-control elements. */
+  content: string[]
+  /** Own labels of controls, outermost only: badges and pills as well as action buttons. */
+  captions: string[]
+}
+
 /**
- * Text a person reads on the detail as content: not control captions ("Mark Online" is an
- * action, not the value ONLINE) and not the page chrome around the record.
+ * Text a person reads on the detail: content, and control captions kept apart. "Mark Online" is
+ * an action caption, not the value ONLINE; "Status Active" is a badge showing a field. A
+ * clickable wrapper that holds the whole page (React's root container carries an onclick
+ * handler) is a page, not a control: only control roles are treated as controls here.
  */
-function detailContentText(detailRoot: UiNode): string[] {
-  const out: string[] = []
-  const walk = (node: UiNode, inControl: boolean): void => {
-    const control = inControl || CONTROL_TEXT_ROLES.has(node.role) || node.clickable === true
-    if (!control && !CHROME_ROLES.has(node.role)) {
+function detailText(detailRoot: UiNode): DetailText {
+  const content: string[] = []
+  const captions: string[] = []
+  const walk = (node: UiNode, inControl: boolean, inChrome: boolean): void => {
+    const control = CONTROL_TEXT_ROLES.has(node.role)
+    const chrome = inChrome || CHROME_ROLES.has(node.role)
+    if (control && !inControl) {
+      const label = textKey(labelOf(node))
+      if (label) captions.push(label)
+    }
+    if (!inControl && !control && !chrome) {
       for (const value of [node.name, node.text, node.value]) {
         const text = textKey(value)
-        if (text) out.push(text)
+        if (text) content.push(text)
       }
     }
-    for (const child of node.children) walk(child, control)
+    for (const child of node.children) walk(child, inControl || control, chrome)
   }
-  walk(detailRoot, false)
-  return out
+  walk(detailRoot, false, false)
+  return { content, captions }
 }
 
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
@@ -133,21 +149,36 @@ function showsValue(content: string[], value: string): boolean {
   return content.some(text => pattern.test(text))
 }
 
+/** A control's caption shows the value only when it is the value itself or the field label with
+ *  it ("Status Active"); an action caption such as "Mark Online" is neither. */
+function captionShows(caption: string, value: string, label: string | undefined): boolean {
+  const key = textKey(value)
+  if (!key) return false
+  if (caption === key) return true
+  const name = textKey(label)
+  if (!name) return false
+  return caption === `${name} ${key}` || caption === `${key} ${name}` || caption === `${name}: ${key}` || caption === `${key}: ${name}`
+}
+
+function detailShowsField(text: DetailText, value: string, label?: string): boolean {
+  return showsValue(text.content, value) || text.captions.some(caption => captionShows(caption, value, label))
+}
+
 /**
  * What the detail of `record` repeats from its listing row: learned from that one detail, never
  * assumed. A value counts as repeated only when the detail shows it as content of its own — a
  * button that says "Mark Online" does not show the value ONLINE.
  */
 export function learnDetailContract(record: CollectionRecord, detailRoot: UiNode): DetailContract {
-  const content = detailContentText(detailRoot)
+  const text = detailText(detailRoot)
   const fields: string[] = []
   for (const field of record.fields) {
-    if (field.label && specificValue(record, field.value) && showsValue(content, field.value)) fields.push(field.label)
+    if (field.label && specificValue(record, field.value) && detailShowsField(text, field.value, field.label)) fields.push(field.label)
   }
   const segmentIndexes: number[] = []
   if (record.fields.length === 0) {
     record.segments.flatMap(splitMergedLabel).forEach((piece, index) => {
-      if (specificValue(record, piece) && showsValue(content, piece)) segmentIndexes.push(index)
+      if (specificValue(record, piece) && detailShowsField(text, piece)) segmentIndexes.push(index)
     })
   }
   return { fields, segmentIndexes }

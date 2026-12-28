@@ -69,6 +69,21 @@ describe("detail contract learning", () => {
     expect(contract.fields).not.toContain("Scope")
   })
 
+  it("learns a value shown as a labelled badge (Scope Active) but not a caption mentioning it (Active jobs)", () => {
+    const observation = tableObservation("Offers", [{ bank: "BOC", title: "Sample offer", scope: "Active" }])
+    const record = discoverCollections(observation.root)[0]!.records[0]!
+    const badge = el("document", [
+      el("heading", [text("Sample offer")], { name: "Sample offer" }),
+      el("button", [text("Scope Active")], { name: "Scope Active", clickable: true }),
+    ])
+    expect(learnDetailContract(record, badge).fields).toContain("Scope")
+    const captionOnly = el("document", [
+      el("heading", [text("Sample offer")], { name: "Sample offer" }),
+      el("link", [text("Active jobs")], { name: "Active jobs", clickable: true }),
+    ])
+    expect(learnDetailContract(record, captionOnly).fields).toEqual([])
+  })
+
   it("matches a listing value only as a whole word in the detail content", () => {
     const observation = tableObservation("Offers", [{ bank: "BOC", title: "Disabled sample offer", scope: "ONLINE" }])
     const record = discoverCollections(observation.root)[0]!.records[0]!
