@@ -4,10 +4,11 @@ import {
   emptySignals,
   screenSignature,
   type Observation,
+  type RunReport,
   type UiNode,
 } from "@uta/core"
 import { collectionSites } from "../src/autonomy/collectionInventory"
-import { allocateRecords, learnDetailContract } from "../src/autonomy/collectionVerification"
+import { allocateRecords, learnDetailContract, startCollectionRun } from "../src/autonomy/collectionVerification"
 
 let seq = 0
 const el = (role: string, children: UiNode[] = [], extra: Partial<UiNode> = {}): UiNode => ({
@@ -134,5 +135,105 @@ describe("target allocation across collections", () => {
       { observation: tableObservation("Small", offers(1, "Small")), path: [], scrolls: 0 },
     ])
     expect([...allocateRecords(sites, new Set(), 20, 20).values()]).toEqual([1])
+  })
+})
+
+describe("follow-ups for a list that renders a window", () => {
+  const card = (id: string, label: string): UiNode => ({
+    id, role: "button", clickable: true, enabled: true, name: label, children: [], bounds: { x: 32, y: 0, width: 656, height: 558 },
+  })
+  const view = (root: UiNode, location = "app://main"): Observation => ({
+    snapshotId: "s", platform: "android", capturedAt: "", app: { appId: "app", foreground: true, location },
+    root, signature: screenSignature(root), nodeCount: 1, truncated: false, signals: emptySignals(),
+  })
+  const detail = el("document", [
+    el("heading", [text("20% off on coffee")], { name: "20% off on coffee" }),
+    el("text", [], { text: "Alpha Shop" }),
+  ])
+  const followUpsFor = (listingRoot: UiNode) => {
+    const sites = collectionSites([{ observation: view(listingRoot), path: [], scrolls: 0 }])
+    expect(sites).toHaveLength(1)
+    const suite = startCollectionRun({ sites, targetCount: 2 })
+    const probe = suite.cases[0]!
+    const verifyIndex = probe.plan.verifyStep[0]!
+    const report = {
+      caseKey: probe.provenance.testCase.key,
+      status: "passed",
+      steps: probe.provenance.testCase.steps.map((_, index) =>
+        index === verifyIndex
+          ? {
+              index,
+              status: "passed",
+              assertions: [{ assertion: { kind: "textContains", text: "20% off on coffee", provenance: "user_requirement" }, status: "pass", by: "deterministic", detail: "ok" }],
+              postObservation: view(detail, "app://main/detail"),
+            }
+          : { index, status: "passed" },
+      ),
+    } as unknown as RunReport
+    return suite.afterCase(probe.provenance.testCase.key, report)
+  }
+
+  it("does not chain records in a virtualized (scrollview) list", () => {
+    const virtualized = el("document", [el("scrollview", [card("a", "Alpha Shop, 20% off on coffee"), card("b", "Beta Shop, 15% off on tea")])])
+    const added = followUpsFor(virtualized)
+    expect(added.length).toBeGreaterThan(0)
+    expect(added.every(item => item.plan.kind !== "multi-record")).toBe(true)
+    expect(added.some(item => item.plan.kind === "record-detail" && item.plan.records[0]!.expectedValues.includes("Alpha Shop"))).toBe(true)
+  })
+
+  it("still chains records in a plain repeated group", () => {
+    const plain = el("document", [el("generic", [card("a", "Alpha Shop, 20% off on coffee"), card("b", "Beta Shop, 15% off on tea")])])
+    const added = followUpsFor(plain)
+    expect(added.some(item => item.plan.kind === "multi-record")).toBe(true)
+  })
+
+  it("blames the agent, not the application, when a chain cannot return to its list", () => {
+    const plain = el("document", [el("generic", [card("a", "Alpha Shop, 20% off on coffee"), card("b", "Beta Shop, 15% off on tea")])])
+    const sites = collectionSites([{ observation: view(plain), path: [], scrolls: 0 }])
+    const suite = startCollectionRun({ sites, targetCount: 2 })
+    const probe = suite.cases[0]!
+    const verifyIndex = probe.plan.verifyStep[0]!
+    const passed = {
+      caseKey: probe.provenance.testCase.key,
+      status: "passed",
+      steps: probe.provenance.testCase.steps.map((_, index) =>
+        index === verifyIndex
+          ? {
+              index,
+              status: "passed",
+              assertions: [{ assertion: { kind: "textContains", text: "20% off on coffee", provenance: "user_requirement" }, status: "pass", by: "deterministic", detail: "ok" }],
+              postObservation: view(detail, "app://main/detail"),
+            }
+          : { index, status: "passed" },
+      ),
+    } as unknown as RunReport
+    const added = suite.afterCase(probe.provenance.testCase.key, passed)
+    const chain = added.find(item => item.plan.kind === "multi-record")!
+    const returnIndex = chain.plan.returnStep[0]!
+    const firstVerify = chain.plan.verifyStep[0]!
+    const failed = {
+      caseKey: chain.provenance.testCase.key,
+      status: "failed",
+      steps: chain.provenance.testCase.steps.map((_, index) =>
+        index < returnIndex
+          ? index === firstVerify
+            ? {
+                index,
+                status: "passed",
+                assertions: [{ assertion: { kind: "textContains", text: "20% off on coffee", provenance: "user_requirement" }, status: "pass", by: "deterministic", detail: "ok" }],
+                postObservation: view(detail, "app://main/detail"),
+              }
+            : { index, status: "passed" }
+          : { index, status: "skipped" },
+      ),
+    } as unknown as RunReport
+    const outcomes = suite.caseOutcomes(chain.provenance.testCase.key, failed)
+    expect(outcomes).toHaveLength(2)
+    // The first record's detail was reached and asserted; the second was never opened: the
+    // agent could not get back to it, which is not evidence against the application.
+    expect(outcomes[0]!.status).toBe("detail_verified")
+    expect(outcomes[1]!.status).toBe("failed")
+    expect(outcomes[1]!.failure).not.toBe("DETAIL_MISMATCH")
+    expect(outcomes.every(outcome => !outcome.possibleApplicationDefect)).toBe(true)
   })
 })

@@ -224,7 +224,8 @@ export function classifyRecordOutcome(input: ClassificationInput): RecordOutcome
   if (leftListing === false) {
     return { ...base, failure: "NAVIGATION_FAILURE", evidence: ["the screen after opening the record is still the listing"] }
   }
-  const identity = verify?.assertions.find(entry => entry.assertion.kind === "textContains" && entry.assertion.provenance === "user_requirement")
+  const verifyAssertions = verify?.assertions ?? []
+  const identity = verifyAssertions.find(entry => entry.assertion.kind === "textContains" && entry.assertion.provenance === "user_requirement")
   if (!identity || identity.status !== "pass") {
     const mismatch = identity?.status === "fail"
     return {
@@ -241,7 +242,7 @@ export function classifyRecordOutcome(input: ClassificationInput): RecordOutcome
   if (detail && !detailShowsRecord(detail.root, record).outsideCollection) {
     return { ...base, failure: "NAVIGATION_FAILURE", evidence: ["the record's name appears only within a listing of records, not on a detail"] }
   }
-  const fields = (verify?.assertions ?? []).filter(entry => entry.assertion.kind === "textContains" && entry.assertion.provenance === "model_hypothesis")
+  const fields = verifyAssertions.filter(entry => entry.assertion.kind === "textContains" && entry.assertion.provenance === "model_hypothesis")
   const passed = fields.filter(entry => entry.status === "pass").length
   const missing = fields.find(entry => entry.status === "fail")
   if (missing) {
@@ -296,9 +297,9 @@ export interface CollectionRunOptions {
   maxRecordsPerCollection?: number
 }
 
-/** One case's records, in the order it opened them. */
+/** One case's records, in the order it opened them. A search case opens no record. */
 function caseOutcomesFor(item: PlannedCollectionCase, report: RunReport | undefined): RecordOutcome[] {
-  if (item.plan.kind !== "record-detail") return []
+  if (item.plan.kind === "filter") return []
   return item.plan.records.flatMap((planned, index) => {
     const record = item.site.collection.records.find(candidate => candidate.recordKey === planned.recordKey)
     return record ? [classifyRecordOutcome({ site: item.site, record, plan: item.plan, recordIndex: index, report, stoppingReason: "" })] : []
@@ -381,9 +382,9 @@ export function startCollectionRun(options: CollectionRunOptions): CollectionRun
       records: recordsToVerify.length ? recordsToVerify : [record],
       openSteps: site.openSteps,
       detailContract: contract,
-      // A chain re-opens records after returning from a detail; in a list that is only shown
-      // after scrolling (a recycled Flutter list) the return lands at the top, not the record.
-      includeMultiRecord: recordsToVerify.length >= 2 && site.visit.scrolls === 0,
+      // A chain re-opens records after returning from a detail; a recycled or lazily rendered
+      // list only holds its visible window, so the return cannot find the next record reliably.
+      includeMultiRecord: recordsToVerify.length >= 2 && site.visit.scrolls === 0 && !site.collection.virtualized,
       includeFilter: true,
       filterQuery: searchQuery(site),
       collectionIndex: site.collectionIndex,

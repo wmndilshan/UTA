@@ -375,7 +375,7 @@ describe("autonomous collection verification", () => {
     // The probe alone verified nothing: only a case that also asserts the values counts.
     expect(first.executedCases.map(testCase => testCase.key)).toEqual([
       "COL-OFFER-LIST-1-R1-PROBE",
-      "COL-MERCHANT-ENTITIES-1-R1-PROBE",
+      "COL-MERCHANT-ENTITIES-2-R1-PROBE",
       "COL-OFFER-LIST-1-R1",
     ])
 
