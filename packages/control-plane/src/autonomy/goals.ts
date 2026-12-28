@@ -38,16 +38,24 @@ export interface ParsedObjective {
   subgoals: Subgoal[]
 }
 
-const COLLECTION_RE =
-  /\b(inspect|extract|enumerate|scrape|collect|verify)\b.*\b(record|offer|item|card|row|listing|product)s?\b|\b(first|top)?\s*(\d+)\s+(record|offer|item|card|row|listing|product)s?\b|\bdetail\s+pages?\b|\bgenerate\s+a?\s*csv\b/i
+// What a record may be called in an objective.
+const RECORD_NOUN = "(?:record|offer|item|card|row|listing|product|entr(?:y|ies)|article|post|order|customer|user|account|contact|message|file|deal|event|ticket)s?"
+// An objective about collections names a count of records, a verb done to records, a "detail
+// page", or asks to open things and verify "their details" — the noun may come before the verb
+// ("offers, open them and verify their details") or be a "collection of offers".
+const COLLECTION_RE = new RegExp(
+  String.raw`\b(?:inspect|extract|enumerate|scrape|collect|verify)\b.*\b${RECORD_NOUN}\b|\b(?:first|top)?\s*(\d+)\s+${RECORD_NOUN}\b|\bdetail\s+pages?\b|\bgenerate\s+a?\s*csv\b|\b${RECORD_NOUN}\b[^.;]{0,40}?\bcollections?\b|\bcollections?\s+of\s+${RECORD_NOUN}\b|\b(?:open|view|visit|browse|expand)\b[^.;]{0,60}?\b(?:their|its)\s+details?\b|\b(?:open|view|visit|browse|expand)\b[^.;]{0,60}?\b${RECORD_NOUN}\b[^.;]{0,60}?\bdetails?\b`,
+  "i",
+)
 
 const EXPLORE_RE = /\b(explore|crawl|discover|map)\b/i
 // "find bugs", "report any defects you find", "look for defects", "bug hunting"
 const DEFECT_RE =
   /\b(?:find|report|detect|hunt(?:ing)?(?:\s+for)?|look\s+for|check\s+for|spot|identify|discover)\b[^.;]{0,40}?\b(?:bugs?|defects?)\b|\b(?:bugs?|defects?)\b[^.;]{0,30}?\b(?:you\s+)?(?:find|found|encounter|notice|see)\b|\bbug\s*hunt(?:ing)?\b/i
-// Words that may sit between "test" and what is tested: "test its important workflows"
+// Words that may sit between "test" and what is tested: "test its important workflows",
+// "test available read-only search and filtering workflows"
 const TESTED_QUALIFIERS =
-  "(?:(?:the|this|these|its|their|a|an|all|any|important|critical|key|main|core|major|basic|primary|essential|entire|whole|new|updated|user|business|functional|end[- ]to[- ]end|e2e)\\s+)*"
+  "(?:(?:the|this|these|its|their|a|an|all|any|important|critical|key|main|core|major|basic|primary|essential|entire|whole|new|updated|user|business|functional|available|present|existing|supported|visible|safe|read[- ]only|non[- ]destructive|end[- ]to[- ]end|e2e)\\s+)*"
 // "test its important workflows", "test the app", "run tests", "exercise the checkout flow"
 const WORKFLOW_RE = new RegExp(
   String.raw`\b(?:tests?|testing)\s+${TESTED_QUALIFIERS}(?:workflows?|flows?|features?|functionality|functions?|scenarios?|journeys?|paths?|use\s+cases?|app(?:lication)?s?|sites?|webs?|uis?|pages?|screens?|forms?|crud|logins?|checkouts?|search(?:es|ing)?|filters?|filtering|sorting|validations?|interactions?|behavio(?:u)?r)\b|\brun\s+tests?\b|\bexercise\b|\bcrud\b|\blogins?\b|\bcheckouts?\b|\bforms?\b|\bend[- ]to[- ]end\b|\be2e\b|\buser\s+(?:journeys?|flows?)\b|\bsmoke\s+tests?\b`,
@@ -59,7 +67,7 @@ const API_RE = /\b(api\s*(test|validat|contract|endpoint)|http\s*(get|post|put|p
 
 function countFromText(text: string): number | undefined {
   const m =
-    text.match(/\b(?:first|top)?\s*(\d+)\s+(?:record|offer|item|card|row|listing|product)s?\b/i) ||
+    text.match(new RegExp(String.raw`\b(?:first|top)?\s*(\d+)\s+${RECORD_NOUN}\b`, "i")) ||
     text.match(/\b(\d+)\s+distinct\b/i) ||
     text.match(/\bverify\s+(\d+)\b/i)
   if (!m) return undefined
@@ -121,9 +129,12 @@ export function parseObjective(objective?: string): ParsedObjective {
     kinds.push("explore", "test_workflow", "find_defects")
   }
 
+  // Collection-only when the objective is about records and nothing else. An objective that also
+  // asks to explore still needs the screens found first: records are rarely on the start screen.
   const prefersCollectionOnly =
     kinds.includes("inspect_collection") &&
     !kinds.includes("test_workflow") &&
+    !kinds.includes("explore") &&
     !WORKFLOW_RE.test(raw) &&
     (/\bonly\b|\bjust\b/i.test(raw) || COLLECTION_RE.test(raw))
 

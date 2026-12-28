@@ -61,13 +61,9 @@ import {
   caseExercisesCategory,
   type FunctionalCoverageReport,
 } from "./coverageIntelligence"
-import {
-  runCollectionWorkflow,
-  writeVerifiedRecordsCsv,
-  type CollectionWorkflowResult,
-  type VerifiedRecord,
-} from "./collectionWorkflow"
-import { buildCollectionConfigFromObservation } from "./collectionConfig"
+import { writeVerifiedRecordsCsv, type VerifiedRecord } from "./collectionWorkflow"
+import { collectionSites, type CollectionSite, type ScreenVisit } from "./collectionInventory"
+import { startCollectionRun, type CollectionFailure, type CollectionOutcome, type CollectionRun } from "./collectionVerification"
 import {
   evaluateObjectiveCompletion,
   parseObjective,
@@ -145,15 +141,33 @@ export interface AutonomousSessionEvent {
 
 export interface CollectionProgressReport {
   targetCount: number
+  /** Records whose detail was reached and asserted in this session. */
   detailVerified: number
+  /** Records verified by an earlier session of this objective and not repeated. */
+  verifiedEarlier: number
   listingOnly: number
   uniqueIds: number
-  status: CollectionWorkflowResult["status"] | "NOT_RUN" | "CONFIG_FAILED"
+  status: "NOT_RUN" | "COMPLETED" | "PARTIAL" | "BLOCKED" | "FAILED" | "CONFIG_FAILED"
   paginationStrategy?: string
   csvPath?: string
   checkpointPath?: string
+  /** Why records were not verified, with how many records each reason accounts for. */
   failures: string[]
+  failureCounts?: Partial<Record<CollectionFailure, number>>
   resumeAvailable: boolean
+  /** Screens looked at for collections. */
+  screensSearched?: number
+  /** Records seen on listings (a lazy list shows a window only). */
+  recordsObserved?: number
+  /** Records that could be told from the others. */
+  identifiable?: number
+  ambiguous?: number
+  /** Records whose detail was attempted. */
+  selected?: number
+  /** Listing values asserted on details and found there. */
+  fieldsAsserted?: number
+  /** What was found and what became of each record, per collection. */
+  collections?: CollectionOutcome[]
 }
 
 export interface AutonomousSessionReport {
@@ -267,9 +281,34 @@ function enrichDefect(
 
 /**
  * End-to-End Zero-Script Autonomous Testing Operation.
- * Routes collection goals into runCollectionWorkflow, unifies advanced generators,
- * uses per-step observations for defect attribution, and reports honest completion.
+ * Verifies collections through generated cases like every other objective, unifies advanced
+ * generators, uses per-step observations for defect attribution, and reports honest completion.
  */
+
+/**
+ * Observes the application and, when something else is in front of it (another application's
+ * interstitial after a launch, a system dialog that has been dismissed), returns to it. Bounded:
+ * a device that keeps leaving the application is reported as it is, not chased.
+ */
+async function settleInApp(
+  driver: DeviceDriver,
+  log: (type: AutonomousSessionEvent["type"], message: string) => void,
+  onActions: (count: number) => void,
+): Promise<Observation> {
+  let observation = await driver.observe()
+  for (let attempt = 0; attempt < 3 && !observation.app.foreground && !observation.app.blocker; attempt++) {
+    log("info", `The application is not in front (${observation.app.location ?? "another application"}); returning to it`)
+    await driver.perform({ type: "wait", ms: 1500 })
+    onActions(1)
+    observation = await driver.observe()
+    if (observation.app.foreground) break
+    await driver.perform({ type: "back" })
+    await driver.perform({ type: "wait", ms: 800 })
+    onActions(2)
+    observation = await driver.observe()
+  }
+  return observation
+}
 export async function runAutonomousTestingSession(
   options: AutonomousSessionOptions,
 ): Promise<AutonomousSessionReport> {
@@ -367,7 +406,7 @@ export async function runAutonomousTestingSession(
   log("phase", "Phase 1: Observing initial application state and discovering features")
   await driver.perform({ type: "launchApp", reset: false })
   actionsUsed++
-  let initialObs = await driver.observe()
+  let initialObs = await settleInApp(driver, (type, message) => log(type, message), actions => { actionsUsed += actions })
   screensVisitedCount++
 
   let discovery = discoverFeatures(initialObs)
@@ -387,8 +426,10 @@ export async function runAutonomousTestingSession(
   let uniqueDefectReport: AutonomousSessionReport["uniqueDefects"]
   let defectDedupReport: AutonomousSessionReport["defectDedup"]
 
-  // multi-screen discovery before generators (skip for collection-only)
-  if (!parsed.prefersCollectionOnly && budgets.maxScreens > 1) {
+  // multi-screen discovery before generators. A collection objective needs it too — records are
+  // rarely on the start screen — but then nothing else is done with the screens.
+  const wantsCollections = parsed.kinds.includes("inspect_collection")
+  if ((!parsed.prefersCollectionOnly || wantsCollections) && budgets.maxScreens > 1) {
     log("phase", "Phase 1b: Multi-screen application understanding")
     try {
       multiScreenResult = await discoverMultiScreenApplication({
@@ -429,7 +470,7 @@ export async function runAutonomousTestingSession(
       try {
         await driver.perform({ type: "launchApp", reset: false })
         actionsUsed++
-        initialObs = await driver.observe()
+        initialObs = await settleInApp(driver, (type, message) => log(type, message), actions => { actionsUsed += actions })
       } catch (err) {
         log("info", `Hub restore after multi-screen note: ${String(err)}`)
       }
@@ -472,151 +513,114 @@ export async function runAutonomousTestingSession(
     evidence: discovery.features.slice(0, 8).map(f => f.name),
   })
 
-  // 2. Collection path when objective requires it
-  if (parsed.kinds.includes("inspect_collection") && parsed.collectionTargetCount) {
-    log("phase", `Phase 2a: Collection objective — target ${parsed.collectionTargetCount} detail-verified records`)
-    const listingUrl = initialObs.app.location || "/"
-    const built = buildCollectionConfigFromObservation(initialObs, {
-      targetCount: parsed.collectionTargetCount,
-      objective: parsed.raw || "inspect collection",
-    })
-
-    if (!built.ok) {
-      log("info", `Collection config failed: ${built.reason}`)
-      subgoals = updateSubgoal(subgoals, "discover-listing", {
-        status: built.needsHumanClarification ? "BLOCKED" : "FAILED",
-        blockerReason: built.reason,
-        evidence: built.evidence.warnings,
-      })
-      collectionProgress = {
-        targetCount: parsed.collectionTargetCount,
-        detailVerified: 0,
-        listingOnly: 0,
-        uniqueIds: 0,
-        status: "CONFIG_FAILED",
-        failures: [built.reason],
-        resumeAvailable: false,
-      }
-      stoppingReason = built.needsHumanClarification ? "blocked" : "partial_objectives"
-    } else {
-      subgoals = updateSubgoal(subgoals, "discover-listing", {
-        status: "COMPLETED",
-        evidence: built.evidence.itemEvidence,
-        progress: built.rationale,
-      })
-      subgoals = updateSubgoal(subgoals, "identify-records", {
-        status: "COMPLETED",
-        evidence: built.evidence.identityEvidence,
-      })
-      subgoals = updateSubgoal(subgoals, "resolve-pagination", {
-        status: "COMPLETED",
-        progress: built.paginationStrategy,
-        evidence: built.evidence.paginationEvidence,
-      })
-
-      const checkpointPath = join(artifactDir, "collection-checkpoint.json")
-      const csvPath = join(artifactDir, "verified-records.csv")
-      const remainingActions = Math.max(5, budgets.maxActions - actionsUsed)
-      const maxLoadMore = Math.min(40, remainingActions)
-
-      try {
-        const result = await runCollectionWorkflow({
-          driver,
-          objective: parsed.raw || `Inspect ${parsed.collectionTargetCount} records`,
-          listingUrl,
-          itemQuery: built.itemQuery,
-          loadMoreQuery: built.loadMoreQuery,
-          nextPageQuery: built.nextPageQuery,
-          paginationStrategy: built.paginationStrategy === "none" ? "auto" : built.paginationStrategy,
-          targetCount: parsed.collectionTargetCount,
-          checkpointPath,
-          maxLoadMoreIterations: maxLoadMore,
-          identity: built.identity,
-          extractDetail: built.extractDetail,
-          onProgress: cp => {
-            log("info", `Collection progress: ${cp.completedIds.length}/${parsed.collectionTargetCount} verified`)
-          },
-        })
-        actionsUsed += result.detailVisits + result.loadMoreIterations + result.listingObservations
-        const detailVerified = result.records.filter(r => r.verificationStatus === "detail_verified").length
-        const listingOnly = result.records.filter(r => r.verificationStatus === "listing_only").length
-        if (result.records.length) {
-          writeVerifiedRecordsCsv(csvPath, result.records, [
-            "recordId",
-            "title",
-            "sourceUrl",
-            "listingUrl",
-            "verificationStatus",
-            "evidence",
-            ...Object.keys(result.records[0]?.fields ?? {}),
-          ])
-        }
-        resumeAvailable = detailVerified < parsed.collectionTargetCount && result.status !== "BLOCKED"
-        collectionProgress = {
-          targetCount: parsed.collectionTargetCount,
-          detailVerified,
-          listingOnly,
-          uniqueIds: new Set(result.records.map(r => r.recordId).filter(Boolean)).size,
-          status: result.status,
-          paginationStrategy: built.paginationStrategy,
-          csvPath: result.records.length ? csvPath : undefined,
-          checkpointPath,
-          failures: result.failures,
-          resumeAvailable,
-        }
-
-        subgoals = updateSubgoal(subgoals, "inspect-details", {
-          status: detailVerified >= parsed.collectionTargetCount ? "COMPLETED" : result.status === "BLOCKED" ? "BLOCKED" : "PARTIAL",
-          progress: `${detailVerified}/${parsed.collectionTargetCount}`,
-          progressCurrent: detailVerified,
-          progressTarget: parsed.collectionTargetCount,
-          evidence: result.records.slice(0, 5).map(r => `${r.recordId}:${r.verificationStatus}`),
-          blockerReason: result.status === "BLOCKED" ? result.failures.join("; ") : undefined,
-        })
-        subgoals = updateSubgoal(subgoals, "verify-fields", {
-          status: detailVerified > 0 ? (detailVerified >= parsed.collectionTargetCount ? "COMPLETED" : "PARTIAL") : "FAILED",
-          progress: `${detailVerified} detail_verified`,
-        })
-        subgoals = updateSubgoal(subgoals, "export-csv", {
-          status: result.records.length ? "COMPLETED" : "SKIPPED",
-          evidence: result.records.length ? [csvPath] : [],
-        })
-        subgoals = updateSubgoal(subgoals, "report-completion", {
-          status: detailVerified >= parsed.collectionTargetCount ? "COMPLETED" : "PARTIAL",
-          progress: `${detailVerified}/${parsed.collectionTargetCount}`,
-        })
-
-        if (result.status === "BLOCKED") stoppingReason = "blocked"
-        else if (detailVerified < parsed.collectionTargetCount) stoppingReason = "partial_objectives"
-      } catch (err) {
-        const message = String(err instanceof Error ? err.message : err)
-        log("info", `Collection workflow error: ${message}`)
-        collectionProgress = {
-          targetCount: parsed.collectionTargetCount,
-          detailVerified: 0,
-          listingOnly: 0,
-          uniqueIds: 0,
-          status: "CONFIG_FAILED",
-          failures: [message],
-          resumeAvailable: false,
-        }
-        stoppingReason = "partial_objectives"
-        subgoals = updateSubgoal(subgoals, "inspect-details", { status: "FAILED", blockerReason: message })
-      }
+  // The checkpoint of the run being resumed, once its target is confirmed to be this one. It is
+  // read before anything is prepared: records verified earlier are not done again, and cases an
+  // earlier interruption left unfinished stay so — a second interruption must not repeat work.
+  const resumePath = options.resumeFrom
+    ? options.resumeFrom.endsWith(".json")
+      ? options.resumeFrom
+      : checkpointPathFor(options.resumeFrom)
+    : undefined
+  const loadedCheckpoint = resumePath ? loadAutonomousCheckpoint(resumePath) : null
+  let acceptedCheckpoint: AutonomousSessionCheckpoint | null = null
+  if (loadedCheckpoint) {
+    const identity = {
+      packageName: options.target && "packageName" in options.target ? options.target.packageName : undefined,
+      baseUrl: options.target && "baseUrl" in options.target ? options.target.baseUrl : undefined,
+      serial: options.target && "serial" in options.target ? options.target.serial : undefined,
+      screenBridgeUrl: options.target && "screenBridgeUrl" in options.target ? options.target.screenBridgeUrl : undefined,
     }
-
-    // Collection-only goals skip unrelated CRUD/auth suites.
-    if (parsed.prefersCollectionOnly) {
-      subgoals = updateSubgoal(subgoals, "execute-workflows", { status: "SKIPPED", progress: "skipped: collection-only objective" })
-      subgoals = updateSubgoal(subgoals, "explore-screens", { status: "SKIPPED", progress: "skipped: collection-only objective" })
-      subgoals = updateSubgoal(subgoals, "detect-defects", { status: "SKIPPED", progress: "skipped: collection-only objective" })
+    const match = targetMatchesCheckpoint(loadedCheckpoint, identity)
+    if (!match.ok) {
+      log("info", `Resume checkpoint rejected: ${match.reason}`)
+    } else {
+      acceptedCheckpoint = loadedCheckpoint
+      priorCompletedKeys = loadedCheckpoint.completedCaseKeys
+      priorCaseProgress = loadedCheckpoint.caseProgress ?? []
+      resumeAvailable = true
+      if (loadedCheckpoint.subgoals?.length) subgoals = loadedCheckpoint.subgoals
+      if (loadedCheckpoint.collectionRecords?.length) {
+        log("info", `Resuming: ${loadedCheckpoint.collectionRecords.length} record(s) verified earlier are kept and not repeated`)
+      }
+      log("info", `Resuming: ${priorCompletedKeys.length} completed case(s) will not be repeated`)
     }
   }
 
-  // 3. Workflow / advanced generator path (unless collection-only)
-  if (!parsed.prefersCollectionOnly) {
-    log("phase", "Phase 2b: Generating business workflows + advanced generator suites")
-    const dataGen = options.dataGenerator ?? new TestDataGenerator(42)
+  // 2. Collections: read the records on every screen that was seen, then prepare one probe per
+  //    collection. The probe proves the way in before any other case is built on it.
+  let collectionRun: CollectionRun | undefined
+  let collectionSitesFound: CollectionSite[] = []
+  let screensSearched = 0
+  if (wantsCollections && parsed.collectionTargetCount) {
+    log("phase", `Phase 2a: Collections — reading the records on every screen seen (target ${parsed.collectionTargetCount} verified)`)
+    const visits: ScreenVisit[] = multiScreenResult?.visits.length ? multiScreenResult.visits : [{ observation: initialObs, path: [], scrolls: 0 }]
+    screensSearched = new Set(visits.map(visit => visit.observation.app.location ?? visit.observation.signature)).size
+    collectionSitesFound = collectionSites(visits)
+    collectionRun = startCollectionRun({
+      sites: collectionSitesFound,
+      targetCount: parsed.collectionTargetCount,
+      alreadyVerified: acceptedCheckpoint?.collectionRecords,
+    })
+    for (const site of collectionSitesFound) {
+      const openable = site.collection.records.filter(record => record.open).length
+      log(
+        "info",
+        `Collection: ${site.collection.kind}${site.collection.label ? ` "${site.collection.label}"` : ""} on ${site.visit.observation.app.location ?? "the start screen"} — ${site.collection.records.length} record(s), ${openable} with a read-only way in (${site.collection.evidence[0] ?? "repeated containers"})`,
+      )
+    }
+    const identifiable = collectionSitesFound.reduce((sum, site) => sum + site.collection.records.filter(record => record.ambiguity === "none").length, 0)
+    const observed = collectionSitesFound.reduce((sum, site) => sum + site.collection.records.length, 0)
+    const collectionLine = (site: CollectionSite) =>
+      `${site.collection.kind}${site.collection.label ? ` "${site.collection.label}"` : ""} on ${site.visit.observation.app.location ?? "the start screen"}`
+    subgoals = updateSubgoal(subgoals, "discover-listing", collectionSitesFound.length
+      ? {
+          status: "COMPLETED",
+          evidence: collectionSitesFound.slice(0, 8).map(site => `${collectionLine(site)}: ${site.collection.records.length} record(s)`),
+          progress: `${collectionSitesFound.length} collection(s) on ${screensSearched} screen(s) visited`,
+        }
+      : {
+          status: "BLOCKED",
+          blockerReason: "DISCOVERY_FAILURE: no table, list or card group of records was found on any screen visited",
+          progress: `0 collections on ${screensSearched} screen(s) visited`,
+          evidence: [`DISCOVERY_FAILURE: ${screensSearched} screen(s) visited, none showing a collection of records`],
+        })
+    subgoals = updateSubgoal(subgoals, "identify-records", identifiable > 0
+      ? {
+          status: "COMPLETED",
+          progress: `${identifiable} of ${observed} record(s) told apart`,
+          evidence: collectionSitesFound.flatMap(site => site.collection.records.slice(0, 3).map(record => `${record.identity}: ${record.title.slice(0, 60)}`)).slice(0, 10),
+        }
+      : {
+          status: "BLOCKED",
+          blockerReason: observed > 0
+            ? "IDENTITY_UNAVAILABLE: the records show nothing that tells one from another"
+            : "no records observed",
+          progress: `0 of ${observed} record(s) told apart`,
+        })
+    subgoals = updateSubgoal(subgoals, "resolve-pagination", {
+      status: "COMPLETED",
+      progress: [...new Set(collectionSitesFound.map(site => site.collection.pagination.kind))].join(", ") || "none",
+      evidence: collectionSitesFound.map(site => `${site.collection.label || site.collection.kind}: ${site.collection.pagination.evidence}${site.collection.virtualized ? "; renders a window at a time" : ""}`),
+    })
+    log("info", `Collections: ${collectionSitesFound.length} found, ${collectionRun.cases.length} probe case(s) prepared`)
+  }
+  // Records whose detail this run has verified so far, with those an earlier run verified.
+  const collectionRecordsNow = (): NonNullable<AutonomousSessionCheckpoint["collectionRecords"]> => {
+    const merged = new Map<string, { collectionKey: string; recordKey: string; title: string }>()
+    for (const item of [...(acceptedCheckpoint?.collectionRecords ?? []), ...(collectionRun?.verifiedRecords({ reports: runReports, stoppingReason }) ?? [])]) {
+      merged.set(`${item.collectionKey}|${item.recordKey}`, item)
+    }
+    return [...merged.values()]
+  }
+
+  // 3. Generated cases. Collections first; unless the objective is only about them, the workflow
+  //    and advanced generator suites follow. All take the same gates, schedule and execution loop.
+  const collectionOnly = parsed.prefersCollectionOnly
+  for (const item of collectionRun?.cases ?? []) {
+    generatedCases.push(item.provenance.testCase)
+    generatedTestSources.push({ key: item.provenance.testCase.key, source: item.provenance.source, rationale: item.provenance.rationale })
+  }
+  {
     // Every screen observed, for anything that must be grounded on what the application shows.
     const observedScreens = multiScreenResult?.observations?.length ? multiScreenResult.observations : [initialObs]
     // The screen with the most to fill in is where the workflow templates are grounded and where
@@ -628,122 +632,130 @@ export async function runAutonomousTestingSession(
       return nodes + (/(product|order|customer|list|table|catalog)/.test(text) ? 50 : 0)
     }
     const workflowScreen = [...observedScreens].sort((a, b) => formRichness(b) - formRichness(a) || richness(b) - richness(a))[0]!
-    const workflowSuite: GeneratedWorkflowSuite = generateBusinessWorkflows(discovery, {
-      platform: driver.platform,
-      dataGenerator: dataGen,
-      appId,
-      disposableEnv: options.disposableEnv ?? true,
-      rootNode: workflowScreen.root,
-    })
-    // A case built from what that screen shows has to start there. Each one starts the
-    // application afresh and, when the screen is not its first one, opens it through a control
-    // that was observed to lead there; otherwise it would run on whatever screen came before.
-    const openWorkflowScreen =
-      workflowScreen.app.location !== initialObs.app.location ? openScreenStep(observedScreens, workflowScreen) : undefined
-    const workflowCases = workflowSuite.allCases.map(testCase =>
-      TestCase.parse({
-        ...testCase,
-        setup: { ...testCase.setup, launch: true },
-        steps: [...(openWorkflowScreen ? [openWorkflowScreen] : []), ...testCase.steps],
-      }),
-    )
 
-    const provenanced: ProvenancedTestCase[] = [
-      ...workflowCases.map(testCase => ({
-        testCase,
-        source: "workflow" as const,
-        rationale: "Business workflow generator",
-      })),
-    ]
+    if (!collectionOnly) {
+      log("phase", "Phase 2b: Generating business workflows + advanced generator suites")
+      const dataGen = options.dataGenerator ?? new TestDataGenerator(42)
+      const workflowSuite: GeneratedWorkflowSuite = generateBusinessWorkflows(discovery, {
+        platform: driver.platform,
+        dataGenerator: dataGen,
+        appId,
+        disposableEnv: options.disposableEnv ?? true,
+        rootNode: workflowScreen.root,
+      })
+      // A case built from what that screen shows has to start there. Each one starts the
+      // application afresh and, when the screen is not its first one, opens it through a control
+      // that was observed to lead there; otherwise it would run on whatever screen came before.
+      const openWorkflowScreen =
+        workflowScreen.app.location !== initialObs.app.location ? openScreenStep(observedScreens, workflowScreen) : undefined
+      const workflowCases = workflowSuite.allCases.map(testCase =>
+        TestCase.parse({
+          ...testCase,
+          setup: { ...testCase.setup, launch: true },
+          steps: [...(openWorkflowScreen ? [openWorkflowScreen] : []), ...testCase.steps],
+        }),
+      )
 
-    const stateful = generateStatefulSuite(knowledge)
-    const advanced = buildAdvancedGeneratedCases({
-      knowledge,
-      observation: initialObs,
-      platform: driver.platform,
-      includeMetamorphic: true,
-      includeProperty: true,
-      includeStateful: stateful.length > 0,
-      statefulCases: stateful,
-    })
-    provenanced.push(...advanced)
+      const provenanced: ProvenancedTestCase[] = [
+        ...workflowCases.map(testCase => ({
+          testCase,
+          source: "workflow" as const,
+          rationale: "Business workflow generator",
+        })),
+      ]
 
-    // Observation-grounded cases (resource-id / testId first) from all discovered screens.
-    const grounded = generateObservationGroundedCases({
-      observations: observedScreens,
-      platform: driver.platform,
-      maxCases: Math.min(12, Math.max(4, budgets.maxTestCases)),
-    })
-    provenanced.push(...grounded)
-    log("info", `Observation-grounded cases: ${grounded.length}`)
+      const stateful = generateStatefulSuite(knowledge)
+      const advanced = buildAdvancedGeneratedCases({
+        knowledge,
+        observation: initialObs,
+        platform: driver.platform,
+        includeMetamorphic: true,
+        includeProperty: true,
+        includeStateful: stateful.length > 0,
+        statefulCases: stateful,
+      })
+      provenanced.push(...advanced)
 
-    for (const item of provenanced) {
-      generatedCases.push(item.testCase)
-      generatedTestSources.push({ key: item.testCase.key, source: item.source, rationale: item.rationale })
-    }
-    log("info", `Generated ${generatedCases.length} candidate cases (workflow+advanced)`)
+      // Observation-grounded cases (resource-id / testId first) from all discovered screens.
+      const grounded = generateObservationGroundedCases({
+        observations: observedScreens,
+        platform: driver.platform,
+        maxCases: Math.min(12, Math.max(4, budgets.maxTestCases)),
+      })
+      provenanced.push(...grounded)
+      log("info", `Observation-grounded cases: ${grounded.length}`)
 
-    // screen oracles first. A defect one of them finds gets a case of its own here,
-    // before the quality gates, so that case is admitted, scheduled and executed like any other.
-    // run business oracles across multi-screen observations (evidence-backed only)
-    if (multiScreenResult?.observations?.length) {
-      for (const screenObs of multiScreenResult.observations) {
-        try {
-          for (const o of runBusinessOracles({ observation: screenObs })) {
-            businessOracleResults.push(o)
-            if (o.defect && !allDiscoveredDefects.some(d => d.kind === o.defect!.kind && d.title === o.defect!.title)) {
-              allDiscoveredDefects.push(o.defect)
-              log("defect", `[ORACLE] ${o.title}`, o)
+      for (const item of provenanced) {
+        generatedCases.push(item.testCase)
+        generatedTestSources.push({ key: item.testCase.key, source: item.source, rationale: item.rationale })
+      }
+      log("info", `Generated ${generatedCases.length} candidate cases (collection+workflow+advanced)`)
+
+      // screen oracles first. A defect one of them finds gets a case of its own here,
+      // before the quality gates, so that case is admitted, scheduled and executed like any other.
+      // run business oracles across multi-screen observations (evidence-backed only)
+      if (multiScreenResult?.observations?.length) {
+        for (const screenObs of multiScreenResult.observations) {
+          try {
+            for (const o of runBusinessOracles({ observation: screenObs })) {
+              businessOracleResults.push(o)
+              if (o.defect && !allDiscoveredDefects.some(d => d.kind === o.defect!.kind && d.title === o.defect!.title)) {
+                allDiscoveredDefects.push(o.defect)
+                log("defect", `[ORACLE] ${o.title}`, o)
+              }
             }
+          } catch (err) {
+            log("info", `Screen oracle note: ${String(err)}`)
           }
-        } catch (err) {
-          log("info", `Screen oracle note: ${String(err)}`)
         }
       }
+
+      // A defect a screen oracle found has no failing case to show for it. Give it one — open the
+      // screen and assert what the oracle checked — so it is reproduced in this session and kept,
+      // exported, as a regression.
+      const oracleRegressions = new Map<string, TestCase>()
+      for (const oracle of businessOracleResults) {
+        const defect = oracle.defect
+        const header = defect?.evidence.targetLabel
+        const location = defect?.evidence.location ?? ""
+        if (oracle.kind !== "sort_order" || !defect || !header || oracleRegressions.has(`${location}|${header}`)) continue
+        const order = declaredSortOrder({ id: "header", role: "columnheader", name: header, enabled: true, children: [] })
+        if (!order) continue
+        const screen = observedScreens.find(observation => observation.app.location === location)
+        const open = screen && location !== initialObs.app.location ? openScreenStep(observedScreens, screen) : undefined
+        oracleRegressions.set(`${location}|${header}`, TestCase.parse({
+          key: `REG-SORT-${oracleRegressions.size + 1}`,
+          title: `Regression: ${defect.title}`,
+          platforms: [driver.platform],
+          tags: ["regression", "sorting", "grounded", "generated"],
+          setup: { launch: true },
+          steps: [
+            ...(open ? [open] : []),
+            { action: `Read the column "${header}" and check its order`, do: { type: "wait", ms: 300 }, expect: [{ kind: "columnSorted", header, order }] },
+          ],
+          invariants: [{ kind: "noCrash" }],
+          source: "heuristic",
+        }))
+      }
+      for (const testCase of oracleRegressions.values()) {
+        generatedCases.push(testCase)
+        generatedTestSources.push({ key: testCase.key, source: "observation", rationale: "Regression of a defect a screen oracle found" })
+      }
+      log("info", `Regression cases for oracle findings: ${oracleRegressions.size}`)
     }
 
-    // A defect a screen oracle found has no failing case to show for it. Give it one — open the
-    // screen and assert what the oracle checked — so it is reproduced in this session and kept,
-    // exported, as a regression.
-    const oracleRegressions = new Map<string, TestCase>()
-    for (const oracle of businessOracleResults) {
-      const defect = oracle.defect
-      const header = defect?.evidence.targetLabel
-      const location = defect?.evidence.location ?? ""
-      if (oracle.kind !== "sort_order" || !defect || !header || oracleRegressions.has(`${location}|${header}`)) continue
-      const order = declaredSortOrder({ id: "header", role: "columnheader", name: header, enabled: true, children: [] })
-      if (!order) continue
-      const screen = observedScreens.find(observation => observation.app.location === location)
-      const open = screen && location !== initialObs.app.location ? openScreenStep(observedScreens, screen) : undefined
-      oracleRegressions.set(`${location}|${header}`, TestCase.parse({
-        key: `REG-SORT-${oracleRegressions.size + 1}`,
-        title: `Regression: ${defect.title}`,
-        platforms: [driver.platform],
-        tags: ["regression", "sorting", "grounded", "generated"],
-        setup: { launch: true },
-        steps: [
-          ...(open ? [open] : []),
-          { action: `Read the column "${header}" and check its order`, do: { type: "wait", ms: 300 }, expect: [{ kind: "columnSorted", header, order }] },
-        ],
-        invariants: [{ kind: "noCrash" }],
-        source: "heuristic",
-      }))
-    }
-    for (const testCase of oracleRegressions.values()) {
-      generatedCases.push(testCase)
-      generatedTestSources.push({ key: testCase.key, source: "observation", rationale: "Regression of a defect a screen oracle found" })
-    }
-    log("info", `Regression cases for oracle findings: ${oracleRegressions.size}`)
-
-    // Quality gates before execution, against the screen the workflow cases were
-    // built from (chosen above: the most to fill in, then the richest).
-    log("info", `Quality gates read the screen ${workflowScreen.app.location}`)
-    const gated = admitGeneratedCases(generatedCases, {
-      observation: workflowScreen,
+    // Quality gates before execution. Cases built from a screen other than the workflow one
+    // (collection cases: a listing) are read against that screen.
+    const gateScreen = collectionOnly ? initialObs : workflowScreen
+    const gateOptions: Parameters<typeof admitGeneratedCases>[1] = {
+      observation: gateScreen,
       knowledge,
       allowDestructive: options.allowDestructive,
       disposableEnv: options.disposableEnv ?? true,
-    })
+      groundingFor: testCase => collectionRun?.grounding(testCase.key),
+    }
+    log("info", `Quality gates read the screen ${gateScreen.app.location}`)
+    const gated = admitGeneratedCases(generatedCases, gateOptions)
     log("info", `Quality gate: admitted=${gated.admitted.length} skipped=${gated.skipped.length}`)
     // Generated cases the agent could not make runnable on the live UI. The feature was there to
     // test and no case reached it, so they are not "not applicable": the objective is not done.
@@ -752,32 +764,19 @@ export async function runAutonomousTestingSession(
       .map(skipped => skipped.key)
 
     // budget-aware schedule — high-value grounded cases first, reserve wrap-up time.
-    let admittedForSchedule = gated.admitted
-    const resumePath = options.resumeFrom
-      ? options.resumeFrom.endsWith(".json")
-        ? options.resumeFrom
-        : checkpointPathFor(options.resumeFrom)
-      : undefined
-    const priorCheckpoint = resumePath ? loadAutonomousCheckpoint(resumePath) : null
-    if (priorCheckpoint) {
-      const identity = {
-        packageName: options.target && "packageName" in options.target ? options.target.packageName : undefined,
-        baseUrl: options.target && "baseUrl" in options.target ? options.target.baseUrl : undefined,
-        serial: options.target && "serial" in options.target ? options.target.serial : undefined,
-        screenBridgeUrl: options.target && "screenBridgeUrl" in options.target ? options.target.screenBridgeUrl : undefined,
-      }
-      const match = targetMatchesCheckpoint(priorCheckpoint, identity)
-      if (!match.ok) {
-        log("info", `Resume checkpoint rejected: ${match.reason}`)
-      } else {
-        const resumed = pendingCasesFromCheckpoint(priorCheckpoint, gated.admitted)
-        admittedForSchedule = resumed.pending
-        priorCompletedKeys = resumed.alreadyCompleted
-        priorCaseProgress = priorCheckpoint.caseProgress ?? []
-        log("info", `Resuming: ${resumed.alreadyCompleted.length} completed cases skipped, ${admittedForSchedule.length} pending`)
-        resumeAvailable = true
-        if (priorCheckpoint.subgoals?.length) subgoals = priorCheckpoint.subgoals
-      }
+    const resumed = acceptedCheckpoint ? pendingCasesFromCheckpoint(acceptedCheckpoint, gated.admitted) : null
+    // A probe proves a collection's way in and releases the rest of that collection. One that
+    // completed before an interruption runs again when its collection still has records to
+    // verify, so the rest of that collection is not lost with it.
+    const pendingProbes = resumed
+      ? gated.admitted.filter(testCase => testCase.key.endsWith("-PROBE") && resumed.alreadyCompleted.includes(testCase.key))
+      : []
+    const admittedForSchedule = resumed ? [...resumed.pending, ...pendingProbes] : gated.admitted
+    if (resumed) {
+      log(
+        "info",
+        `Resuming: ${resumed.alreadyCompleted.length} completed cases skipped, ${admittedForSchedule.length} pending${pendingProbes.length ? ` (${pendingProbes.length} probe(s) of unfinished collections run again)` : ""}`,
+      )
     }
 
     const schedulePlan: SchedulePlan = buildSchedule(admittedForSchedule, parsed, {
@@ -818,6 +817,8 @@ export async function runAutonomousTestingSession(
       else if (reasons.some(reason => /Insufficient remaining actions/i.test(reason))) stoppingReason = "budget_exhausted_actions"
     }
 
+    // The live queue. Cases a verified probe releases join it here, so every checkpoint and the
+    // final report see them without bookkeeping of their own.
     const candidateCases = schedulePlan.queue.map(item => item.testCase)
     const caseCheckpointDb = join(artifactDir, "case-checkpoints.sqlite")
     let llmCallsUsed = 0
@@ -891,6 +892,7 @@ export async function runAutonomousTestingSession(
           elapsedMs: Date.now() - startTime,
         },
         defectFingerprints: [...new Set(allDiscoveredDefects.map(d => `${d.kind}|${d.title}`))],
+        collectionRecords: collectionRecordsNow(),
         // "all_objectives_completed" is only the placeholder a running session starts with; a
         // checkpoint written mid-run has not stopped and must not claim a completion reason.
         stoppingReason: stoppingReason === "all_objectives_completed" ? undefined : stoppingReason,
@@ -900,9 +902,17 @@ export async function runAutonomousTestingSession(
     }
 
     log("phase", `Phase 3: Autonomous execution of ${candidateCases.length} scheduled test cases`)
-    for (const testCase of candidateCases) {
+    for (let cursor = 0; cursor < candidateCases.length; cursor++) {
+      const testCase = candidateCases[cursor]!
       const elapsedMs = Date.now() - startTime
       const scheduledMeta = schedulePlan.queue.find(q => q.testCase.key === testCase.key)
+      if (executedCases.length >= budgets.maxTestCases) {
+        // Only cases released after scheduling can reach this: the scheduler caps its own queue.
+        stoppingReason = "budget_exhausted_cases"
+        log("budget", `Case budget of ${budgets.maxTestCases} reached before [${testCase.key}]`)
+        writeCheckpoint({ stoppingReason })
+        break
+      }
       const gate = canStartNextCase({
         elapsedMs,
         actionsUsed,
@@ -989,6 +999,47 @@ export async function runAutonomousTestingSession(
       writeCheckpoint()
       if (stoppingReason === "driver_lost") break
 
+      // What became of the records this case opened. A record the agent could not reach, tell
+      // apart or open is the agent's limitation: no defect is read out of what it then saw, and
+      // the failure is not investigated as the application's.
+      const unverified = collectionRun
+        ? collectionRun.caseOutcomes(testCase.key, report).filter(outcome => outcome.status !== "detail_verified")
+        : []
+      const agentLimitation = unverified.length > 0 && unverified.every(outcome => !outcome.possibleApplicationDefect)
+      if (unverified.length) {
+        log("info", `[${testCase.key}] ${unverified.map(outcome => `"${outcome.title.slice(0, 50)}": ${outcome.failure ?? outcome.status} — ${outcome.evidence[0] ?? ""}`).join("; ")}`)
+      }
+
+      // A collection probe that verified its record releases the rest of its collection, built on
+      // what that detail repeated. The cases queue behind the probes still to run and ahead of
+      // everything else: one collection passing must not starve the others.
+      if (collectionRun) {
+        const followUps = collectionRun.afterCase(testCase.key, report)
+        if (followUps.length) {
+          const admitted = admitGeneratedCases(followUps.map(item => item.provenance.testCase), gateOptions)
+          for (const item of followUps) {
+            generatedCases.push(item.provenance.testCase)
+            generatedTestSources.push({ key: item.provenance.testCase.key, source: item.provenance.source, rationale: item.provenance.rationale })
+          }
+          let insertion = cursor
+          for (let index = cursor + 1; index < candidateCases.length; index++) {
+            if (candidateCases[index]!.tags.includes("collection")) insertion = index
+          }
+          candidateCases.splice(insertion + 1, 0, ...admitted.admitted)
+          if (generatorStats) {
+            generatorStats.generated += followUps.length
+            generatorStats.admitted += admitted.admitted.length
+            generatorStats.skipped += admitted.skipped.length
+            generatorStats.skippedReasons.push(...admitted.skipped.slice(0, 10))
+          }
+          if (sessionSchedule) sessionSchedule.queued += admitted.admitted.length
+          log(
+            "info",
+            `[${testCase.key}] verified its record: ${admitted.admitted.length} more case(s) queued for this collection${admitted.skipped.length ? ` (${admitted.skipped.length} not admitted)` : ""}`,
+          )
+        }
+      }
+
       // Assertion failures on arithmetic / business-rule cases → confirmed defects
       if (
         report.status === "failed" &&
@@ -1027,7 +1078,7 @@ export async function runAutonomousTestingSession(
 
       // business oracles on final step observation when relevant
       const lastStep = report.steps[report.steps.length - 1]
-      if (lastStep?.postObservation) {
+      if (lastStep?.postObservation && !agentLimitation) {
         try {
           const oracleBatch = runBusinessOracles({
             observation: lastStep.postObservation,
@@ -1061,8 +1112,10 @@ export async function runAutonomousTestingSession(
         }
       }
 
-      // Per-step defect analysis using observations captured by the graph.
-      for (const step of report.steps) {
+      // Per-step defect analysis using observations captured by the graph. Skipped when the
+      // agent, not the application, is why the case fell short: the screens it then saw are not
+      // evidence of the application's behaviour.
+      for (const step of agentLimitation ? [] : report.steps) {
         if (!step.action) continue
         const preObs = step.preObservation
         const postObs = step.postObservation
@@ -1150,7 +1203,9 @@ export async function runAutonomousTestingSession(
       }
 
       const failedStepIndex = report.steps.findIndex(s => s.status === "failed" || s.status === "environment_error")
-      if (failedStepIndex >= 0 || report.status === "failed") {
+      if (agentLimitation && (failedStepIndex >= 0 || report.status === "failed")) {
+        log("info", `[${testCase.key}] not investigated as a defect: ${unverified.map(outcome => outcome.failure).join(", ")} is the agent's limitation, not the application's`)
+      } else if (failedStepIndex >= 0 || report.status === "failed") {
         const failedStep = failedStepIndex >= 0 ? report.steps[failedStepIndex]! : report.steps[report.steps.length - 1]!
         log("info", `Investigating failure for [${testCase.key}] at step ${failedStep.index}`)
         try {
@@ -1172,6 +1227,159 @@ export async function runAutonomousTestingSession(
       }
     }
 
+    // What became of every record, and what the session may claim. A record counts as verified
+    // only when a case reached its detail from the listing and asserted its name there.
+    if (collectionRun && parsed.collectionTargetCount) {
+      const targetCount = parsed.collectionTargetCount
+      const outcomes = collectionRun.outcomes({ reports: runReports, stoppingReason })
+      const verifiedNow = collectionRun.verifiedRecords({ reports: runReports, stoppingReason })
+      const verifiedEarlier = outcomes.reduce((sum, outcome) => sum + outcome.verifiedEarlier, 0)
+      const totalVerified = verifiedNow.length + verifiedEarlier
+      const failureCounts: Partial<Record<CollectionFailure, number>> = {}
+      for (const outcome of outcomes) {
+        for (const record of outcome.records) {
+          if (record.failure) failureCounts[record.failure] = (failureCounts[record.failure] ?? 0) + 1
+        }
+      }
+      const failures = (Object.entries(failureCounts) as Array<[CollectionFailure, number]>)
+        .sort((a, b) => b[1] - a[1])
+        .map(([reason, count]) => `${reason}: ${count} record(s)`)
+      const examples = outcomes
+        .flatMap(outcome => outcome.records.filter(record => record.failure).slice(0, 2).map(record => `"${record.title.slice(0, 40)}" — ${record.failure}: ${record.evidence[0] ?? ""}`))
+        .slice(0, 8)
+      const fieldsAsserted = outcomes.reduce((sum, outcome) => sum + outcome.records.reduce((count, record) => count + record.fieldsAsserted, 0), 0)
+      const fieldFailures = outcomes.flatMap(outcome =>
+        outcome.records.filter(record => record.failure === "ASSERTION_FAILURE" || record.failure === "DETAIL_MISMATCH"),
+      )
+      const csvPath = join(artifactDir, "verified-records.csv")
+      const rows: VerifiedRecord[] = outcomes.flatMap(outcome =>
+        outcome.records.map(record => ({
+          recordId: `${outcome.collectionKey}#${record.recordKey}`,
+          title: record.title,
+          fields: {
+            collection: outcome.label || outcome.kind,
+            fieldsAsserted: String(record.fieldsAsserted),
+            failure: record.failure ?? "",
+          },
+          sourceUrl: outcome.screen,
+          listingUrl: outcome.screen,
+          verificationStatus:
+            record.status === "detail_verified" || (record.status === "not_selected" && !record.failure)
+              ? "detail_verified"
+              : record.status === "listing_only"
+                ? "listing_only"
+                : "blocked",
+          evidence: [
+            record.status === "detail_verified"
+              ? "verified in this session"
+              : record.status === "not_selected" && !record.failure
+                ? "verified by an earlier session"
+                : (record.failure ?? record.status),
+            ...record.evidence,
+          ],
+        })),
+      )
+      if (rows.length) {
+        writeVerifiedRecordsCsv(csvPath, rows, ["recordId", "title", "collection", "fieldsAsserted", "failure", "sourceUrl", "listingUrl", "verificationStatus", "evidence"])
+      }
+
+      const driverGone = stoppingReason === "driver_lost"
+      // Whether anything was left that a bigger budget could have reached.
+      const unattempted = outcomes.some(outcome => outcome.records.some(record => record.status === "not_selected" && Boolean(record.failure)))
+      const moreToRead = outcomes.some(outcome => outcome.pagination !== "none" || outcome.virtualized)
+      const failedRecords = outcomes.some(outcome => outcome.records.some(record => record.status === "failed"))
+      const allThereIs = totalVerified > 0 && !unattempted && !moreToRead && !failedRecords
+      const status: CollectionProgressReport["status"] =
+        totalVerified >= targetCount || allThereIs
+          ? "COMPLETED"
+          : totalVerified > 0
+            ? "PARTIAL"
+            : collectionSitesFound.length === 0 || outcomes.every(outcome => outcome.identifiable === 0)
+              ? "BLOCKED"
+              : "FAILED"
+      collectionProgress = {
+        targetCount,
+        detailVerified: verifiedNow.length,
+        verifiedEarlier,
+        listingOnly: outcomes.reduce((sum, outcome) => sum + outcome.records.filter(record => record.status === "listing_only").length, 0),
+        uniqueIds: new Set(outcomes.flatMap(outcome => outcome.records.map(record => record.recordKey))).size,
+        status,
+        paginationStrategy: [...new Set(outcomes.map(outcome => outcome.pagination))].join(", ") || undefined,
+        csvPath: rows.length ? csvPath : undefined,
+        checkpointPath: sessionCheckpointPath,
+        failures: [...failures, ...examples],
+        failureCounts,
+        resumeAvailable: false,
+        screensSearched,
+        recordsObserved: outcomes.reduce((sum, outcome) => sum + outcome.recordsObserved, 0),
+        identifiable: outcomes.reduce((sum, outcome) => sum + outcome.identifiable, 0),
+        ambiguous: outcomes.reduce((sum, outcome) => sum + outcome.ambiguous, 0),
+        selected: outcomes.reduce((sum, outcome) => sum + outcome.selected, 0),
+        fieldsAsserted,
+        collections: outcomes,
+      }
+      const detailProgress = allThereIs && totalVerified < targetCount
+        ? `${totalVerified}/${targetCount} — every record the listings show that can be opened was verified; the target is more than there is`
+        : `${totalVerified}/${targetCount}`
+      const why = [...failures, ...examples].join("; ")
+      log(
+        "phase",
+        `Collections: ${verifiedNow.length} verified in this session, ${verifiedEarlier} earlier, of ${targetCount} — ${status}${failures.length ? ` (${failures.join(", ")})` : ""}`,
+      )
+      subgoals = updateSubgoal(subgoals, "inspect-details", {
+        status: totalVerified >= targetCount || allThereIs ? "COMPLETED" : driverGone ? "BLOCKED" : totalVerified > 0 ? "PARTIAL" : "FAILED",
+        progress: detailProgress,
+        progressCurrent: totalVerified,
+        progressTarget: targetCount,
+        evidence: [
+          ...outcomes.flatMap(outcome =>
+            outcome.records.filter(record => record.status === "detail_verified").slice(0, 3).map(record => `${outcome.label || outcome.kind}: ${record.title.slice(0, 60)} — ${record.evidence[0] ?? ""}`),
+          ),
+          ...examples,
+        ].slice(0, 12),
+        blockerReason: totalVerified >= targetCount || allThereIs ? undefined : driverGone ? "the driver was lost before the records could be verified" : why || undefined,
+      })
+      const verifiedWithFields = outcomes.some(outcome => outcome.records.some(record => record.status === "detail_verified" && record.fieldsAsserted > 0))
+      subgoals = updateSubgoal(
+        subgoals,
+        "verify-fields",
+        fieldFailures.length
+          ? {
+              status: "FAILED",
+              progress: `${fieldFailures.length} detail(s) did not show what their listing does`,
+              blockerReason: fieldFailures.slice(0, 4).map(record => `${record.title.slice(0, 40)}: ${record.evidence[0] ?? ""}`).join("; "),
+              evidence: fieldFailures.slice(0, 6).map(record => `${record.failure}: ${record.evidence.join(" | ")}`),
+            }
+          : verifiedWithFields
+            ? { status: "COMPLETED", progress: `${fieldsAsserted} listing value(s) asserted on details and found there`, blockerReason: undefined }
+            : totalVerified > 0
+              ? {
+                  status: "PARTIAL",
+                  progress: "names verified on details; no listing value was found repeated on a detail to assert",
+                  blockerReason: "the details repeat nothing the listings show besides the name",
+                }
+              : {
+                  status: driverGone ? "BLOCKED" : "FAILED",
+                  progress: "0 details verified",
+                  blockerReason: driverGone ? "the driver was lost before the records could be verified" : why || undefined,
+                },
+      )
+      subgoals = updateSubgoal(subgoals, "export-csv", {
+        status: rows.length ? "COMPLETED" : "SKIPPED",
+        progress: `${rows.length} row(s)`,
+        evidence: rows.length ? [csvPath] : [],
+      })
+      subgoals = updateSubgoal(subgoals, "report-completion", {
+        status: driverGone ? "PARTIAL" : "COMPLETED",
+        progress: `${detailProgress} — ${status}`,
+      })
+      if (totalVerified < targetCount && !allThereIs) {
+        if (status === "BLOCKED") stoppingReason = "blocked"
+        else if (!stoppingReason.startsWith("budget_exhausted") && stoppingReason !== "driver_lost") {
+          stoppingReason = "partial_objectives"
+        }
+      }
+    }
     // Admitted cases this session did not finish: a budget stop, or the scheduler's deferral. Kept
     // in the final checkpoint so a later resume knows what is still outstanding.
     {
@@ -1377,9 +1585,11 @@ export async function runAutonomousTestingSession(
           elapsedMs: durationMs,
         },
         defectFingerprints: deduped.unique.map(u => u.fingerprint),
+        collectionRecords: collectionRecordsNow(),
         stoppingReason,
       })
       resumeAvailable = stoppingReason.startsWith("budget_exhausted") || stoppingReason === "driver_lost" || completion.incompleteSubgoals.length > 0
+      if (collectionProgress) collectionProgress.resumeAvailable = resumeAvailable
     } catch (err) {
       log("info", `Final checkpoint note: ${String(err)}`)
     }
@@ -1388,7 +1598,7 @@ export async function runAutonomousTestingSession(
   const summaryParts = [
     `goal=${parsed.raw || "(default explore/workflow/defects)"}`,
     collectionProgress
-      ? `collection=${collectionProgress.detailVerified}/${collectionProgress.targetCount} detail_verified (${collectionProgress.status})`
+      ? `collection=${collectionProgress.detailVerified}${collectionProgress.verifiedEarlier ? `+${collectionProgress.verifiedEarlier} earlier` : ""}/${collectionProgress.targetCount} detail_verified (${collectionProgress.status})`
       : null,
     multiScreenResult ? `multiScreen=${multiScreenResult.screens.length}` : null,
     generatorStats
@@ -1501,4 +1711,3 @@ void scoreCaseForObjective
 
 // Silence unused import in case Observation is only used via types in some builds.
 void (null as unknown as Observation)
-void (null as unknown as VerifiedRecord)

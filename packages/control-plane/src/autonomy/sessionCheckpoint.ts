@@ -45,6 +45,8 @@ export interface AutonomousSessionCheckpoint {
     elapsedMs: number
   }
   defectFingerprints: string[]
+  /** Records whose detail a session verified. A resume keeps them verified and does not repeat them. */
+  collectionRecords?: Array<{ collectionKey: string; recordKey: string; title: string }>
   stoppingReason?: string
 }
 

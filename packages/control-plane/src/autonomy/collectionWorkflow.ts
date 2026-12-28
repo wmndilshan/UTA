@@ -5,6 +5,8 @@ import {
   flatten,
   labelOf,
   queryAll,
+  type Action,
+  type ActionResult,
   type DeviceDriver,
   type ElementQuery,
   type Observation,
@@ -78,6 +80,8 @@ export interface CollectionWorkflowOptions {
   maxLoadMoreIterations?: number
   maxNoProgressAttempts?: number
   maxActionAttempts?: number
+  /** Stop (PARTIAL) once this many driver actions and observations were spent. */
+  maxActions?: number
   identity?: (node: UiNode) => string
   /** Extract and verify only from the fresh detail observation. */
   extractDetail: (detail: Observation, expected: { recordId: string; listing: Observation; item: UiNode }) => VerifiedRecord
@@ -144,6 +148,17 @@ export async function runCollectionWorkflow(options: CollectionWorkflowOptions):
   const maxNoProgress = options.maxNoProgressAttempts ?? 2
   const maxAttempts = options.maxActionAttempts ?? 2
   const strategy = resolveStrategy(options)
+  // Every trip to the driver costs budget; a workflow that cannot finish must stop, not spin.
+  let actionsSpent = 0
+  const act = async (action: Action): Promise<ActionResult> => {
+    actionsSpent++
+    return options.driver.perform(action)
+  }
+  const look = async (): Promise<Observation> => {
+    actionsSpent++
+    return options.driver.observe()
+  }
+  const outOfBudget = (): boolean => options.maxActions !== undefined && actionsSpent >= options.maxActions
   let listingObservations = 0
   let detailVisits = 0
   let recoveryAttempts = 0
@@ -162,22 +177,22 @@ export async function runCollectionWorkflow(options: CollectionWorkflowOptions):
     if (strategy === "load_more" && options.loadMoreQuery) {
       const control = queryAll(observation.root, options.loadMoreQuery).find(node => node.enabled)
       if (!control) return { observation, acted: false, changed: false }
-      const clicked = await options.driver.perform({ type: "tap", target: { snapshotId: observation.snapshotId, elementId: control.id } })
+      const clicked = await act({ type: "tap", target: { snapshotId: observation.snapshotId, elementId: control.id } })
       checkpoint.loadMoreIterations++
       if (!clicked.ok) { recoveryAttempts++; return { observation, acted: true, changed: false } }
     } else if (strategy === "next_page" && options.nextPageQuery) {
       const control = queryAll(observation.root, options.nextPageQuery).find(node => node.enabled)
       if (!control) return { observation, acted: false, changed: false }
-      const clicked = await options.driver.perform({ type: "tap", target: { snapshotId: observation.snapshotId, elementId: control.id } })
+      const clicked = await act({ type: "tap", target: { snapshotId: observation.snapshotId, elementId: control.id } })
       checkpoint.loadMoreIterations++
       if (!clicked.ok) { recoveryAttempts++; return { observation, acted: true, changed: false } }
     } else if (strategy === "infinite_scroll") {
       // Multiple bounded scrolls: virtualized/infinite lists often need more than one wheel tick.
       let scrolledOk = false
       for (let i = 0; i < 3; i++) {
-        const scrolled = await options.driver.perform({ type: "scroll", direction: "down", amount: 0.95 })
+        const scrolled = await act({ type: "scroll", direction: "down", amount: 0.95 })
         if (scrolled.ok) scrolledOk = true
-        await options.driver.perform({ type: "wait", ms: 120 + i * 80 })
+        await act({ type: "wait", ms: 120 + i * 80 })
       }
       checkpoint.loadMoreIterations++
       if (!scrolledOk) { recoveryAttempts++; return { observation, acted: true, changed: false } }
@@ -187,8 +202,8 @@ export async function runCollectionWorkflow(options: CollectionWorkflowOptions):
     let changed = false
     let next = observation
     for (let wait = 0; wait < 8; wait++) {
-      await options.driver.perform({ type: "wait", ms: 150 + wait * 150 })
-      next = await options.driver.observe()
+      await act({ type: "wait", ms: 150 + wait * 150 })
+      next = await look()
       listingObservations++
       const afterIds = visibleItems(next, options.itemQuery).map(identity)
       changed = afterIds.some(id => !beforeIds.has(id)) || afterIds.length > beforeIds.size
@@ -210,10 +225,20 @@ export async function runCollectionWorkflow(options: CollectionWorkflowOptions):
     return { observation }
   }
 
-  await options.driver.perform({ type: "navigate", url: options.listingUrl })
+  // A record that failed in this run is not tried again on the next pass: that only repeats
+  // the same failure once per visible item. A later resume may retry it.
+  const failedIds = new Set<string>()
+  let budgetStop = false
+
+  await act({ type: "navigate", url: options.listingUrl })
 
   while (completed.size < options.targetCount) {
-    let observation = await options.driver.observe()
+    if (outOfBudget()) {
+      failures.push(`action budget of ${options.maxActions} exhausted after ${completed.size} verified record(s)`)
+      budgetStop = true
+      break
+    }
+    let observation = await look()
     listingObservations++
     checkpoint.currentUrl = observation.app.location
     if (observation.app.blocker) {
@@ -224,30 +249,37 @@ export async function runCollectionWorkflow(options: CollectionWorkflowOptions):
 
     const items = visibleItems(observation, options.itemQuery)
     let progressed = false
+    let attempted = 0
     for (const item of items) {
       if (completed.size >= options.targetCount) break
+      if (outOfBudget()) {
+        failures.push(`action budget of ${options.maxActions} exhausted after ${completed.size} verified record(s)`)
+        budgetStop = true
+        break
+      }
       const recordId = identity(item)
-      if (!recordId || completed.has(recordId)) continue
+      if (!recordId || completed.has(recordId) || failedIds.has(recordId)) continue
+      attempted++
       const task = subtask(recordId)
       updateSubtask(recordId, { status: "RUNNING", attempts: task.attempts + 1, error: undefined })
       persist(options.checkpointPath, checkpoint, options.onProgress)
       let detail: Observation | undefined
       let error: string | undefined
       for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-        const fresh = await options.driver.observe()
+        const fresh = await look()
         const revealed = await revealItem(recordId, fresh)
         const revealedObservation = revealed.observation
         const freshItem = revealed.item
         if (!freshItem) { error = `record ${recordId} is no longer visible`; break }
-        const acted = await options.driver.perform({ type: "tap", target: { snapshotId: revealedObservation.snapshotId, elementId: freshItem.id } })
+        const acted = await act({ type: "tap", target: { snapshotId: revealedObservation.snapshotId, elementId: freshItem.id } })
         if (!acted.ok) { error = acted.failure?.message ?? `could not open ${recordId}`; recoveryAttempts++; continue }
-        detail = await options.driver.observe()
+        detail = await look()
         detailVisits++
         if (detail.app.blocker) { error = `blocked while opening ${recordId}: ${detail.app.blocker}`; break }
         try {
           const verified = options.extractDetail(detail, { recordId, listing: revealedObservation, item: freshItem })
           if (verified.recordId !== recordId || verified.verificationStatus !== "detail_verified") {
-            error = `detail identity/status mismatch for ${recordId}`
+            error = `detail of ${recordId} not verified: ${verified.evidence.join("; ")}`
           } else {
             recordsById.set(recordId, verified)
             completed.add(recordId)
@@ -260,17 +292,19 @@ export async function runCollectionWorkflow(options: CollectionWorkflowOptions):
         } catch (caught) {
           error = String(caught instanceof Error ? caught.message : caught)
         }
-        await (options.returnToListing ? options.returnToListing(options.driver) : options.driver.perform({ type: "back" }))
-        observation = await options.driver.observe()
+        actionsSpent++
+        await (options.returnToListing ? options.returnToListing(options.driver) : act({ type: "back" }))
+        observation = await look()
         listingObservations++
         checkpoint.currentUrl = observation.app.location
         break
       }
       if (error) {
         failures.push(error)
+        failedIds.add(recordId)
         updateSubtask(recordId, { status: "FAILED", error })
         // A failed record is not marked complete, so a later checkpoint resume can retry it.
-        if (detail && options.returnToListing === undefined) await options.driver.perform({ type: "navigate", url: options.listingUrl })
+        if (detail && options.returnToListing === undefined) await act({ type: "navigate", url: options.listingUrl })
       }
       persist(options.checkpointPath, checkpoint, options.onProgress)
       if (options.stopAfter && detailVisits >= options.stopAfter) {
@@ -279,7 +313,9 @@ export async function runCollectionWorkflow(options: CollectionWorkflowOptions):
         return { status: completed.size >= options.targetCount ? "COMPLETED" : "PARTIAL", objective: options.objective, records: [...recordsById.values()], checkpoint, listingObservations, detailVisits, loadMoreIterations: checkpoint.loadMoreIterations, noProgressAttempts: noProgress, recoveryAttempts, failures }
       }
     }
-    if (completed.size >= options.targetCount) break
+    if (completed.size >= options.targetCount || budgetStop) break
+    // Nothing left to try on screen: paginating a listing that cannot paginate would loop.
+    if (attempted === 0 && !progressed) break
     if (!progressed) noProgress++
     else noProgress = 0
     if (noProgress > maxNoProgress) {

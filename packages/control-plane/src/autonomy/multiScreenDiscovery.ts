@@ -4,6 +4,7 @@
  */
 
 import {
+  discoverCollections,
   flatten,
   isInteractive,
   labelOf,
@@ -18,6 +19,8 @@ import {
   type FeatureDiscoveryResult,
 } from "@uta/testgen"
 import type { ApplicationKnowledgeModel } from "@uta/core"
+import type { NavHop, ScreenVisit } from "./collectionInventory"
+import { stableQuery } from "../planning/planner"
 
 export interface ScreenDiscoveryEntry {
   signature: string
@@ -57,6 +60,8 @@ export interface MultiScreenDiscoveryResult {
   entities: EntityHypothesis[]
   relationships: RelationshipHypothesis[]
   observations: Observation[]
+  /** Every observation with the navigation that reached it and the scrolls that revealed its lists. */
+  visits: ScreenVisit[]
   unvisitedNavLabels: string[]
   actionsUsed: number
   summary: string
@@ -70,6 +75,8 @@ export interface MultiScreenDiscoveryOptions {
   /** Prefer labels matching these substrings when choosing next nav. */
   preferLabels?: string[]
   onEvent?: (message: string) => void
+  /** Scroll a screen with no collection but a scrollable list, in case it renders a window at a time. */
+  revealLazyLists?: boolean
 }
 
 function screenTitle(obs: Observation): string {
@@ -87,10 +94,63 @@ const ACTION_VERB_BUTTON =
   /\b(save|submit|delete|create|add|buy|pay|confirm|update|remove|send|compute|load|trigger|login|sign[ -]?in)\b/i
 const NAV_TEST_ID = /(^|[_/:.-])(nav|tab|menu|section)([_/:.-]|$)/i
 
+/**
+ * Buttons that are a way around rather than an action, whatever language they are in: a run of
+ * same-kind controls side by side in which one marks itself selected (a tab bar), or a lone
+ * control that carries a selected state. A row of action buttons selects nothing, so it is left alone.
+ */
+function structuralNavIds(obs: Observation): Set<string> {
+  const ids = new Set<string>()
+  for (const parent of flatten(obs.root)) {
+    let run: UiNode[] = []
+    const flush = (): void => {
+      // Side by side: the centres line up vertically while they differ horizontally.
+      const sideBySide = run.length >= 3 && run.some(node => node.selected !== undefined) && run.every(node => node.bounds) && run.slice(1).every((node, i) => {
+        const a = run[i]!.bounds!
+        const b = node.bounds!
+        return Math.abs(b.y + b.height / 2 - (a.y + a.height / 2)) <= a.height * 0.5 && Math.abs(b.x - a.x) >= a.width * 0.5
+      })
+      if (sideBySide) for (const node of run) ids.add(node.id)
+      run = []
+    }
+    for (const child of parent.children) {
+      if ((child.role === "button" || child.role === "link") && child.enabled && child.clickable !== false) {
+        if (run.length && run[0]!.role !== child.role) flush()
+        run.push(child)
+      } else flush()
+    }
+    flush()
+  }
+  for (const node of flatten(obs.root)) if (node.selected !== undefined && (node.role === "button" || node.role === "link")) ids.add(node.id)
+  return ids
+}
+
+/** Everything inside the records of the screen's collections: opened by verified cases, not by discovery. */
+function recordPartIds(obs: Observation): Set<string> {
+  const byId = new Map(flatten(obs.root).map(node => [node.id, node]))
+  const ids = new Set<string>()
+  const take = (node: UiNode): void => {
+    ids.add(node.id)
+    for (const child of node.children) take(child)
+  }
+  for (const collection of discoverCollections(obs.root)) {
+    for (const record of collection.records) {
+      const node = byId.get(record.nodeId)
+      if (node) take(node)
+    }
+  }
+  return ids
+}
+
 function navCandidates(obs: Observation): { node: UiNode; label: string }[] {
   const out: { node: UiNode; label: string }[] = []
   const seen = new Set<string>()
+  const structural = structuralNavIds(obs)
+  // A record's own link opens the record; it is not a way to another screen. Opening records is
+  // what the collection cases do, with verification — discovery would only spend its budget there.
+  const records = recordPartIds(obs)
   for (const node of flatten(obs.root)) {
+    if (records.has(node.id)) continue
     const label = labelOf(node).trim()
     if (!label || label.length > 48) continue
     const key = label.toLowerCase()
@@ -101,7 +161,8 @@ function navCandidates(obs: Observation): { node: UiNode; label: string }[] {
       node.role === "button" &&
       (WEB_NAV_LABEL.test(label) ||
         MOBILE_SECTION_NAV.test(label) ||
-        NAV_TEST_ID.test(id))
+        NAV_TEST_ID.test(id) ||
+        structural.has(node.id))
     if ((!isNavRole && !isNavButton) || !node.enabled) continue
     // Skip destructive / submit / primary action buttons (keep Back out of forward nav)
     if (ACTION_VERB_BUTTON.test(label) && node.role === "button") continue
@@ -194,6 +255,31 @@ function inferRelationships(entities: EntityHypothesis[]): RelationshipHypothesi
 }
 
 /**
+ * Some lists render only the window in view (Flutter ListView) and show no records until the
+ * first scroll. Bounded: a couple of scrolls, stopped as soon as a collection appears or the
+ * screen stops changing. Each observation is kept with the scroll count that produced it.
+ */
+async function revealLazyList(driver: DeviceDriver, observation: Observation, log: (message: string) => void): Promise<Array<{ observation: Observation; scrolls: number }>> {
+  if (discoverCollections(observation.root).length > 0 || !flatten(observation.root).some(node => node.role === "scrollview")) return []
+  const revealed: Array<{ observation: Observation; scrolls: number }> = []
+  let current = observation
+  for (let scrolls = 1; scrolls <= 2; scrolls++) {
+    const scrolled = await driver.perform({ type: "scroll", direction: "down", amount: 0.8 })
+    if (!scrolled.ok) break
+    await driver.perform({ type: "wait", ms: 900 })
+    current = await driver.observe()
+    revealed.push({ observation: current, scrolls })
+    const collections = discoverCollections(current.root)
+    if (collections.length > 0) {
+      log(`scroll ${scrolls} revealed a ${collections[0]!.kind} with ${collections[0]!.records.length} record(s)`)
+      break
+    }
+    if (current.signature === observation.signature && scrolls >= 2) break
+  }
+  return revealed
+}
+
+/**
  * Explore multiple reachable screens via navigation links/tabs and build a
  * source-grounded multi-screen feature / entity model.
  */
@@ -206,13 +292,27 @@ export async function discoverMultiScreenApplication(
   const log = options.onEvent ?? (() => undefined)
 
   const observations: Observation[] = []
+  const visits: ScreenVisit[] = []
   const screens: ScreenDiscoveryEntry[] = []
   const visitedSignatures = new Set<string>()
   const visitedNavLabels = new Set<string>()
+  // The taps that led from the start to the screen being observed, and the route each known
+  // screen was first reached by: a tap that lands on a known screen restores that route.
+  let trail: NavHop[] = []
+  const routeOf = new Map<string, NavHop[]>()
   let actionsUsed = 0
+  const visit = (observation: Observation, scrolls = 0): void => {
+    observations.push(observation)
+    visits.push({ observation, path: [...trail], scrolls })
+    if (!routeOf.has(observation.signature)) routeOf.set(observation.signature, [...trail])
+  }
+  const reveal = async (observation: Observation): Promise<void> => {
+    if (options.revealLazyLists === false) return
+    for (const step of await revealLazyList(options.driver, observation, log)) visit(step.observation, step.scrolls)
+  }
 
   let current = await options.driver.observe()
-  observations.push(current)
+  visit(current)
   visitedSignatures.add(current.signature)
 
   const recordScreen = (obs: Observation, via: string) => {
@@ -234,28 +334,36 @@ export async function discoverMultiScreenApplication(
 
   recordScreen(current, "launch")
   log(`Multi-screen discovery start: ${screenTitle(current)}`)
+  await reveal(current)
 
   while (screens.length < maxScreens && actionsUsed < maxActions) {
     const candidates = prioritize(navCandidates(current), visitedNavLabels, preferLabels)
     const next = candidates.find(c => !visitedNavLabels.has(c.label.toLowerCase()))
     if (!next) {
-      // No forward nav from here — try returning to a hub screen to reach siblings.
+      // No forward nav from here — go back the way we came, then look for siblings.
       const backBtn = flatten(current.root).find(
         n => n.enabled && n.clickable && /^back$/i.test(labelOf(n).trim()),
       )
-      if (!backBtn || actionsUsed >= maxActions) break
-      log(`Return via "${labelOf(backBtn) || "Back"}" to continue exploration`)
-      const backResult = await options.driver.perform({
-        type: "tap",
-        target: { snapshotId: current.snapshotId, elementId: backBtn.id },
-      })
-      actionsUsed++
-      if (!backResult.ok) {
+      if (actionsUsed >= maxActions) break
+      if (backBtn) {
+        log(`Return via "${labelOf(backBtn) || "Back"}" to continue exploration`)
+        const backResult = await options.driver.perform({
+          type: "tap",
+          target: { snapshotId: current.snapshotId, elementId: backBtn.id },
+        })
+        actionsUsed++
+        if (!backResult.ok) {
+          await options.driver.perform({ type: "back" })
+          actionsUsed++
+        }
+      } else if (trail.length > 0) {
+        log("Return with Back to continue exploration")
         await options.driver.perform({ type: "back" })
         actionsUsed++
-      }
+      } else break
       current = await options.driver.observe()
-      observations.push(current)
+      trail = routeOf.get(current.signature) ?? trail.slice(0, -1)
+      visit(current)
       // If still no forward candidates after back, stop.
       if (navCandidates(current).every(c => visitedNavLabels.has(c.label.toLowerCase()))) break
       continue
@@ -263,6 +371,7 @@ export async function discoverMultiScreenApplication(
 
     visitedNavLabels.add(next.label.toLowerCase())
     log(`Navigate via "${next.label}"`)
+    const hop: NavHop = { label: next.label, query: stableQuery(next.node) ?? { role: next.node.role, text: next.label }, screen: current }
     const result = await options.driver.perform({
       type: "tap",
       target: { snapshotId: current.snapshotId, elementId: next.node.id },
@@ -273,13 +382,28 @@ export async function discoverMultiScreenApplication(
       continue
     }
     current = await options.driver.observe()
-    observations.push(current)
+    if (!current.app.foreground && !current.app.blocker) {
+      // The control left the application (another app, an interstitial): come straight back.
+      log(`"${next.label}" left the application (${current.app.location ?? "another app"}); returning`)
+      await options.driver.perform({ type: "back" })
+      actionsUsed++
+      current = await options.driver.observe()
+      visit(current)
+      continue
+    }
     if (visitedSignatures.has(current.signature)) {
+      // Back on a screen already seen: the route there is the one it was first reached by.
+      trail = current.signature === visits[0]!.observation.signature ? [] : [...(routeOf.get(current.signature) ?? trail)]
+      visit(current)
       screens[screens.length - 1]!.navLabels = navCandidates(current).map(c => c.label)
       continue
     }
     visitedSignatures.add(current.signature)
+    // The screen is reached by this tap: its route includes it.
+    trail = [...trail, hop]
+    visit(current)
     recordScreen(current, next.label)
+    await reveal(current)
   }
 
   const discovery = discoverFeatures(observations)
@@ -336,6 +460,7 @@ export async function discoverMultiScreenApplication(
     entities,
     relationships,
     observations,
+    visits,
     unvisitedNavLabels,
     actionsUsed,
     summary,

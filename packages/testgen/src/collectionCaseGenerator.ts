@@ -69,6 +69,11 @@ export interface CollectionCaseOptions {
   includeFilter?: boolean
   /** Tells several collections of one screen apart in case keys. */
   collectionIndex?: number
+  /**
+   * Marks the case keys of this call, so a probe (identity only) and the later re-verification
+   * of the same record with the learned contract never share a key.
+   */
+  caseSuffix?: string
 }
 
 export interface CollectionCaseResult {
@@ -219,20 +224,27 @@ export function generateCollectionCases(options: CollectionCaseOptions): Collect
     plans.push(plan)
   }
   const base = { platforms: [platform], setup: { launch: true }, invariants: [{ kind: "noCrash" as const }], source: "heuristic" }
+  // A record is numbered within its collection, not within the records asked for: a case for one
+  // record alone and a later case for the rest must never share a key.
+  const number = (record: CollectionRecord): number => {
+    const position = collection.records.findIndex(candidate => candidate.nodeId === record.nodeId && candidate.recordKey === record.recordKey)
+    return (position >= 0 ? position : options.records.indexOf(record)) + 1
+  }
 
-  actionable.forEach((record, n) => {
+  actionable.forEach(record => {
     const values = expectedValues(record, options.detailContract)
     const openStep = options.openSteps?.length ?? 0
+    const key = `COL-${slug}-${index + 1}-R${number(record)}${options.caseSuffix ?? ""}`
     push(
       {
         ...base,
-        key: `COL-${slug}-${index + 1}-R${n + 1}`,
+        key,
         title: `Open "${quote(record.title).slice(0, 70)}" from ${where} and verify its detail`,
         tags: ["collection", "detail", "grounded", "observation", "generated"],
         steps: [...(options.openSteps ?? []), openRecordStep(record, collection, where), verifyDetailStep(record, values)],
       },
       {
-        caseKey: `COL-${slug}-${index + 1}-R${n + 1}`,
+        caseKey: key,
         kind: "record-detail",
         collectionKey: collectionKey(collection, index),
         records: [{ recordKey: record.recordKey, title: record.title, expectedValues: values }],

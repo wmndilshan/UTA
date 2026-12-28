@@ -370,16 +370,32 @@ function headingAbove(node: UiNode, root: UiNode, index: TreeIndex): string | un
     .reverse()[0]
 }
 
-/** Load-more and next-page controls outside the records, by wording or by arrow glyph. */
-function detectPagination(root: UiNode, exclude: Set<string>): CollectionPagination {
+/** Load-more and next-page controls on screen, by wording or by arrow glyph. */
+function paginationControls(root: UiNode): UiNode[] {
   const controls = flatten(root).filter(
-    node => !exclude.has(node.id) && node.enabled && (node.role === "button" || node.role === "link") && !isWeakIdentityValue(primaryLabel(node)),
+    node => node.enabled && (node.role === "button" || node.role === "link") && !isWeakIdentityValue(primaryLabel(node)),
   )
-  const loadMore = controls.find(node => /load\s*more|show\s*more|see\s*more|view\s*more/i.test(primaryLabel(node)))
-  if (loadMore) return { kind: "load_more", nodeId: loadMore.id, evidence: `control "${primaryLabel(loadMore)}"` }
-  const next = controls.find(node => /^(next|older|forward)( page| results)?$/i.test(primaryLabel(node)) || /^[›»→⟩▷>]{1,2}$/.test(primaryLabel(node)))
-  if (next) return { kind: "next_page", nodeId: next.id, evidence: `control "${primaryLabel(next)}"` }
-  return { kind: "none", evidence: "no pagination control on screen" }
+  const loadMore = controls.filter(node => /load\s*more|show\s*more|see\s*more|view\s*more/i.test(primaryLabel(node)))
+  if (loadMore.length) return loadMore
+  return controls.filter(node => /^(next|older|forward)( page| results)?$/i.test(primaryLabel(node)) || /^[›»→⟩▷>]{1,2}$/.test(primaryLabel(node)))
+}
+
+const isLoadMoreLabel = (label: string): boolean => /load\s*more|show\s*more|see\s*more|view\s*more/i.test(label)
+
+function detectPagination(root: UiNode, exclude: Set<string>): CollectionPagination {
+  const control = paginationControls(root).find(node => !exclude.has(node.id))
+  if (!control) return { kind: "none", evidence: "no pagination control on screen" }
+  const kind: CollectionPagination["kind"] = isLoadMoreLabel(primaryLabel(control)) ? "load_more" : "next_page"
+  return { kind, nodeId: control.id, evidence: `control "${primaryLabel(control)}"` }
+}
+
+/**
+ * Whether a container is a paging control rather than a record: it is (or holds) a load-more or
+ * next control and shows nothing else. A record that offers "View more" among its other values
+ * is a record whose way in happens to be worded like paging.
+ */
+function pagesOnly(node: UiNode, pagers: Set<string>, index: TreeIndex): boolean {
+  return pagers.size > 0 && flatten(node).some(part => pagers.has(part.id)) && richness(scanRecord(node, index)) < 2
 }
 
 function detectFilters(root: UiNode, index: TreeIndex): CollectionFilter[] {
@@ -392,7 +408,14 @@ function claimRecords(claimed: Set<string>, root: UiNode, records: CollectionRec
   for (const record of records) for (const part of flatten(nodeById(root, record.nodeId))) claimed.add(part.id)
 }
 
-function tableCollection(table: UiNode, root: UiNode, index: TreeIndex, ordinal: number, tableNames: string[]): UiCollection | undefined {
+function tableCollection(
+  table: UiNode,
+  root: UiNode,
+  index: TreeIndex,
+  ordinal: number,
+  tableNames: string[],
+  pagers: Set<string>,
+): UiCollection | undefined {
   const rows: UiNode[] = []
   const collect = (within: UiNode): void => {
     for (const child of within.children) {
@@ -404,7 +427,10 @@ function tableCollection(table: UiNode, root: UiNode, index: TreeIndex, ordinal:
   const headerRow = rows.find(row => row.children.some(child => child.role === "columnheader"))
   const headerNodes = headerRow ? headerRow.children.filter(child => child.role === "columnheader") : []
   const headers = headerNodes.map(header => normalizeText(labelOf(header)))
-  const body = rows.filter(row => row !== headerRow && !isPlaceholderValue(textSegments(row).join(" ")))
+  // A row that is only a "Load more" control pages the table; it is not a record.
+  const body = rows.filter(
+    row => row !== headerRow && !isPlaceholderValue(textSegments(row).join(" ")) && !pagesOnly(row, pagers, index),
+  )
   if (body.length === 0) return undefined
   const scans = body.map(row => scanRecord(row, index))
   const fields = body.map(row =>
@@ -492,14 +518,17 @@ function siblingGroups(parent: UiNode): UiNode[][] {
   return groups.filter(group => group.length >= 2)
 }
 
-function groupCollection(parent: UiNode, group: UiNode[], root: UiNode, index: TreeIndex): UiCollection | undefined {
+function groupCollection(parent: UiNode, group: UiNode[], root: UiNode, index: TreeIndex, pagers: Set<string>): UiCollection | undefined {
   if (group.some(node => NEVER_CONTAINER_ROLES.has(node.role))) return undefined
   if (withinNavigation(parent, index) || group.some(node => withinNavigation(node, index))) return undefined
   const layout = layoutOf(group)
   const middle = median(group.map(node => node.bounds?.height ?? 0))
   // Side by side and short is a row of tabs or filter chips; tabs also mark one of their own selected.
   if (layout === "horizontal" && (middle < MIN_CAROUSEL_HEIGHT || group.some(node => node.selected === true))) return undefined
-  const scans = group.map(node => scanRecord(node, index))
+  // A "Load more" that sits among the records is the list's paging control, not a record.
+  const kept = group.filter(node => !pagesOnly(node, pagers, index))
+  if (kept.length < 2) return undefined
+  const scans = kept.map(node => scanRecord(node, index))
   const canOpen = scans.some(scan => isInteractiveContainer(scan.node) || scan.controls.length > 0)
   // A record shows several values and can be opened, or shows enough to be worth reading alone.
   // Side by side that is not enough: tabs and chips also stack two lines and take a tap.
@@ -522,31 +551,44 @@ function groupCollection(parent: UiNode, group: UiNode[], root: UiNode, index: T
   // With no way in anywhere there is nothing to open; a pair of tiles or a stack of labelled
   // facts on a detail page is not a collection of records.
   if (!canOpen && (scans.length < 3 || scans.some(scan => richness(scan) < 3))) return undefined
-  // Members that show nothing (a spacer that shares the role) are not records.
-  const members = scans.filter(scan => isRecordSized(scan) && richness(scan) >= 1)
+  // Members that show nothing (a spacer that shares the role) are not records. Among rich
+  // records, one that shows a bare label is something else (a control worded in another tongue).
+  const showing = scans.filter(scan => isRecordSized(scan) && richness(scan) >= 1)
+  const typical = median(showing.map(richness))
+  const members = showing.filter(scan => richness(scan) >= (typical >= 4 ? Math.floor(typical / 2) : 1))
   const records = buildRecords(members, members.map(() => []))
   const name = normalizeText(parent.name)
   const sameRole = flatten(root).filter(node => node.role === parent.role)
   const scope: ElementQuery = name && sameRole.filter(node => normalizeText(node.name) === name).length === 1
     ? { role: parent.role, name }
     : { role: parent.role, index: Math.max(0, sameRole.indexOf(parent)) }
-  const kind: CollectionKind = middle >= MIN_CARD_HEIGHT || group.some(node => node.role === "article" || node.children.some(child => child.role === "img"))
+  // A test id or resource id every record shares names the kind of record on a fresh observation.
+  const shared = (attribute: "testId" | "resourceId"): string | undefined => {
+    const value = members[0]!.node[attribute]
+    return value && members.every(scan => scan.node[attribute] === value) ? value : undefined
+  }
+  const recordQuery: ElementQuery = {
+    ...(shared("testId") ? { testId: shared("testId") } : shared("resourceId") ? { resourceId: shared("resourceId") } : { role: members[0]!.node.role }),
+    within: scope,
+  }
+  const kind: CollectionKind = middle >= MIN_CARD_HEIGHT || kept.some(node => node.role === "article" || node.children.some(child => child.role === "img"))
     ? "cards"
     : "list"
   return {
     kind,
     containerId: parent.id,
     containerRole: parent.role,
-    label: name || headingAbove(group[0]!, root, index) || "",
+    label: name || headingAbove(kept[0]!, root, index) || "",
     columns: [],
     records,
-    recordQuery: { role: group[0]!.role, within: scope },
+    recordQuery,
     virtualized: parent.role === "scrollview",
-    pagination: detectPagination(root, new Set(group.flatMap(node => flatten(node).map(part => part.id)))),
+    pagination: detectPagination(root, new Set(kept.flatMap(node => flatten(node).map(part => part.id)))),
     filters: detectFilters(root, index),
     confidence: !canOpen ? 0.5 : kind === "cards" ? 0.8 : 0.75,
     evidence: [
-      `${group.length} repeated ${group[0]!.role} siblings laid out ${layout} under a ${parent.role}`,
+      `${kept.length} repeated ${kept[0]!.role} siblings laid out ${layout} under a ${parent.role}`,
+      ...(group.length > kept.length ? [`${group.length - kept.length} sibling(s) left out: a paging control, not a record`] : []),
       ...records.slice(0, 4).map(record => `${record.identity}: ${record.title.slice(0, 60)}`),
     ],
   }
@@ -562,10 +604,11 @@ export function discoverCollections(root: UiNode): UiCollection[] {
   const out: UiCollection[] = []
   const claimed = new Set<string>()
   const tableNames = flat.filter(node => TABLE_ROLES.has(node.role) && node.name).map(node => normalizeText(node.name))
+  const pagers = new Set(paginationControls(root).map(node => node.id))
   let ordinal = 0
   for (const node of flat) {
     if (!TABLE_ROLES.has(node.role)) continue
-    const collection = tableCollection(node, root, index, ordinal++, tableNames)
+    const collection = tableCollection(node, root, index, ordinal++, tableNames, pagers)
     if (!collection) continue
     out.push(collection)
     claimRecords(claimed, root, collection.records)
@@ -574,7 +617,7 @@ export function discoverCollections(root: UiNode): UiCollection[] {
     if (TABLE_ROLES.has(parent.role)) continue
     for (const group of siblingGroups(parent)) {
       if (group.some(node => claimed.has(node.id))) continue
-      const collection = groupCollection(parent, group, root, index)
+      const collection = groupCollection(parent, group, root, index, pagers)
       if (!collection) continue
       out.push(collection)
       claimRecords(claimed, root, collection.records)

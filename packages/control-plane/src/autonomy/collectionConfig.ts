@@ -1,12 +1,16 @@
 /**
  * Observation-driven collection workflow configuration.
  * Never fabricates selectors — only proposes queries backed by observed UI evidence.
+ *
+ * The reading itself lives in core (`discoverCollections`): this adapts it to the shape the
+ * list/detail workflow takes, and refuses to proceed when records cannot be told apart.
  */
 
 import {
-  flatten,
-  labelOf,
-  queryAll,
+  detailShowsRecord,
+  discoverCollections,
+  textSegments,
+  type CollectionRecord,
   type ElementQuery,
   type Observation,
   type UiNode,
@@ -44,176 +48,25 @@ export interface CollectionConfigFailure {
 
 export type CollectionConfigResult = BuiltCollectionConfig | CollectionConfigFailure
 
-function nodeText(node: UiNode): string {
-  return (node.name ?? node.text ?? node.value ?? "").replace(/\s+/g, " ").trim()
+/** What tells one record container from another when all we have is the node. */
+const longestText = (node: UiNode): string => textSegments(node).reduce((best, piece) => (piece.length > best.length ? piece : best), "")
+
+function nodeById(root: UiNode, id: string): UiNode | undefined {
+  const found = (function walk(node: UiNode): UiNode | undefined {
+    if (node.id === id) return node
+    for (const child of node.children) {
+      const hit = walk(child)
+      if (hit) return hit
+    }
+    return undefined
+  })(root)
+  return found
 }
 
-function scoreItemCandidate(nodes: UiNode[]): { query: ElementQuery; sample: UiNode[]; evidence: string[] } | undefined {
-  const flat = nodes
-  // Prefer shared testId across multiple cards.
-  const byTestId = new Map<string, UiNode[]>()
-  for (const node of flat) {
-    if (!node.testId || !node.enabled) continue
-    const list = byTestId.get(node.testId) ?? []
-    list.push(node)
-    byTestId.set(node.testId, list)
-  }
-  let bestTestId: { id: string; nodes: UiNode[] } | undefined
-  for (const [id, group] of byTestId) {
-    if (group.length < 2) continue
-    if (!bestTestId || group.length > bestTestId.nodes.length) bestTestId = { id, nodes: group }
-  }
-  if (bestTestId) {
-    return {
-      query: { testId: bestTestId.id },
-      sample: bestTestId.nodes.slice(0, 5),
-      evidence: [`${bestTestId.nodes.length} nodes share testId="${bestTestId.id}"`],
-    }
-  }
-
-  // Repeated role=button/link/article/listitem with similar naming.
-  const interactive = flat.filter(
-    n =>
-      n.enabled &&
-      (n.role === "button" || n.role === "link" || n.role === "listitem" || n.role === "article" || n.clickable),
-  )
-  const byRole = new Map<string, UiNode[]>()
-  for (const node of interactive) {
-    const key = node.role
-    const list = byRole.get(key) ?? []
-    list.push(node)
-    byRole.set(key, list)
-  }
-  let bestRole: { role: string; nodes: UiNode[] } | undefined
-  for (const [role, group] of byRole) {
-    if (group.length < 3) continue
-    // Prefer groups that look like records (dataset-ish labels / hrefs / test ids on children).
-    const recordish = group.filter(
-      n =>
-        Boolean(n.href) ||
-        /record|item|offer|card|product|row/i.test(nodeText(n) + (n.testId ?? "")) ||
-        n.children.some(c => /record|merchant|price|title/i.test(nodeText(c) + (c.testId ?? ""))),
-    )
-    const scored = recordish.length >= 2 ? recordish : group
-    if (!bestRole || scored.length > bestRole.nodes.length) bestRole = { role, nodes: scored }
-  }
-  if (bestRole && bestRole.nodes.length >= 3) {
-    return {
-      query: { role: bestRole.role },
-      sample: bestRole.nodes.slice(0, 5),
-      evidence: [`${bestRole.nodes.length} repeated role="${bestRole.role}" candidates`],
-    }
-  }
-  return undefined
-}
-
-function findPagination(root: UiNode): {
-  loadMore?: ElementQuery
-  nextPage?: ElementQuery
-  strategy: PaginationStrategyKind
-  evidence: string[]
-} {
-  const evidence: string[] = []
-  const flat = flatten(root)
-  const loadMoreNode = flat.find(
-    n =>
-      n.enabled &&
-      (n.role === "button" || n.role === "link") &&
-      /load\s*more|show\s*more|see\s*more/i.test(labelOf(n) + " " + (n.testId ?? "")),
-  )
-  const nextNode = flat.find(
-    n =>
-      n.enabled &&
-      (n.role === "button" || n.role === "link") &&
-      (/^next(\s+page)?$/i.test(labelOf(n)) || /next[-_]?page/i.test(n.testId ?? "")),
-  )
-  const sentinel = flat.find(
-    n => /infinite|scroll[-_]?sentinel|load[-_]?sentinel/i.test((n.testId ?? "") + " " + labelOf(n)),
-  )
-
-  if (loadMoreNode) {
-    const q: ElementQuery = loadMoreNode.testId
-      ? { testId: loadMoreNode.testId }
-      : { role: loadMoreNode.role, name: labelOf(loadMoreNode) || undefined }
-    evidence.push(`Load More control: ${labelOf(loadMoreNode) || loadMoreNode.testId}`)
-    return { loadMore: q, nextPage: nextNode ? { role: nextNode.role, name: labelOf(nextNode) || undefined } : undefined, strategy: "load_more", evidence }
-  }
-  if (nextNode) {
-    const q: ElementQuery = nextNode.testId
-      ? { testId: nextNode.testId }
-      : { role: nextNode.role, name: labelOf(nextNode) || undefined }
-    evidence.push(`Next page control: ${labelOf(nextNode) || nextNode.testId}`)
-    return { nextPage: q, strategy: "next_page", evidence }
-  }
-  if (sentinel) {
-    evidence.push(`Infinite-scroll sentinel: ${sentinel.testId ?? labelOf(sentinel)}`)
-    return { strategy: "infinite_scroll", evidence }
-  }
-  evidence.push("No pagination control observed; will only process currently visible items")
-  return { strategy: "none", evidence }
-}
-
-function identityFor(node: UiNode): string {
-  if (node.testId && /record|item|offer|card|product/i.test(node.testId) && nodeText(node)) {
-    // Prefer data-bound ids when present in label/text.
-    const fromLabel = nodeText(node).match(/\b(record-\d+|offer-\d+|item-\d+)\b/i)
-    if (fromLabel) return fromLabel[1]!
-  }
-  const fromText = nodeText(node).match(/\b(record-\d+|offer-\d+|item-\d+)\b/i)
-  if (fromText) return fromText[1]!
-  if (node.href) {
-    try {
-      const u = new URL(node.href, "http://local.invalid")
-      const id = u.searchParams.get("id")
-      if (id) return id.startsWith("record-") || id.includes("-") ? id : `record-${id}`
-    } catch {
-      /* ignore */
-    }
-  }
-  return node.testId ?? node.resourceId ?? node.href ?? `${node.role}:${nodeText(node)}`
-}
-
-function defaultExtractDetail(
-  detail: Observation,
-  expected: { recordId: string; listing: Observation; item: UiNode },
-): VerifiedRecord {
-  const flat = flatten(detail.root)
-  const idNode = flat.find(n => n.testId === "record-id") || flat.find(n => /\brecord-\d+\b/i.test(nodeText(n)))
-  const foundId =
-    (idNode && (nodeText(idNode).match(/\b(record-\d+|offer-\d+|item-\d+)\b/i)?.[1] || nodeText(idNode))) ||
-    detail.app.location?.match(/[?&]id=([^&]+)/)?.[1]
-  const title =
-    flat.find(n => n.role === "heading")?.name ||
-    flat.find(n => n.role === "heading")?.text ||
-    nodeText(expected.item) ||
-    expected.recordId
-  const fields: Record<string, string | number | boolean | null> = {}
-  for (const node of flat) {
-    if (node.testId && node.testId !== "record-id" && nodeText(node)) {
-      fields[node.testId] = nodeText(node)
-    }
-  }
-  const ok = foundId === expected.recordId || detail.app.location?.includes(expected.recordId)
-  if (!ok) {
-    return {
-      recordId: foundId || expected.recordId,
-      title,
-      fields,
-      sourceUrl: detail.app.location ?? "",
-      listingUrl: expected.listing.app.location,
-      verificationStatus: "partial",
-      evidence: [`expected ${expected.recordId}, detail showed ${foundId ?? "unknown"}`],
-    }
-  }
-  return {
-    recordId: expected.recordId,
-    title,
-    fields,
-    sourceUrl: detail.app.location ?? "",
-    listingUrl: expected.listing.app.location,
-    verificationStatus: "detail_verified",
-    evidence: [`detail verified for ${expected.recordId}`, detail.app.location ?? ""].filter(Boolean),
-  }
+function controlQuery(node: UiNode | undefined): ElementQuery | undefined {
+  if (!node) return undefined
+  const label = textSegments(node)[0]
+  return node.testId ? { testId: node.testId } : { role: node.role, ...(label ? { name: label } : {}) }
 }
 
 /**
@@ -230,58 +83,99 @@ export function buildCollectionConfigFromObservation(
     identityEvidence: [],
     warnings: [],
   }
-
-  const item = scoreItemCandidate(flatten(observation.root))
-  if (!item) {
+  const collections = discoverCollections(observation.root)
+  const collection = collections.find(candidate => candidate.records.some(record => record.open)) ?? collections[0]
+  if (!collection) {
     return {
       ok: false,
-      reason: "Could not identify a repeated record container from the current observation",
+      reason: "Could not identify a collection of records on the current observation",
       needsHumanClarification: true,
-      evidence: { ...evidence, warnings: ["No shared testId group (≥2) or repeated interactive role group (≥3) found"] },
+      evidence: { ...evidence, warnings: ["no table, list or group of cards with several values per record was found"] },
     }
   }
-  evidence.itemEvidence = item.evidence
-
-  // Validate identity uniqueness on sample.
-  const ids = item.sample.map(identityFor)
-  const unique = new Set(ids)
-  if (unique.size < Math.min(2, item.sample.length)) {
-    evidence.warnings.push("Identity collision on sample; identities may be unstable")
-  }
+  const identifiable = collection.records.filter(record => record.ambiguity === "none")
+  evidence.itemEvidence = collection.evidence
   evidence.identityEvidence.push(
-    `Sample identities: ${ids.slice(0, 5).join(", ")}`,
-    unique.size === ids.length ? "Sample identities are unique" : "Some sample identities collide",
+    `${identifiable.length} of ${collection.records.length} record(s) are told apart by ${[...new Set(identifiable.map(record => record.identity))].join(", ") || "nothing observed"}`,
+    ...identifiable.slice(0, 5).map(record => record.title.slice(0, 80)),
   )
-
-  const pagination = findPagination(observation.root)
-  evidence.paginationEvidence = pagination.evidence
-
-  // Sanity: query must match ≥2 visible items now.
-  const matched = queryAll(observation.root, item.query).filter(n => n.enabled)
-  if (matched.length < 2) {
+  if (identifiable.length < Math.min(2, collection.records.length)) {
+    const why = collection.records.some(record => record.ambiguity === "identical_records")
+      ? "the records show exactly the same text"
+      : "their names are shared with other records and no other value tells them apart"
     return {
       ok: false,
-      reason: `Derived itemQuery matched only ${matched.length} enabled node(s)`,
+      reason: `The records of this ${collection.kind} cannot be told apart: ${why}`,
       needsHumanClarification: true,
       evidence,
     }
   }
 
+  const pagination = collection.pagination
+  evidence.paginationEvidence = [pagination.evidence]
+  const strategy: PaginationStrategyKind = pagination.kind === "none" ? "none" : pagination.kind === "load_more" ? "load_more" : "next_page"
+  const containerOf = (record: CollectionRecord): UiNode | undefined => nodeById(observation.root, record.nodeId)
+  const testIds = identifiable.map(record => containerOf(record)?.testId)
+  // A test id identifies a record only when no other record carries it.
+  const uniqueTestIds = new Set(testIds.filter((id, _, all): id is string => Boolean(id) && all.filter(other => other === id).length === 1))
+  const records = new Map(identifiable.map(record => [record.nodeId, record]))
+
+  // A record is recognised again by a test id of its own, else by the longest text it shows.
+  const identity = (node: UiNode): string => (node.testId && uniqueTestIds.has(node.testId) ? node.testId : longestText(node))
+
+  const extractDetail = (detail: Observation, expected: { recordId: string; listing: Observation; item: UiNode }): VerifiedRecord => {
+    const record = records.get(expected.item.id)
+    const title = record?.title || longestText(expected.item)
+    const leftListing = !(detail.app.location === expected.listing.app.location && detail.signature === expected.listing.signature)
+    const shown = detailShowsRecord(detail.root, { ...emptyRecord(), title })
+    const fields: Record<string, string> = {}
+    for (const field of record?.fields ?? []) if (field.label && field.value) fields[field.label] = field.value
+    const destination = detail.app.location ?? ""
+    if (!leftListing || !shown.shown || !shown.outsideCollection) {
+      return {
+        recordId: expected.recordId,
+        title,
+        fields,
+        sourceUrl: destination,
+        listingUrl: expected.listing.app.location,
+        verificationStatus: "partial",
+        evidence: [
+          !leftListing ? "the screen is still the listing" : !shown.shown ? `the detail does not show "${title}"` : `"${title}" appears only within a listing of records`,
+          destination,
+        ],
+      }
+    }
+    return {
+      recordId: expected.recordId,
+      title,
+      fields,
+      sourceUrl: destination,
+      listingUrl: expected.listing.app.location,
+      verificationStatus: "detail_verified",
+      evidence: [`detail shows "${title}" as ${shown.where}`, destination].filter(Boolean),
+    }
+  }
+
   const rationale = [
-    `itemQuery from evidence: ${JSON.stringify(item.query)} (${matched.length} matches)`,
-    `pagination: ${pagination.strategy}`,
+    `${collection.kind}${collection.label ? ` "${collection.label}"` : ""}: ${collection.evidence[0] ?? ""}`,
+    `itemQuery from evidence: ${JSON.stringify(collection.recordQuery)}`,
+    `pagination: ${strategy}`,
     `targetCount: ${options.targetCount}`,
   ].join("; ")
 
   return {
     ok: true,
-    itemQuery: item.query,
-    loadMoreQuery: pagination.loadMore,
-    nextPageQuery: pagination.nextPage,
-    paginationStrategy: pagination.strategy,
-    identity: identityFor,
-    extractDetail: defaultExtractDetail,
+    itemQuery: collection.recordQuery,
+    loadMoreQuery: pagination.kind === "load_more" ? controlQuery(nodeById(observation.root, pagination.nodeId ?? "")) : undefined,
+    nextPageQuery: pagination.kind === "next_page" ? controlQuery(nodeById(observation.root, pagination.nodeId ?? "")) : undefined,
+    paginationStrategy: strategy,
+    identity,
+    extractDetail,
     evidence,
     rationale,
   }
+}
+
+function emptyRecord(): CollectionRecord {
+  return { nodeId: "", role: "", recordKey: "", identity: "none", title: "", segments: [], fields: [], actions: [], ambiguity: "none", confidence: 0 }
 }

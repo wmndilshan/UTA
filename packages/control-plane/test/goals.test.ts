@@ -10,6 +10,26 @@ describe("goals", () => {
     expect(parsed.subgoals.some(s => s.id === "inspect-details")).toBe(true)
   })
 
+  it("recognises collection objectives that name the records after the verb or as a collection", () => {
+    for (const objective of [
+      "Explore the admin dashboard. Discover offers, merchants, banners and review records. Open identifiable records and verify their details. Test available read-only search and filtering workflows.",
+      "Explore the application, identify available offer collections, open offers, verify their details, and test available read-only filters and navigation.",
+    ]) {
+      const parsed = parseObjective(objective)
+      expect(parsed.kinds).toContain("inspect_collection")
+      expect(parsed.kinds).toContain("explore")
+      // Exploring or testing workflows alongside records is not a collection-only objective.
+      expect(parsed.prefersCollectionOnly).toBe(false)
+      expect(parsed.subgoals.some(s => s.id === "inspect-details")).toBe(true)
+    }
+  })
+
+  it("does not read a plain workflow objective as a collection objective", () => {
+    const parsed = parseObjective("Test the checkout workflow and find defects")
+    expect(parsed.kinds).not.toContain("inspect_collection")
+    expect(parsed.kinds).toContain("test_workflow")
+  })
+
   it("defaults to explore/workflow/defects when objective empty", () => {
     const parsed = parseObjective()
     expect(parsed.kinds).toEqual(["explore", "test_workflow", "find_defects"])

@@ -37,6 +37,28 @@ describe("collection case generation", () => {
     expect(result.cases.every(item => item.source === "collection")).toBe(true)
   })
 
+  it("numbers records by their place in the collection, so a probe and a follow-up never share a key", () => {
+    const [collection] = discoverCollections(listing())
+    const probe = generateCollectionCases({
+      platform: "web",
+      collection: collection!,
+      records: [collection!.records[1]!],
+      openSteps: [openOffers],
+      includeMultiRecord: false,
+      caseSuffix: "-PROBE",
+    })
+    const followUp = generateCollectionCases({
+      platform: "web",
+      collection: collection!,
+      records: collection!.records,
+      openSteps: [openOffers],
+      includeMultiRecord: false,
+    })
+    expect(probe.cases.map(item => item.testCase.key)).toEqual(["COL-OFFER-LIST-1-R2-PROBE"])
+    expect(followUp.cases.map(item => item.testCase.key)).toEqual(["COL-OFFER-LIST-1-R1", "COL-OFFER-LIST-1-R2"])
+    expect(new Set([...probe.cases, ...followUp.cases].map(item => item.testCase.key)).size).toBe(3)
+  })
+
   it("opens the record through the control inside its own row and asserts the record's title on the detail", () => {
     const [collection] = discoverCollections(listing())
     const result = generateCollectionCases({ platform: "web", collection: collection!, records: collection!.records, openSteps: [openOffers] })

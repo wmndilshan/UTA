@@ -31,15 +31,16 @@ export interface CaseQualityGateOptions {
   allowDestructive?: boolean
   disposableEnv?: boolean
   /**
-   * The screen a case's targets were read from, when it is not `observation`. A record in a
-   * table two navigations away is grounded there, not on the start screen.
+   * The screen(s) a case's targets were read from, when they are not `observation`. A record in
+   * a table two navigations away is grounded there, not on the start screen; a case that
+   * navigates to it is grounded on the screens it passes through and on the listing itself.
    */
-  grounding?: Observation
+  grounding?: Observation | Observation[]
 }
 
 export interface AdmitOptions extends CaseQualityGateOptions {
-  /** Grounding screen per case; cases it does not name use `observation`. */
-  groundingFor?: (tc: TestCase) => Observation | undefined
+  /** Grounding screen(s) per case; cases it does not name use `observation`. */
+  groundingFor?: (tc: TestCase) => Observation | Observation[] | undefined
 }
 
 function caseNeedsAuth(tc: TestCase): boolean {
@@ -88,8 +89,9 @@ function hasEditableForms(obs?: Observation, knowledge?: ApplicationKnowledgeMod
   return flatten(obs.root).some(n => n.role === "textbox" || n.role === "searchbox" || n.role === "spinbutton")
 }
 
-function resolveStepTargets(tc: TestCase, obs?: Observation): { ok: boolean; missing: string[] } {
-  if (!obs) return { ok: true, missing: [] }
+function resolveStepTargets(tc: TestCase, grounding?: Observation | Observation[]): { ok: boolean; missing: string[] } {
+  const observations = grounding ? (Array.isArray(grounding) ? grounding : [grounding]) : []
+  if (observations.length === 0) return { ok: true, missing: [] }
   const missing: string[] = []
   let targeted = 0
   for (const step of tc.steps) {
@@ -99,8 +101,9 @@ function resolveStepTargets(tc: TestCase, obs?: Observation): { ok: boolean; mis
     const q = action.target as { testId?: string; resourceId?: string; role?: string; name?: string; text?: string; hasText?: unknown }
     if (!q.testId && !q.resourceId && !q.role && !q.name && !q.text && !q.hasText) continue
     targeted++
-    const resolved = resolveQuery(obs.root, q as never)
-    if (!resolved.ok) {
+    // Each target must be grounded on one of the screens the case was built from.
+    const resolved = observations.some(obs => resolveQuery(obs.root, q as never).ok)
+    if (!resolved) {
       missing.push(step.action || JSON.stringify(q))
     }
   }
