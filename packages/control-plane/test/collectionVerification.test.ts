@@ -94,6 +94,23 @@ describe("detail contract learning", () => {
   })
 })
 
+describe("collection sites", () => {
+  it("tells screens of a single-activity app apart by their route and gives each site its own ordinal", () => {
+    const page = (prefix: string) => tableObservation("", offers(2, prefix))
+    const home = page("Home")
+    const explore = page("Explore")
+    // Same location and same unlabelled table shape on both screens; only the route differs.
+    const exploreWithRoute = { ...explore, app: home.app }
+    const sites = collectionSites([
+      { observation: home, path: [], scrolls: 1 },
+      { observation: exploreWithRoute, path: [{ label: "Explore", query: { role: "tab", name: "Explore" }, screen: home }], scrolls: 1 },
+    ])
+    expect(sites).toHaveLength(2)
+    expect(new Set(sites.map(site => site.collectionKey)).size).toBe(2)
+    expect(sites.map(site => site.collectionIndex).sort()).toEqual([0, 1])
+  })
+})
+
 describe("target allocation across collections", () => {
   it("spreads the target so a small collection's unused share goes to the others", () => {
     const sites = collectionSites([

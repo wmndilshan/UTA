@@ -81,12 +81,16 @@ export function collectionSites(visits: ScreenVisit[]): CollectionSite[] {
       else sites.push(site)
     })
   }
-  // The most promising first: records that can actually be opened, then the richest.
-  return sites.sort(
-    (a, b) =>
-      actionableRecords(b.collection).length - actionableRecords(a.collection).length ||
-      b.collection.records.length - a.collection.records.length,
-  )
+  // The most promising first: records that can actually be opened, then the richest. Each site
+  // gets an ordinal of its own for case keys: screens of a single-activity app share the same
+  // collection label and layout, and their cases must never collide in reports or checkpoints.
+  return sites
+    .sort(
+      (a, b) =>
+        actionableRecords(b.collection).length - actionableRecords(a.collection).length ||
+        b.collection.records.length - a.collection.records.length,
+    )
+    .map((site, ordinal) => ({ ...site, collectionIndex: ordinal }))
 }
 
 /** A case, what it was built to do, and the screen its targets were read from. */
