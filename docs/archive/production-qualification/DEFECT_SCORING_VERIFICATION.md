@@ -3,7 +3,7 @@
 ## The scorer is preserved and is the only scoring implementation
 
 - `packages/adapter-web/test/defectScorer.ts` is the shared scorer named by the Phase 19
-  directive. It is preserved in place and `eval/phase19/harness/score.ts` imports it directly
+  directive. It is preserved in place and `eval/defect-benchmark/harness/score.ts` imports it directly
   (`scoreDefectDetection`, `formatPredictionReports`, `formatPercent`). There is no second
   scoring implementation in this phase.
 - `packages/adapter-web/test/groundTruthIsolation.test.ts` is preserved and green (4 tests):
@@ -16,7 +16,7 @@
 
 ## What the scorer computes
 
-The rules are frozen in `eval/phase19/dataset.json` → `evaluationRules`:
+The rules are frozen in `eval/defect-benchmark/dataset.json` → `evaluationRules`:
 
 - **Predictions**: each web `defects[]` entry is one prediction; each API
   `apiTesting.findings[]` entry with confidence `CONFIRMED` or `SUSPECTED` is one prediction
@@ -43,7 +43,7 @@ The rules are frozen in `eval/phase19/dataset.json` → `evaluationRules`:
 ## Milestone C edge-case verification (all 12 required cases)
 
 `packages/adapter-web/test/defectScorer.test.ts` — **36 tests**, green in the final deterministic
-gate (`pnpm check`, record: `.runs/phase19/baseline/check-after.log` line 156). The
+gate (`pnpm check`, record: `.runs/defect-benchmark/baseline/check-after.log` line 156). The
 `Milestone C edge cases (identity = class + location)` block covers every required case:
 
 | # | Required edge case | Test |
@@ -74,8 +74,8 @@ recall 50%).
   `report.apiTesting.findings[]` with `finding.method/path/businessRule` when structured, and
   from the summary line when not (legacy).
 - Scores each trial as its own application instance so repeats across trials are not merged.
-- Selects trials strictly: `--label before-fix` → `.runs/phase19/trials-before-fix/`,
-  `--label after-fix` → `.runs/phase19/trials/`, and only `--cli` trials (MCP consistency runs
+- Selects trials strictly: `--label before-fix` → `.runs/defect-benchmark/trials-before-fix/`,
+  `--label after-fix` → `.runs/defect-benchmark/trials/`, and only `--cli` trials (MCP consistency runs
   are never pooled into accuracy).
 - `--label before-fix` on the preserved baseline reproduced the historical pre-fix numbers
   identically after the directory move (`scores.original.{json,md}` kept alongside).
@@ -84,8 +84,8 @@ recall 50%).
 
 - Scorer and tests: `packages/adapter-web/test/defectScorer.ts`, `defectScorer.test.ts`,
   `groundTruthIsolation.test.ts`
-- Rules: `eval/phase19/dataset.json` (`evaluationRules`)
-- Adapter: `eval/phase19/harness/score.ts`
-- Score outputs: `.runs/phase19/scores/before-fix/` and `.runs/phase19/scores/after-fix/`
+- Rules: `eval/defect-benchmark/dataset.json` (`evaluationRules`)
+- Adapter: `eval/defect-benchmark/harness/score.ts`
+- Score outputs: `.runs/defect-benchmark/scores/before-fix/` and `.runs/defect-benchmark/scores/after-fix/`
   (human-readable `scores.md` + machine-readable `scores.json`)
-- Gate record: `.runs/phase19/baseline/check-after.log`
+- Gate record: `.runs/defect-benchmark/baseline/check-after.log`

@@ -21,4 +21,4 @@
 |---|---|---|---|---|
 | Web fixture | 4 | 0 | ~14s | `objectiveCompleted=true`, 4 executed |
 | Android ScreenBridge (adb actions) | 5 | 0 | ~17s | 5/5 passed, 8 screens |
-| Unit | see `phase18.scheduler-dedupe.test.ts` | | | 5/5 PASS |
+| Unit | see `schedulerAndDeduplication.test.ts` | | | 5/5 PASS |

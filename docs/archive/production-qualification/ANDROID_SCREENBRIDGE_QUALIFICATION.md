@@ -10,7 +10,7 @@ replacement for the specified physical device.
 
 ## Host check performed at evaluation time
 
-Raw log: `.runs/phase19/stage6/android-host-check.txt` (2026-12-24T22:55:59+05:30).
+Raw log: `.runs/defect-benchmark/stage6/android-host-check.txt` (2026-12-24T22:55:59+05:30).
 
 | Check | Result |
 |---|---|
@@ -38,15 +38,15 @@ These are deterministic unit tests, not device evidence:
 - `packages/adapter-android/test/screenBridge.test.ts` (3 tests): `isWirelessSerial` detects
   `host:port`; `ScreenBridgeClient` detects `adb-remote` and signaling flavors and selects a
   device; bare WebRTC `/api/status` without ADB routes is rejected.
-- `packages/adapter-android/test/uiautomator.test.ts`, `adbErrors.phase16.test.ts`,
-  `mobileCrash.phase16.test.ts`: UI Automator dump parsing, ADB error classification, crash
+- `packages/adapter-android/test/uiautomator.test.ts`, `adbErrors.test.ts`,
+  `mobileCrash.test.ts`: UI Automator dump parsing, ADB error classification, crash
   signals.
 - `apps/cli/src/androidPreview.ts` (composition root only): browser preview and action flashes.
 - `packages/adapter-android/src/screenBridge.ts` (HTTP client + flavor detection) and
   `packages/adapter-android/src/deviceCapabilities.ts` (capability truthfulness: unsupported
   actions are not advertised as live).
 - `packages/adapter-android/test/...` all pass inside `pnpm check`
-  (`.runs/phase19/baseline/check-after.log`).
+  (`.runs/defect-benchmark/baseline/check-after.log`).
 
 All of the above is classified **CONTRACT_TESTED_ONLY** in the capability matrix; Android
 runtime rows are **BLOCKED**.
@@ -59,10 +59,10 @@ Once a device is reachable, the intended live commands are (not executed in this
 adb devices -l
 # USB serial 129305554R004031 (or authorized Wi-Fi 192.168.1.5:5555 from the same /24):
 pnpm uta autonomous-test -p android --serial 129305554R004031 \
-  --package com.uta.phase16.fixture --objective "<objective>"
+  --package com.uta.fixture.app --objective "<objective>"
 # With ScreenBridge running and wired to adb-control on :3210:
 pnpm uta autonomous-test -p android --serial 129305554R004031 \
-  --package com.uta.phase16.fixture --screenbridge http://127.0.0.1:3210 \
+  --package com.uta.fixture.app --screenbridge http://127.0.0.1:3210 \
   --preview --no-bridge-input --objective "<objective>"
 ```
 
@@ -75,7 +75,7 @@ pnpm uta autonomous-test -p android --serial 129305554R004031 \
    `192.168.1.5:5555` (setting it up requires explicit authorization for that network/device).
 2. ScreenBridge running at `http://127.0.0.1:3210` (or `--screenbridge <url>` / `UTA_SCREENBRIDGE_URL`)
    with its ADB-control endpoint attached to the device.
-3. An explicitly authorized, disposable test application package (e.g. `com.uta.phase16.fixture`).
+3. An explicitly authorized, disposable test application package (e.g. `com.uta.fixture.app`).
 
 ## Impact on Phase 19 outcomes
 

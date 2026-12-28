@@ -13,7 +13,7 @@ Phase 18 P0 correctness + ScreenBridge autonomous proof landed on `main` working
 
 ## Evidence root
 
-`docs/audits/uta-phase18-production-qa-readiness/`
+`docs/archive/production-qa-readiness/`
 
 ## Do next (priority)
 

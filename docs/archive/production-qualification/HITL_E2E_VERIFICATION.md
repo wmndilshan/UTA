@@ -4,7 +4,7 @@ All scenarios were exercised with the **real CLI** (`apps/cli/src/main.ts`) agai
 static web fixture (`fixtures/web/server.mjs 4321`, pages `index.html` with a destructive
 "Delete account" button and `ambiguous-save.html` with three "Save" buttons) in keyless mode
 (`UTA_ENV_FILE` = empty file; no API keys). Raw transcripts are preserved under
-`.runs/phase19/stage9/transcripts/`; the case files used are in `.runs/phase19/stage9/cases/`.
+`.runs/defect-benchmark/stage9/transcripts/`; the case files used are in `.runs/defect-benchmark/stage9/cases/`.
 
 ## Scenarios and results
 
@@ -62,11 +62,11 @@ rejects`, `asks for approval at every mutating step in step-by-step mode`, `wait
 on human steps`, `routes password entry to the human and never performs or reports the secret`,
 `asks the person to solve CAPTCHA without relaunching the browser`, `asks a person to unlock,
 then continues`.
-`packages/control-plane/test/phase11AmbiguousHitl.test.ts`: `asks a human to pick among Save
+`packages/control-plane/test/ambiguousHitl.test.ts`: `asks a human to pick among Save
 buttons and resumes with the chosen element`, `fails safely when unattended and targets are
 ambiguous`.
 
-All run in `pnpm check` (record: `.runs/phase19/baseline/check-after.log`).
+All run in `pnpm check` (record: `.runs/defect-benchmark/baseline/check-after.log`).
 
 ## Not verified live
 

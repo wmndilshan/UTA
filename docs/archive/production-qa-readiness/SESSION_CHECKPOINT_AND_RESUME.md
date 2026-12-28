@@ -23,4 +23,4 @@ pnpm uta autonomous-test ... --resume-from .runs/<run>/phase11/autonomous-checkp
 
 ## Tests
 
-`packages/control-plane/test/phase18.scheduler-dedupe.test.ts` — resume skips completed keys.
+`packages/control-plane/test/schedulerAndDeduplication.test.ts` — resume skips completed keys.

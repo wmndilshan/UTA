@@ -1,4 +1,4 @@
-# Phase 19 Implementation Report — Universal Testing Agent
+# Production Qualification Report — Universal Testing Agent
 
 Independent Production Qualification, controlled seeded functional QA benchmarking, live
 CLI/MCP/API/Web execution, defect accuracy, reliability, HITL, regression proof and release
@@ -66,11 +66,11 @@ Android and iOS are **BLOCKED**; phase outcome **`PHASE19_VERIFIED_WITH_LIMITATI
 - Branch `main`, HEAD `6177e22`; nothing staged or committed in Phase 19; pre-existing
   uncommitted work preserved (no reset, no clean).
 - Stage 1 gates reproduced: `pnpm check` exit 0 (67 files / 402 tests), `pnpm test:unit` 0,
-  `pnpm test:smoke` 0, offline-guard check 0 (`.runs/phase19/baseline/gates.summary`).
-- Pre-fix source snapshot `.runs/phase19/source-snapshots/before-fix.tar` (138 files) hashes to
+  `pnpm test:smoke` 0, offline-guard check 0 (`.runs/defect-benchmark/baseline/gates.summary`).
+- Pre-fix source snapshot `.runs/defect-benchmark/source-snapshots/before-fix.tar` (138 files) hashes to
   `3a3daf5c…`, matching all 20 baseline trials. Baseline trials preserved in
-  `.runs/phase19/trials-before-fix/`.
-- Phase 19 changed 24 production `src` files (+1,307 / −238 lines), plus tests and `eval/phase19/`.
+  `.runs/defect-benchmark/trials-before-fix/`.
+- Phase 19 changed 24 production `src` files (+1,307 / −238 lines), plus tests and `eval/defect-benchmark/`.
   Full table and root-cause audit: `BASELINE_AND_EXECUTION_AUDIT.md`.
 - Fixtures: 122-file SHA-256 snapshot unchanged before/after official runs.
 - Final tree: `pnpm check` exit 0 (77 files / 534 tests; typecheck; architecture 170 modules,
@@ -78,7 +78,7 @@ Android and iOS are **BLOCKED**; phase outcome **`PHASE19_VERIFIED_WITH_LIMITATI
 
 ## C. Ground-Truth Evaluation
 
-- New frozen dataset `uta-phase19-controlled-seeded` v1.0.0, digest `1e2ba994…`, frozen
+- New frozen dataset `uta-controlled-defect-benchmark` v1.0.0, digest `1e2ba994…`, frozen
   `2026-12-23T15:26:35.859Z` (two **pre-run** refreezes documented in `dataset.json`; none after
   results existed).
 - 2 new applications: `web-lendlog` (8 labelled defects) and `api-workshop-billing` (5 labelled
@@ -140,7 +140,7 @@ Android and iOS are **BLOCKED**; phase outcome **`PHASE19_VERIFIED_WITH_LIMITATI
 - Wireless ADB untouched; no personal apps touched; no device operation attempted.
 - ScreenBridge/adb Android code remains CONTRACT_TESTED_ONLY (`screenBridge.test.ts`,
   `uiautomator.test.ts`, `adbErrors`/`mobileCrash` tests pass in `pnpm check`).
-- Evidence: `.runs/phase19/stage6/android-host-check.txt`; details in
+- Evidence: `.runs/defect-benchmark/stage6/android-host-check.txt`; details in
   `ANDROID_SCREENBRIDGE_QUALIFICATION.md`.
 
 ## G. MCP
@@ -260,11 +260,11 @@ Details: `DEFECT_SCORING_VERIFICATION.md`, `DEFECT_FALSE_POSITIVE_ANALYSIS.md`.
 | `pnpm check` (final) | 0 | typecheck clean; `✔ no dependency violations found (170 modules, 428 dependencies cruised)`; 77 test files, 534 tests passed |
 | `pnpm lint:arch` (final) | 0 | same dependency check |
 | `unshare -n -r bash -c 'ip link set lo up && exec pnpm test:unit'` | 0 | 70 files, 478 tests passed with no external network |
-| `node --liftoff-only --import tsx eval/phase19/harness/score.ts --label after-fix` | 0 | table in section H |
+| `node --liftoff-only --import tsx eval/defect-benchmark/harness/score.ts --label after-fix` | 0 | table in section H |
 | `… score.ts --label before-fix` | 0 | identical to original baseline scores |
 | `red-green.ts web-lendlog-defective 1 --label after-fix` | 0 | 1 script RED defective / GREEN healthy |
 | `red-green.ts api-workshop-billing-defective 1 --label after-fix` | 0 | 4 scripts RED defective / GREEN healthy |
-| `python3 eval/phase19/harness/reportIntegrity.py <all after-fix>` | 0 | 26 PASS, 0 FAIL |
+| `python3 eval/defect-benchmark/harness/reportIntegrity.py <all after-fix>` | 0 | 26 PASS, 0 FAIL |
 | fixture SHA-256 comparison | – | 0 changed of 122 files |
 | `git status --porcelain` before/after official runs | – | unchanged except added audit docs; nothing staged |
 
@@ -295,7 +295,7 @@ authorization; unrelated historical benchmarks not reused).
 9. **In-flight interruption** — a case running when the process is killed is retried on resume;
    partial intra-case mutations are not rolled back.
 10. **Isolation is procedural + network-namespace**, not container/VM-level; labels reside in
-    the same repo (`eval/phase19/evaluator`) though never passed to the agent and checked
+    the same repo (`eval/defect-benchmark/evaluator`) though never passed to the agent and checked
     unreachable in agent-visible content.
 11. **Phase 17/18 historical performance** is not compared numerically (different datasets and
     defective historical scorers); only the controlled before/after comparison is used.
@@ -335,7 +335,7 @@ replay (`tools/api/apiTesting.ts`, `crossLayer.ts`, `investigationEngine.ts`,
 
 ## Documentation index (all in this directory)
 
-1. `PHASE19_IMPLEMENTATION_REPORT.md` (this file)
+1. `IMPLEMENTATION_REPORT.md` (this file)
 2. `BASELINE_AND_EXECUTION_AUDIT.md`
 3. `INDEPENDENT_GROUND_TRUTH_DESIGN.md`
 4. `BENCHMARK_ISOLATION_AND_INTEGRITY.md`
@@ -355,4 +355,4 @@ replay (`tools/api/apiTesting.ts`, `crossLayer.ts`, `investigationEngine.ts`,
 18. `CONTROLLED_PILOT_RESULTS.md`
 19. `RELEASE_QUALIFICATION.md`
 20. `FINAL_REGRESSION_RESULTS.md`
-21. `CODEX_CONTEXT_HANDOFF.md`
+21. `CONTEXT_HANDOFF.md`

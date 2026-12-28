@@ -18,7 +18,7 @@ re-run to improve the result; all 26 trials completed and are included.
 Keyless determinism: every trial recorded `llmCalls: 0`, `estimatedCostUsd: 0`, the same
 `utaSourceDigest` (`2d0e6a40…`) and dataset digest (`1e2ba994…`). Case keys, statuses, defect
 tuples and exported script keys were byte-for-byte identical within each set
-(`.runs/phase19/after-fix-summary.json`, `.runs/phase19/cli-mcp-consistency.json`).
+(`.runs/defect-benchmark/after-fix-summary.json`, `.runs/defect-benchmark/cli-mcp-consistency.json`).
 The 5 repeats are the same-seed deterministic runs, not samples of a stochastic LLM mode.
 
 ## Scheduling quality (from a representative after-fix web defective trial, `t1`)
@@ -58,7 +58,7 @@ step 2), `CRUD-01-CREATE-VERIFY` 4.72 s (5 steps, 13 assertions), `SEARCH-01-KEY
 ## Failures and recovery observed
 
 - **One scratch trial hung at startup** before the official runs (web defective, 240 s CLI
-  timeout, empty run directory). It was set aside (`.runs/phase19/trials-superseded/scratch-t90-hung-20261224/`)
+  timeout, empty run directory). It was set aside (`.runs/defect-benchmark/trials-superseded/scratch-t90-hung-20261224/`)
   and a retry completed in 64 s. Subsequent official runs: 26/26 completed; no recurrence.
 - **Browser loss mid-session** (exposed by the cancellation tests): before fix the session ran
   every remaining case in milliseconds as `error`/`blocked` and wrote them to

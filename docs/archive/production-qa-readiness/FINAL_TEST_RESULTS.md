@@ -4,7 +4,7 @@
 
 - `pnpm typecheck` — PASS
 - `pnpm lint:arch` — PASS
-- `packages/control-plane/test/phase18.scheduler-dedupe.test.ts` — 5/5 PASS
+- `packages/control-plane/test/schedulerAndDeduplication.test.ts` — 5/5 PASS
 - `packages/adapter-android/test/screenBridge.test.ts` — PASS
 - `packages/code-intel/test/codeIntel.test.ts` + related restored fixtures — PASS (after fixture restore)
 

@@ -8,7 +8,7 @@
   `investigate <workspace> --objective … --url … --api-mutations --json`).
 - **Public MCP server over real stdio**: `apps/mcp/src/main.ts` is spawned as a child process by
   the official `@modelcontextprotocol/sdk` client (`Client` + `StdioClientTransport`, resolved
-  from `apps/mcp/package.json` by `eval/phase19/harness/mcpClient.ts`). The client performs a
+  from `apps/mcp/package.json` by `eval/defect-benchmark/harness/mcpClient.ts`). The client performs a
   real `initialize`, `tools/list` and `tools/call` for `autonomous_test` with
   `{ target: { platform: "web", baseUrl }, objective }` — the same inputs as the CLI web case
   (`stdin`/`stdout` JSON-RPC over pipes, `stderr` captured, 240 s timeout).
@@ -19,7 +19,7 @@
 ## Official MCP trials (after-fix sources `2d0e6a40…`)
 
 3 trials per case on `web-lendlog-defective` and `web-lendlog-healthy`:
-`.runs/phase19/trials/web-lendlog-{defective,healthy}--t{1,2,3}--mcp/`.
+`.runs/defect-benchmark/trials/web-lendlog-{defective,healthy}--t{1,2,3}--mcp/`.
 Each `trial.json` records `entry: "mcp"`, the server command, `mcp.toolNames` (62 tools),
 `mcp.isError: false`, `mcp.timedOut: false`, plus the dataset/variant/source digests.
 
@@ -35,7 +35,7 @@ Each `trial.json` records `entry: "mcp"`, the server command, `mcp.toolNames` (6
 
 Compared outcome signatures (stopping reason, objective completion, every case key+status,
 defect tuples, exported tests, assertions evaluated, LLM calls, generated count, screen count):
-`.runs/phase19/cli-mcp-consistency.json` — **6/6 pairs match exactly**.
+`.runs/defect-benchmark/cli-mcp-consistency.json` — **6/6 pairs match exactly**.
 
 | Case | Trial | CLI cases (passed/failed) | MCP cases (passed/failed) | Defects (both) | Assertions | Match |
 |---|---:|---|---|---|---:|---|
@@ -60,7 +60,7 @@ The report content is identical.
   tools (test discovery, git, workspace tests) in whatever directory the host launched it.
   Now `apps/mcp/src/main.ts` only sets `workspaceRoot` when `UTA_WORKSPACE_ROOT` is set
   (`apps/mcp/src/workspace.ts`; unit tests in `apps/mcp/test/workspace.test.ts`).
-- Verified: MCP tools/list and `autonomous_test` result (`eval/phase19/harness/mcpClient.ts`),
+- Verified: MCP tools/list and `autonomous_test` result (`eval/defect-benchmark/harness/mcpClient.ts`),
   the tool catalogue (`packages/gateway/src/gateway.ts`), and `apps/mcp/test/mcp.test.ts`
   inside `pnpm check`.
 

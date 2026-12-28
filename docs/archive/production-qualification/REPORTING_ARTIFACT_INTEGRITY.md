@@ -4,13 +4,13 @@
 
 | Produced by | Files | Verified on |
 |---|---|---|
-| `uta run <case>` (single case) | `<run>/report.html`, `report.json`, `junit.xml` (+ screenshots) | 9 HITL runs in `.runs/phase19/stage9/runs/` |
+| `uta run <case>` (single case) | `<run>/report.html`, `report.json`, `junit.xml` (+ screenshots) | 9 HITL runs in `.runs/defect-benchmark/stage9/runs/` |
 | `uta autonomous-test` (session) | per case: `reports/cases/<key>/{report.html,report.json,junit.xml}`; session: `reports/index.html`, `reports/junit.xml`; `phase11/session-report.json`, `phase11/autonomous-checkpoint.json`; CLI: `autonomous-report.json` | **26 official after-fix trials** (16 web CLI/MCP + 10 API) + Stage 9 sessions |
 | `uta investigate` (API) | `investigation-report.json`, per-issue `investigation-<id>.json`, `api_regression_*.test.js` | 10 official after-fix API trials |
 
 ## Checker and its checks
 
-`eval/phase19/harness/reportIntegrity.py` reads preserved reports and asserts, per session:
+`eval/defect-benchmark/harness/reportIntegrity.py` reads preserved reports and asserts, per session:
 
 - identity/objective/target/platform present (`sessionId`, `goal`, `platform`, `appId`,
   `startedAt`, `endedAt`); `runReports.length == executedCases.length`; every step has
@@ -36,7 +36,7 @@
 ## Results
 
 - **After-fix official trials: 26 / 26 PASS, 0 FAIL**
-  (`.runs/phase19/report-integrity-after-fix.txt`, exit 0).
+  (`.runs/defect-benchmark/report-integrity-after-fix.txt`, exit 0).
 - Stage 9 live sessions/resumes: 6 / 6 PASS; HITL single-run `run` reports: 9 / 9 shape/status/
   approval checks PASS (blocked/passed/incomplete mapped correctly, human approval records present).
 - Before-fix reports were not checked with this script (they predate several fields); the defect
@@ -93,8 +93,8 @@ JUnit, UTF-8 in HTML).
 
 ## Evidence
 
-- Checker: `eval/phase19/harness/reportIntegrity.py`
-- Official after-fix results: `.runs/phase19/report-integrity-after-fix.txt` (26 PASS / 0 FAIL)
+- Checker: `eval/defect-benchmark/harness/reportIntegrity.py`
+- Official after-fix results: `.runs/defect-benchmark/report-integrity-after-fix.txt` (26 PASS / 0 FAIL)
 - Stage 9 results: run manually over `stage9/**` reports (6 session PASS, 9 single-run checks OK)
 - An example of real session artifacts: any
-  `.runs/phase19/trials/web-lendlog-defective--t1--cli/runs/*/phase11/reports/`
+  `.runs/defect-benchmark/trials/web-lendlog-defective--t1--cli/runs/*/phase11/reports/`

@@ -5,14 +5,14 @@
 - Branch `main`, HEAD `6177e22` (`feat(autonomy): add scheduling, defect deduplication, session checkpoints, and Phase 18 audits`).
 - Nothing was staged or committed during Phase 19. The working tree already carried uncommitted
   work from earlier requests; it was preserved, never reset or cleaned.
-- Stage 1 snapshot: `.runs/phase19/baseline/git-status.before` (73 changed/untracked entries
+- Stage 1 snapshot: `.runs/defect-benchmark/baseline/git-status.before` (73 changed/untracked entries
   before Phase 19 implementation); snapshot before the official after-fix runs:
-  `.runs/phase19/baseline/git-status.official-before` (106 entries). The 33 new entries are
+  `.runs/defect-benchmark/baseline/git-status.official-before` (106 entries). The 33 new entries are
   `eval/` (Phase 19 dataset + harness), this audit directory, and the new production/test files
   listed below. No pre-existing entry disappeared.
 - Fixture files: 122 files under `fixtures/` excluding nested `.git` directories; SHA-256
-  snapshot at Stage 1 (`.runs/phase19/baseline/fixtures.all.before`) equals the snapshot taken
-  before the official runs (`.runs/phase19/baseline/fixtures.all.official-before`): 0 changed,
+  snapshot at Stage 1 (`.runs/defect-benchmark/baseline/fixtures.all.before`) equals the snapshot taken
+  before the official runs (`.runs/defect-benchmark/baseline/fixtures.all.official-before`): 0 changed,
   0 added, 0 missing.
 - Existing `.env` was never read or modified: every trial and every live CLI check pointed
   `UTA_ENV_FILE` at an empty file and stripped provider keys. Ambient environment had no
@@ -28,7 +28,7 @@
 
 ## Stage 1 gates (reproduced before any change)
 
-Recorded in `.runs/phase19/baseline/gates.summary`:
+Recorded in `.runs/defect-benchmark/baseline/gates.summary`:
 
 | Gate | Command | Exit | Duration |
 |---|---|---:|---:|
@@ -41,13 +41,13 @@ Logs: `check.log`, `test-unit.log`, `test-smoke.log`, `check-nonetwork.log`.
 
 ## Pre-fix frozen baseline
 
-- Source snapshot: `.runs/phase19/source-snapshots/before-fix.tar` + `before-fix.files`
+- Source snapshot: `.runs/defect-benchmark/source-snapshots/before-fix.tar` + `before-fix.files`
   (138 production `src/*.ts` files). Its SHA-256 tree digest,
   `3a3daf5c8db78e6c07674358c763190555192fe2e4b61d385a0fdee8d02c39e9`, matches the
   `utaSourceDigest` recorded in all 20 baseline trials.
 - Dataset digest `1e2ba994…`, frozen `2026-12-23T15:26:35.859Z`; preserved trials:
-  `.runs/phase19/trials-before-fix/` (4 cases × 5 CLI trials).
-- Scoring: `.runs/phase19/scores/before-fix/scores.md` (original copy:
+  `.runs/defect-benchmark/trials-before-fix/` (4 cases × 5 CLI trials).
+- Scoring: `.runs/defect-benchmark/scores/before-fix/scores.md` (original copy:
   `scores.original.{json,md}`), produced by the preserved scorer
   `packages/adapter-web/test/defectScorer.ts`.
 
@@ -82,7 +82,7 @@ Additional baseline symptoms:
 ## Phase 19 production changes (source diff against the pre-fix snapshot)
 
 24 production `src` files changed (22 modified, 2 added); +1,307 / −238 lines in total.
-Full list (line deltas from `diff` against `.runs/phase19/source-snapshots/current-diff/`):
+Full list (line deltas from `diff` against `.runs/defect-benchmark/source-snapshots/current-diff/`):
 
 | File | +/− | Purpose |
 |---|---:|---|
@@ -112,9 +112,9 @@ Full list (line deltas from `diff` against `.runs/phase19/source-snapshots/curre
 | `packages/testgen/src/index.ts` | +2 | export new observation helpers |
 
 Tests added: `packages/core/test/location.test.ts`, `columnSorted.test.ts`,
-`packages/control-plane/test/phase19.evalFindings.test.ts`, `apiProbes.phase19.test.ts`,
+`packages/control-plane/test/autonomousDefectEvaluation.test.ts`, `apiProbes.test.ts`,
 `apps/mcp/test/workspace.test.ts`, `apps/cli/test/human.test.ts`,
-`packages/testgen/test/groundedOnObservedUi.test.ts`, `eval/phase19/harness/*.test.ts`
+`packages/testgen/test/groundedOnObservedUi.test.ts`, `eval/defect-benchmark/harness/*.test.ts`
 (dataset, differential oracles, isolation).
 
 Existing test assertions changed in this phase (disclosed, none weakened to hide a defect):
@@ -135,7 +135,7 @@ Existing test assertions changed in this phase (disclosed, none weakened to hide
 
 - API workspace is copied out of UTA's own git repository before `investigate` (otherwise git
   history discovery read UTA's repository); the contaminated trial is set aside in
-  `.runs/phase19/trials-superseded/` with a note.
+  `.runs/defect-benchmark/trials-superseded/` with a note.
 - `score.ts` separates before-fix and after-fix trial roots by label and ignores MCP trials
   for accuracy.
 - `reportIntegrity.py` verifies session/API report consistency (see

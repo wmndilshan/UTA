@@ -31,7 +31,7 @@
 
 - **Android**: `packages/adapter-android/test/screenBridge.test.ts` (wireless serial detection,
   adb-remote vs signaling flavour, device selection, bare-WebRTC rejection),
-  `uiautomator.test.ts`, `adbErrors.phase16.test.ts`, `mobileCrash.phase16.test.ts`, and
+  `uiautomator.test.ts`, `adbErrors.test.ts`, `mobileCrash.test.ts`, and
   capability truthfulness in `deviceCapabilities.ts` — **CONTRACT_TESTED_ONLY**.
   CLI preview and `--bridge-input` opt-in code paths are in `apps/cli/src/androidPreview.ts` /
   `compose.ts`; not exercised live.
@@ -41,7 +41,7 @@
   claimed.
 - **ScreenBridge**: host directory `../ScreenBridge` exists; no service was running at
   `127.0.0.1:3210`, no device reachable at `192.168.1.5:5555`; wireless ADB was not enabled or
-  modified. Evidence log: `.runs/phase19/stage6/android-host-check.txt`.
+  modified. Evidence log: `.runs/defect-benchmark/stage6/android-host-check.txt`.
 
 ## Bottom line
 

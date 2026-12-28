@@ -18,9 +18,9 @@ node --liftoff-only --import tsx apps/cli/src/main.ts autonomous-test -p web \
 Run inside `unshare -n -r` (loopback only), with `UTA_ENV_FILE` empty and a fresh seeded data
 directory per trial (250 ms simulated latency). Official after-fix set: 5 trials on the
 defective variant and 5 on the healthy variant, sources digest `2d0e6a40…`, preserved in
-`.runs/phase19/trials/web-lendlog-defective--t{1..5}--cli/` and
-`.runs/phase19/trials/web-lendlog-healthy--t{1..5}--cli/`.
-Command record: `.runs/phase19/scratch/after-fix-batch.sh`, log `.runs/phase19/after-fix-batch.log`.
+`.runs/defect-benchmark/trials/web-lendlog-defective--t{1..5}--cli/` and
+`.runs/defect-benchmark/trials/web-lendlog-healthy--t{1..5}--cli/`.
+Command record: `.runs/defect-benchmark/scratch/after-fix-batch.sh`, log `.runs/defect-benchmark/after-fix-batch.log`.
 
 ## After-fix results (all 5 trials identical in structure)
 
@@ -42,8 +42,8 @@ Command record: `.runs/phase19/scratch/after-fix-batch.sh`, log `.runs/phase19/a
 | Regression scripts exported | 6 (`NAV-*` ×3, `REG-SORT-1`, `CRUD-01-CREATE-VERIFY`, `SEARCH-01-KEYWORD`) | 5 |
 | Defect score | TP 1, FP 0, FN 7, precision 100%, recall 12.5% | 0 predictions, 0 FP |
 
-Per-trial numbers: `.runs/phase19/after-fix-summary.json` / `.txt`. Scores:
-`.runs/phase19/scores/after-fix/scores.md`.
+Per-trial numbers: `.runs/defect-benchmark/after-fix-summary.json` / `.txt`. Scores:
+`.runs/defect-benchmark/scores/after-fix/scores.md`.
 
 The one finding, reproduced in all 5 trials from the Tools screen:
 

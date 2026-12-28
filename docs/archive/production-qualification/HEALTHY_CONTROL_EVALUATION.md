@@ -9,8 +9,8 @@ test failure is not automatically an AUT defect.
 - `web-lendlog-healthy` (5 CLI trials + 3 MCP trials after fix; 5 CLI baseline trials)
 - `api-workshop-billing-healthy` (5 CLI trials after fix; 5 CLI baseline trials)
 
-All evidence is preserved under `.runs/phase19/trials/` (after) and
-`.runs/phase19/trials-before-fix/` (before), summary `.runs/phase19/after-fix-summary.json`.
+All evidence is preserved under `.runs/defect-benchmark/trials/` (after) and
+`.runs/defect-benchmark/trials-before-fix/` (before), summary `.runs/defect-benchmark/after-fix-summary.json`.
 
 ## Measured results
 

@@ -20,7 +20,7 @@ outside every git repository (so source/route discovery reads the application's 
 only; the copy has no labels or evaluator files). Every trial: keyless (`UTA_ENV_FILE` empty),
 isolated network namespace (loopback only), fresh seeded database, 250 ms latency.
 Official after-fix set: 5 defective + 5 healthy CLI trials on sources digest `2d0e6a40…`,
-preserved in `.runs/phase19/trials/api-workshop-billing-{defective,healthy}--t{1..5}--cli/`.
+preserved in `.runs/defect-benchmark/trials/api-workshop-billing-{defective,healthy}--t{1..5}--cli/`.
 
 ## After-fix results (identical across 5 trials per variant)
 
@@ -93,12 +93,12 @@ model does not assume. This is a **legitimate false negative**: 4 of 5 seeded de
 
 ## Artifacts and evidence
 
-- Preserved reports: `.runs/phase19/trials/api-workshop-billing-*-cli/investigation-report.json`
+- Preserved reports: `.runs/defect-benchmark/trials/api-workshop-billing-*-cli/investigation-report.json`
   (with `environment: { workspaceRoot: /tmp/…, node: "v24.15.0" }`, `apiTesting.probes`,
   `apiTesting.findings`, `artifacts[]`).
-- Replay scripts: `.runs/phase19/trials/api-workshop-billing-defective--t{1..5}--cli/runs/…/regressions/…/api_regression_{1..4}.test.js`.
-- Independent RED/GREEN run: `.runs/phase19/red-green/after-fix/api-workshop-billing-defective/`.
-- Score: `.runs/phase19/scores/after-fix/scores.md`.
+- Replay scripts: `.runs/defect-benchmark/trials/api-workshop-billing-defective--t{1..5}--cli/runs/…/regressions/…/api_regression_{1..4}.test.js`.
+- Independent RED/GREEN run: `.runs/defect-benchmark/red-green/after-fix/api-workshop-billing-defective/`.
+- Score: `.runs/defect-benchmark/scores/after-fix/scores.md`.
 
 Reporting gap: the API investigation emits JSON + replay scripts, but no HTML/JUnit report;
 only autonomous sessions (web/Android) emit `report.html`/`junit.xml`/`index.html`.

@@ -10,11 +10,11 @@ the Phase 19 changes below. Branch `main`, HEAD `6177e22`. Do **not** reset or c
 - Phase outcome: **`PHASE19_VERIFIED_WITH_LIMITATIONS`**
 - Release classification: **Web: READY_FOR_CONTROLLED_PILOT**; **API: READY_FOR_CONTROLLED_PILOT**;
   **Android: BLOCKED**; **iOS: BLOCKED** (no macOS/iOS runtime).
-- Audit docs: `docs/audits/uta-phase19-production-qualification/` (all 21 required files).
+- Audit docs: `docs/archive/production-qualification/` (all 21 required files).
 
 ## What was changed in production code (uncommitted)
 
-Source digest before Phase 19 fixes: `3a3daf5c…` (snapshot `.runs/phase19/source-snapshots/before-fix.tar`);
+Source digest before Phase 19 fixes: `3a3daf5c…` (snapshot `.runs/defect-benchmark/source-snapshots/before-fix.tar`);
 final: `2d0e6a40be4b526e51e48e098f82432d841df278967b70a7bf596da7ee8c9c22`.
 24 production `src` files (22 modified + 2 new; +1,307 / −238 lines) — full table in
 `BASELINE_AND_EXECUTION_AUDIT.md`. Main areas:
@@ -41,12 +41,12 @@ final: `2d0e6a40be4b526e51e48e098f82432d841df278967b70a7bf596da7ee8c9c22`.
 Tests added: `apps/cli/test/human.test.ts`, `apps/mcp/test/workspace.test.ts`,
 `packages/core/test/{location,columnSorted}.test.ts`,
 `packages/control-plane/test/{phase19.evalFindings,apiProbes.phase19}.test.ts`,
-`packages/testgen/test/groundedOnObservedUi.test.ts`, `eval/phase19/harness/*.test.ts`.
+`packages/testgen/test/groundedOnObservedUi.test.ts`, `eval/defect-benchmark/harness/*.test.ts`.
 Existing tests changed (disclosed, not weakened): `autonomousSession.test.ts`,
 `autonomousWorkflow.test.ts`, `playwrightExporter.test.ts`, `observationGroundedGenerator.test.ts`
 — details in `BASELINE_AND_EXECUTION_AUDIT.md` and `FINAL_REGRESSION_RESULTS.md`.
 
-## Evaluation assets added (untracked, under `eval/phase19/`)
+## Evaluation assets added (untracked, under `eval/defect-benchmark/`)
 
 - `dataset.json` (frozen dataset, digest `1e2ba994…`, 24 files + 17 variant digests; two
   pre-run refreezes recorded).
@@ -60,7 +60,7 @@ Existing tests changed (disclosed, not weakened): `autonomousSession.test.ts`,
   `dataset.ts`/`variants.ts`/`isolation.ts`/`servers.ts`, `reportIntegrity.py`, and tests
   (`dataset.test.ts`, `oracle.api.test.ts`, `oracle.web.smoke.test.ts`).
 
-## Evidence map (ignored `.runs/phase19/`)
+## Evidence map (ignored `.runs/defect-benchmark/`)
 
 | Path | Content |
 |---|---|
@@ -102,19 +102,19 @@ pnpm check
 pnpm lint:arch
 unshare -n -r bash -c 'ip link set lo up && exec pnpm test:unit'
 
-# official trials (fresh dirs needed: move .runs/phase19/trials aside first)
-bash eval/phase19/harness/run-batch.sh 5 web-lendlog-defective web-lendlog-healthy
-bash eval/phase19/harness/run-batch.sh 5 api-workshop-billing-defective api-workshop-billing-healthy
+# official trials (fresh dirs needed: move .runs/defect-benchmark/trials aside first)
+bash eval/defect-benchmark/harness/run-batch.sh 5 web-lendlog-defective web-lendlog-healthy
+bash eval/defect-benchmark/harness/run-batch.sh 5 api-workshop-billing-defective api-workshop-billing-healthy
 for c in web-lendlog-defective web-lendlog-healthy; do for t in 1 2 3; do
-  unshare -n -r bash -c 'ip link set lo up && exec node --liftoff-only --import tsx eval/phase19/harness/run-trial.ts "$1" "$2" mcp' _ "$c" "$t"
+  unshare -n -r bash -c 'ip link set lo up && exec node --liftoff-only --import tsx eval/defect-benchmark/harness/run-trial.ts "$1" "$2" mcp' _ "$c" "$t"
 done; done
 
 # scoring / regression / integrity
-node --liftoff-only --import tsx eval/phase19/harness/score.ts --label after-fix
-node --liftoff-only --import tsx eval/phase19/harness/score.ts --label before-fix
-unshare -n -r bash -c 'ip link set lo up && exec node --liftoff-only --import tsx eval/phase19/harness/red-green.ts web-lendlog-defective 1 --label after-fix'
-unshare -n -r bash -c 'ip link set lo up && exec node --liftoff-only --import tsx eval/phase19/harness/red-green.ts api-workshop-billing-defective 1 --label after-fix'
-python3 eval/phase19/harness/reportIntegrity.py .runs/phase19/trials/*/autonomous-report.json  # API reports need api= prefix
+node --liftoff-only --import tsx eval/defect-benchmark/harness/score.ts --label after-fix
+node --liftoff-only --import tsx eval/defect-benchmark/harness/score.ts --label before-fix
+unshare -n -r bash -c 'ip link set lo up && exec node --liftoff-only --import tsx eval/defect-benchmark/harness/red-green.ts web-lendlog-defective 1 --label after-fix'
+unshare -n -r bash -c 'ip link set lo up && exec node --liftoff-only --import tsx eval/defect-benchmark/harness/red-green.ts api-workshop-billing-defective 1 --label after-fix'
+python3 eval/defect-benchmark/harness/reportIntegrity.py .runs/defect-benchmark/trials/*/autonomous-report.json  # API reports need api= prefix
 ```
 
 (Scoring reads `--label before-fix` → `trials-before-fix/`, `--label after-fix` → `trials/`.)

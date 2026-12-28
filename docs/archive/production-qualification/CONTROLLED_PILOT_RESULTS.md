@@ -13,7 +13,7 @@
 | Maximum test cases | Default 10 (`--max-cases` 1–10 in Stage 9 budget tests); observed admitted/executed 5–6 web cases, 22 API probes |
 | Maximum retries | Runner recovery attempts max 2; defect investigation reproduction attempts 2. Observed web recovery retries 0; reproduction 2/2 |
 | Allowed tool categories | Public CLI (`autonomous-test`, `investigate`, `run` for HITL), public MCP server (`autonomous_test`, 62 tools advertised). Phase 13 workspace QA tools disabled unless `--workspace` / `UTA_WORKSPACE_ROOT` set (not set) |
-| Evidence retention | Ignored `.runs/phase19/` only: trials, scores, red-green, stage9 transcripts, snapshots, integrity logs. Tracked checkout untouched |
+| Evidence retention | Ignored `.runs/defect-benchmark/` only: trials, scores, red-green, stage9 transcripts, snapshots, integrity logs. Tracked checkout untouched |
 | Human approval requirements | Interactive `TerminalHuman` for destructive steps; unattended runs cannot approve; `--approval-timeout` falls back to rejection/skip; `--bridge-input` unused; secrets never entered or logged |
 
 ## Pilot modes exercised

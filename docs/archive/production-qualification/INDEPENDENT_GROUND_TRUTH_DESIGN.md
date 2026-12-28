@@ -2,14 +2,14 @@
 
 ## What this benchmark is, in its own words
 
-`eval/phase19/dataset.json` classifies itself as **`controlled_seeded_benchmark`**. That is the
+`eval/defect-benchmark/dataset.json` classifies itself as **`controlled_seeded_benchmark`**. That is the
 honest label: the applications, their published rules, the seeded defects, the labels and the
 differential oracles were written by the same author in this phase. It is **not** an
 independently authored or blind benchmark. Results from it can qualify UTA for a controlled
 pilot; they cannot be presented as independent evidence of general defect-finding accuracy.
 
 No historical benchmark labels were reconstructed, filled in, or reused. Everything under
-`eval/phase19/apps/` and `eval/phase19/evaluator/` was created for this phase.
+`eval/defect-benchmark/apps/` and `eval/defect-benchmark/evaluator/` was created for this phase.
 
 ## Applications under test
 
@@ -29,8 +29,8 @@ The published rules are deliberately visible to a tester:
 The agent is therefore expected to derive assertions from the application's own published
 contract, not from evaluator-only material.
 
-Sources: `eval/phase19/apps/web-lendlog/`, `eval/phase19/apps/api-workshop-billing/`,
-reference specifications in `eval/phase19/evaluator/spec/web-lendlog.md` and
+Sources: `eval/defect-benchmark/apps/web-lendlog/`, `eval/defect-benchmark/apps/api-workshop-billing/`,
+reference specifications in `eval/defect-benchmark/evaluator/spec/web-lendlog.md` and
 `api-workshop-billing.md` (evaluator-only, never served to UTA).
 
 ## Evaluation cases
@@ -72,8 +72,8 @@ seed. It exists to measure false alarms, not to be easier.
 | `billing-ship-leaves-status-new` | `record_state` | `POST /api/orders/:id/ship` | shipping marks the order shipped → stored status stays `new` |
 | `billing-order-not-persisted` | `persistence` | `POST /api/orders` | created order can be read back → it is not stored |
 
-Labels live only in `eval/phase19/evaluator/labels/*.json`; injection manifests (one anchored
-source edit per defect) live in `eval/phase19/evaluator/injection/*.json`.
+Labels live only in `eval/defect-benchmark/evaluator/labels/*.json`; injection manifests (one anchored
+source edit per defect) live in `eval/defect-benchmark/evaluator/injection/*.json`.
 
 ## How the labels are shown to be real
 
@@ -83,8 +83,8 @@ source edit per defect) live in `eval/phase19/evaluator/injection/*.json`.
 2. **Per-defect variants.** Besides `healthy` and `defective`, the harness builds one variant
    containing only each single defect (`only-lendlog-*`, `only-billing-*`): 17 variants in
    total across the two applications.
-3. **Differential oracles.** An evaluator-only oracle (`eval/phase19/evaluator/oracle/*.mjs`)
-   probes each published rule over HTTP. The oracle tests in `eval/phase19/harness/` assert:
+3. **Differential oracles.** An evaluator-only oracle (`eval/defect-benchmark/evaluator/oracle/*.mjs`)
+   probes each published rule over HTTP. The oracle tests in `eval/defect-benchmark/harness/` assert:
    - the healthy build satisfies every documented rule;
    - each `only-<defectId>` variant deviates on that defect's probe and on nothing else;
    - the fully defective build deviates on every probe another defect cannot mask;

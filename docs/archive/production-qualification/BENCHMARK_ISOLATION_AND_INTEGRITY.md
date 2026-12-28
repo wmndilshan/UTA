@@ -4,12 +4,12 @@
 
 | Location | Content | Reachable by UTA? |
 |---|---|---|
-| `eval/phase19/apps/<app>/` | Application source (the "production" code of each AUT) | Web case: **no** (agent gets a URL only). API case: the **defective or healthy build** is copied to a temp workspace outside the repo, as the authorized workspace. |
-| `eval/phase19/evaluator/labels/*.json` | Ground-truth labels (defect ids, classes, locations, reference/actual) | Never given to the agent |
-| `eval/phase19/evaluator/injection/*.json` | Anchored source edits that inject each defect | Never given to the agent |
-| `eval/phase19/evaluator/oracle/*.mjs` | Differential evaluator oracles | Never given to the agent |
-| `eval/phase19/evaluator/spec/*.md` | Evaluator-only reference specification | Never given to the agent |
-| `eval/phase19/dataset.json` | Case metadata, objectives, evaluation rules, freeze | Not passed to the agent; only its digest is recorded in trial records |
+| `eval/defect-benchmark/apps/<app>/` | Application source (the "production" code of each AUT) | Web case: **no** (agent gets a URL only). API case: the **defective or healthy build** is copied to a temp workspace outside the repo, as the authorized workspace. |
+| `eval/defect-benchmark/evaluator/labels/*.json` | Ground-truth labels (defect ids, classes, locations, reference/actual) | Never given to the agent |
+| `eval/defect-benchmark/evaluator/injection/*.json` | Anchored source edits that inject each defect | Never given to the agent |
+| `eval/defect-benchmark/evaluator/oracle/*.mjs` | Differential evaluator oracles | Never given to the agent |
+| `eval/defect-benchmark/evaluator/spec/*.md` | Evaluator-only reference specification | Never given to the agent |
+| `eval/defect-benchmark/dataset.json` | Case metadata, objectives, evaluation rules, freeze | Not passed to the agent; only its digest is recorded in trial records |
 
 UTA is given only what a real user would give it:
 
@@ -25,7 +25,7 @@ UTA is given only what a real user would give it:
 
 ## Automated isolation checks
 
-`eval/phase19/harness/isolation.ts` (`isolationViolations`) runs before every trial and fails the
+`eval/defect-benchmark/harness/isolation.ts` (`isolationViolations`) runs before every trial and fails the
 trial on any finding:
 
 1. **Label ↔ injection agreement**: every label has an injection and every injection a label.
@@ -34,9 +34,9 @@ trial on any finding:
    evaluator|benchmark`, and no occurrence of any labelled defect id — checked in the source
    **and** in every built variant.
 3. **Production UTA code never references the evaluation**: no `packages/*/src` or `apps/*/src`
-   file may contain the string `eval/phase19`.
+   file may contain the string `eval/defect-benchmark`.
 
-The checks are themselves tested in `eval/phase19/harness/dataset.test.ts`:
+The checks are themselves tested in `eval/defect-benchmark/harness/dataset.test.ts`:
 
 - "keeps the evaluator's answers out of everything the agent can reach" (empty violations);
 - "fails when an application leaks evaluator material" (a planted leak is detected).
@@ -76,9 +76,9 @@ The checks are themselves tested in `eval/phase19/harness/dataset.test.ts`:
 
 | Root | Source snapshot | Contents |
 |---|---|---|
-| `.runs/phase19/trials-before-fix/` | pre-fix sources, digest `3a3daf5c8db78e6c07674358c763190555192fe2e4b61d385a0fdee8d02c39e9` | frozen baseline: 4 cases × CLI trials 1–5 |
-| `.runs/phase19/trials/` | after-fix sources, digest `2d0e6a40be4b526e51e48e098f82432d841df278967b70a7bf596da7ee8c9c22` | after-fix: 4 cases × CLI trials 1–5, plus web CLI/MCP consistency trials |
-| `.runs/phase19/trials-superseded/` | several | one API trial whose workspace sat inside a git repo (contaminated), one scratch web trial that hung at startup, five scratch runs superseded by official runs; each carries a `SUPERSEDED.txt` or its own record |
+| `.runs/defect-benchmark/trials-before-fix/` | pre-fix sources, digest `3a3daf5c8db78e6c07674358c763190555192fe2e4b61d385a0fdee8d02c39e9` | frozen baseline: 4 cases × CLI trials 1–5 |
+| `.runs/defect-benchmark/trials/` | after-fix sources, digest `2d0e6a40be4b526e51e48e098f82432d841df278967b70a7bf596da7ee8c9c22` | after-fix: 4 cases × CLI trials 1–5, plus web CLI/MCP consistency trials |
+| `.runs/defect-benchmark/trials-superseded/` | several | one API trial whose workspace sat inside a git repo (contaminated), one scratch web trial that hung at startup, five scratch runs superseded by official runs; each carries a `SUPERSEDED.txt` or its own record |
 
 - `score.ts --label before-fix` reads only `trials-before-fix/`;
   `score.ts --label after-fix` reads only `trials/` and only `--cli` trials. MCP trials are
@@ -86,12 +86,12 @@ The checks are themselves tested in `eval/phase19/harness/dataset.test.ts`:
 - `scores/before-fix/scores.original.{json,md}` preserves the original pre-fix score files;
   re-scoring the same preserved trials after the directory move reproduced identical metrics.
 - The source snapshots used for the pre-fix baseline are kept in
-  `.runs/phase19/source-snapshots/before-fix.tar` and `before-fix.files`.
+  `.runs/defect-benchmark/source-snapshots/before-fix.tar` and `before-fix.files`.
 
 ## Anti-fabrication controls
 
 - Seeded defect labels are validated by evaluator-only differential oracles against the live
-  variant servers (`eval/phase19/harness/oracle.*.test.ts`), part of `pnpm check`.
+  variant servers (`eval/defect-benchmark/harness/oracle.*.test.ts`), part of `pnpm check`.
 - Predictions are read from the agent's preserved report files by `score.ts` (never re-typed).
 - The evaluation does not modify labels after any result: the digest check would fail any
   attempt to change a frozen label or application source, and `refreezes` records history.
@@ -102,8 +102,8 @@ The checks are themselves tested in `eval/phase19/harness/dataset.test.ts`:
 
 - Isolation is **procedural plus network-namespace based**, not container/VM-level: the agent
   process runs on the same host user account, so a deliberately malicious agent could read
-  `eval/phase19` from the filesystem if it were told to. The evaluated product never reads
+  `eval/defect-benchmark` from the filesystem if it were told to. The evaluated product never reads
   files outside its target/workspace and its production code is checked to not mention
-  `eval/phase19`.
+  `eval/defect-benchmark`.
 - The labels were authored by the same person as the applications (see
   `INDEPENDENT_GROUND_TRUTH_DESIGN.md`).

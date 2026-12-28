@@ -3,7 +3,7 @@
 ## Environment
 
 - Device: TECNO KL4 / Android 14 / serial `129305554R004031`
-- Fixture: `com.uta.phase16.fixture`
+- Fixture: `com.uta.fixture.app`
 - ScreenBridge: `npm run adb-control` → `http://127.0.0.1:3210`
 
 ## Commands
@@ -11,7 +11,7 @@
 ```bash
 # Preview + local adb actions (recommended default)
 UTA_FORCE_GROUNDING=1 pnpm uta autonomous-test -p android \
-  --package com.uta.phase16.fixture \
+  --package com.uta.fixture.app \
   --serial 129305554R004031 \
   --screenbridge http://127.0.0.1:3210 \
   --preview \
@@ -70,7 +70,7 @@ Command used wireless serial directly (USB unplugged):
 
 ```bash
 pnpm uta autonomous-test -p android \
-  --package com.uta.phase16.fixture \
+  --package com.uta.fixture.app \
   --serial 192.168.1.5:5555 \
   --screenbridge http://127.0.0.1:3210 --preview ...
 ```

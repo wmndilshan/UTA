@@ -1,7 +1,7 @@
 # Session Completion and Resume — Phase 19 (Milestones K + L resume)
 
-All live evidence is under `.runs/phase19/stage9/`; unit tests are in
-`packages/control-plane/test/autonomousSession.test.ts` (11 tests), `phase18.scheduler-dedupe.test.ts`
+All live evidence is under `.runs/defect-benchmark/stage9/`; unit tests are in
+`packages/control-plane/test/autonomousSession.test.ts` (11 tests), `schedulerAndDeduplication.test.ts`
 and `graph.test.ts`. Live runs were keyless (`UTA_ENV_FILE` empty), against built LendLog
 healthy/defective variants started on loopback.
 

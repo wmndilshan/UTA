@@ -3,7 +3,7 @@
 ## Method
 
 For each official after-fix defective trial, its exported regression artifacts are taken **as
-written by UTA** and executed independently by `eval/phase19/harness/red-green.ts`:
+written by UTA** and executed independently by `eval/defect-benchmark/harness/red-green.ts`:
 
 - same script bytes, same expectations, against a freshly started **defective** server and a
   freshly started **healthy** server (one server per script per variant, fresh data dirs);
@@ -17,12 +17,12 @@ written by UTA** and executed independently by `eval/phase19/harness/red-green.t
   between the RED and GREEN run.
 
 Official runs were executed in an isolated network namespace (`unshare -n -r`, loopback only)
-and logged to `.runs/phase19/red-green-after-fix-web.log` and
-`...-api.log` with full records in `.runs/phase19/red-green/after-fix/`.
+and logged to `.runs/defect-benchmark/red-green-after-fix-web.log` and
+`...-api.log` with full records in `.runs/defect-benchmark/red-green/after-fix/`.
 
 ## Web — `REG-SORT-1.spec.ts`
 
-- Source: `.runs/phase19/trials/web-lendlog-defective--t1--cli/autonomous-report.json`
+- Source: `.runs/defect-benchmark/trials/web-lendlog-defective--t1--cli/autonomous-report.json`
   (`exportedPlaywrightTests[REG-SORT-1]`), which the session also executed and observed
   failing in-session in all 5 defective trials.
 - Script: opens the app (`page.goto(process.env.AUT_BASE_URL ?? …)`), clicks Tools, locates
@@ -53,7 +53,7 @@ Defects found and fixed in this verification chain (before the official runs):
 
 ## API — four replay scripts
 
-- Source: `.runs/phase19/trials/api-workshop-billing-defective--t1--cli/investigation-report.json`
+- Source: `.runs/defect-benchmark/trials/api-workshop-billing-defective--t1--cli/investigation-report.json`
   (`artifacts[]` = `api_regression_1..4.test.js`).
 - Scripts are standalone `node:test` files generated per probe finding, using
   `BASE = process.env.AUT_BASE_URL ?? …` and asserting the recorded probe rules against the
@@ -76,7 +76,7 @@ detected and therefore has no regression script; that is the disclosed recall ga
 An earlier scratch API run had a fourth script that failed on both variants because it was
 generated from the pre-fix false alarm (invented-id `required_field`); that false alarm is gone
 and the official set has only RED/GREEN scripts. The scratch evidence is kept in
-`.runs/phase19/red-green/scratch/`.
+`.runs/defect-benchmark/red-green/scratch/`.
 
 ## Android — BLOCKED
 
@@ -86,11 +86,11 @@ as Android proof.
 
 ## Evidence index
 
-- Web: `.runs/phase19/red-green/after-fix/web-lendlog-defective/` — `REG-SORT-1.spec.ts`,
+- Web: `.runs/defect-benchmark/red-green/after-fix/web-lendlog-defective/` — `REG-SORT-1.spec.ts`,
   `*.defective.output.txt`, `*.healthy.output.txt`, `red-green.json`, `red-green.md`
-- API: `.runs/phase19/red-green/after-fix/api-workshop-billing-defective/` — four scripts and
+- API: `.runs/defect-benchmark/red-green/after-fix/api-workshop-billing-defective/` — four scripts and
   their outputs, `red-green.json`, `red-green.md`
-- Harness: `eval/phase19/harness/red-green.ts` (classify + independent runner),
+- Harness: `eval/defect-benchmark/harness/red-green.ts` (classify + independent runner),
   `packages/testgen/src/playwrightExporter.ts`, `packages/tools/src/api/apiTesting.ts`
   (`renderApiProbeReplay`)
 - Session-level reproduction: every after-fix defective trial ran `REG-SORT-1` and failed on

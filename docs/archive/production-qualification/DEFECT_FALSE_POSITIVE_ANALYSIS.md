@@ -12,9 +12,9 @@
 | After fix: MCP web defective | 3 | 3 | 0 (same finding as CLI) | – |
 | After fix: MCP web healthy | 3 | 0 | 0 | 0 |
 
-Sources: `.runs/phase19/scores/before-fix/scores.md`,
-`.runs/phase19/scores/after-fix/scores.md`, `.runs/phase19/scores/after-fix/scores.json`,
-`.runs/phase19/after-fix-summary.json`.
+Sources: `.runs/defect-benchmark/scores/before-fix/scores.md`,
+`.runs/defect-benchmark/scores/after-fix/scores.md`, `.runs/defect-benchmark/scores/after-fix/scores.json`,
+`.runs/defect-benchmark/after-fix-summary.json`.
 
 After the fixes, **no false positive was observed on any of the 26 official trials** (16 web
 CLI/MCP + 10 API). Duplicates: 0 after (0 before at the scorer level; the pre-fix API run
@@ -37,7 +37,7 @@ not-found finding — the scorer counts duplicates as FP).
    so a working button looked unchanged. Fix: `defectDiscovery.ts` only reports a no-op when
    `visibleContent` is unchanged (≥ 0.99 similarity), the location is the same, no dialog was
    opened, nothing blocked/downloaded, the click did not navigate to the current page, and the
-   click actually changed nothing. Unit-tested in `phase19.evalFindings.test.ts`,
+   click actually changed nothing. Unit-tested in `autonomousDefectEvaluation.test.ts`,
    `location.test.ts`.
 3. **Validation-bypass confirmations** from typing-only property cases (seen on the session mock
    before the fix): the session now counts a step as validation evidence only when the case

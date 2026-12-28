@@ -25,12 +25,12 @@
 
 | Gate | Result | Evidence |
 |---|---|---|
-| TypeScript | **PASS** (`tsc -p tsconfig.json`, exit 0) | `.runs/phase19/final-check.log` |
-| Architecture checks | **PASS** (`depcruise`: 170 modules, 428 deps, no violations) | `.runs/phase19/final-lint-arch.log` |
-| Deterministic unit and smoke | **PASS** (77 files / 534 tests; unit under no-network 70/478) | `.runs/phase19/final-check.log`, `final-test-unit-nonetwork.log` |
-| No unintended fixture modifications | **PASS** (0/122 files changed) | `.runs/phase19/baseline/fixtures.all.official-before` vs `.official-after` |
+| TypeScript | **PASS** (`tsc -p tsconfig.json`, exit 0) | `.runs/defect-benchmark/final-check.log` |
+| Architecture checks | **PASS** (`depcruise`: 170 modules, 428 deps, no violations) | `.runs/defect-benchmark/final-lint-arch.log` |
+| Deterministic unit and smoke | **PASS** (77 files / 534 tests; unit under no-network 70/478) | `.runs/defect-benchmark/final-check.log`, `final-test-unit-nonetwork.log` |
+| No unintended fixture modifications | **PASS** (0/122 files changed) | `.runs/defect-benchmark/baseline/fixtures.all.official-before` vs `.official-after` |
 | No uncontrolled external network use | **PASS** (every trial in `unshare -n`; offline fetch guard in tests; 0 LLM calls / $0) | trial records, logs |
-| No unauthorized device operations | **PASS** (read-only host check; no adb/AVD/Wi-Fi changes) | `.runs/phase19/stage6/android-host-check.txt` |
+| No unauthorized device operations | **PASS** (read-only host check; no adb/AVD/Wi-Fi changes) | `.runs/defect-benchmark/stage6/android-host-check.txt` |
 | Reliable cancellation and resource cleanup | **PASS** after fix (driver-loss stop + resume; approval timeout; no lingering processes/temp dirs) | `SESSION_COMPLETION_AND_RESUME.md`, cleanup check |
 
 ## Functional gates
@@ -87,7 +87,7 @@ A **controlled pilot only**, with all of the following restrictions:
 
 ## Sign-off artifacts
 
-- This directory (21 documents), `.runs/phase19/` evidence tree, `.runs/phase19/scores/before-fix/`,
-  `.runs/phase19/scores/after-fix/`, `.runs/phase19/red-green/after-fix/`,
-  `.runs/phase19/report-integrity-after-fix.txt`, `.runs/phase19/cli-mcp-consistency.json`,
-  `.runs/phase19/final-check.log`.
+- This directory (21 documents), `.runs/defect-benchmark/` evidence tree, `.runs/defect-benchmark/scores/before-fix/`,
+  `.runs/defect-benchmark/scores/after-fix/`, `.runs/defect-benchmark/red-green/after-fix/`,
+  `.runs/defect-benchmark/report-integrity-after-fix.txt`, `.runs/defect-benchmark/cli-mcp-consistency.json`,
+  `.runs/defect-benchmark/final-check.log`.
