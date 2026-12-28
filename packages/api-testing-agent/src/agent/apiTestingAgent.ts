@@ -308,7 +308,7 @@ class ApiTestingAgentImpl implements ApiTestingAgent {
             reason = `budget ${budget.isExhausted()} exhausted`;
             break;
           }
-          if (item.kind === 'workflow') continue; // handled in phase 1
+          if (item.kind === 'workflow') continue; // handled in step 1
 
           const operation = operationsById.get(item.ref);
           if (operation === undefined) {

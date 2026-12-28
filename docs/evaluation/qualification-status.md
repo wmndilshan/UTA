@@ -1,6 +1,6 @@
 # Local qualification, 25 December 2026
 
-The starting checkout on `phase19-production-qualification` was at `9f4905a`. It included 13 modified files and 80 new files for the API integration. The first offline run passed 658 of 660 tests. Two fixture investigations failed because the shell lacked npm. With npm on PATH the complete five-test investigation suite passed. The initial architecture scan covered 231 modules and 601 dependencies.
+The starting checkout for this qualification was commit `9f4905a`. It included 13 modified files and 80 new files for the API integration. The first offline run passed 658 of 660 tests. Two fixture investigations failed because the shell lacked npm. With npm on PATH the complete five-test investigation suite passed. The initial architecture scan covered 231 modules and 601 dependencies.
 
 ## Reproduction
 
@@ -17,11 +17,11 @@ git diff --check
 
 for app in api-workshop-billing web-lendlog; do
   for variant in defective healthy; do
-    node --liftoff-only --import tsx eval/phase19/harness/run-trial.ts "$app-$variant" 1
+    node --liftoff-only --import tsx eval/defect-benchmark/harness/run-trial.ts "$app-$variant" 1
   done
-  node --liftoff-only --import tsx eval/phase19/harness/red-green.ts "$app-defective" 1 --label qualification
+  node --liftoff-only --import tsx eval/defect-benchmark/harness/red-green.ts "$app-defective" 1 --label qualification
 done
-node --liftoff-only --import tsx eval/phase19/harness/score.ts --label qualification
+node --liftoff-only --import tsx eval/defect-benchmark/harness/score.ts --label qualification
 ```
 
 Run the following commands from the repository root against disposable loopback servers started with the SDK fixture helpers `startDefectiveApi()` and `startHealthyApi()`. The variables BAD and GOOD are their respective URLs. RUN is the ID returned by the defective run. A nonzero exit is expected for confirmed defects, RED replay and incomplete sessions.
@@ -49,7 +49,7 @@ The verification process used the equivalent direct CLI command `node --liftoff-
 | `pnpm test:smoke` | 56 passed in seven files |
 | Focused holdout and isolation checks following the final helper rename | Nine passed in two files |
 
-All 162 tracked files under `fixtures/` and `eval/` matched their pre-test SHA-256 digests. The historical audits have no tracked changes.
+All 162 tracked files under `fixtures/` and `eval/` matched their pre-test SHA-256 digests. The historical audits under `docs/archive/` are retained as historical records.
 
 ## Frozen dataset trial
 
@@ -69,7 +69,7 @@ For a separate loopback LendLog session, the CLI and MCP ran the objective “Ve
 
 ## Scope and limits
 
-The frozen dataset is a controlled, same-author evaluation. Its billing application exercises the source-route investigation path. The separate SDK fixtures exercise the contract engine. The paid suite and older optional ground-truth suites were not run. The latter lack `fixtures/ground_truth_defects.json` and `fixtures/phase9_ground_truth_defects.json`.
+The frozen dataset is a controlled, same-author evaluation. Its billing application exercises the source-route investigation path. The separate SDK fixtures exercise the contract engine. The paid suite and older optional ground-truth suites were not run. The latter lack `fixtures/ground_truth_defects.json` and `fixtures/holdout_ground_truth_defects.json`.
 
 Android and ScreenBridge have deterministic contract coverage. No device appeared in `adb devices`. Live iOS execution requires macOS and idb. Autonomous UI coverage is partial. Missing authentication and incomplete pagination checks can leave a contract session incomplete. Numeric regression synthesis only binds supported direct literal assertions with a matching local import. Other unbound templates explicitly skip.
 

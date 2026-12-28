@@ -12,7 +12,7 @@ import {
   startHoldoutServer,
 } from "./holdoutApps"
 
-const GROUND_TRUTH_PATH = resolve(__dirname, "../../../fixtures/phase9_ground_truth_defects.json")
+const GROUND_TRUTH_PATH = resolve(__dirname, "../../../fixtures/holdout_ground_truth_defects.json")
 const BENCHMARK = "holdout confusion matrix"
 
 describe("ground-truth benchmark", () => {

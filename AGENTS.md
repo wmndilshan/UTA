@@ -14,7 +14,8 @@ packages/code-intel      tree-sitter scan + impact
 packages/llm             provider models + JSON calls + metrics
 packages/gateway         transport-free tool catalogue
 packages/reporting       artifacts + HTML / JUnit / JSON reports
-fixtures/                sample cases, web fixture, Android AUT source
+fixtures/                sample cases, web/workspace/API fixtures, Android fixture app and dumps
+eval/defect-benchmark/   frozen controlled defect benchmark (inputs immutable)
 testcases/               product cases (YAML/JSON)
 ```
 
@@ -69,7 +70,7 @@ Test suites are selected by file name in `vitest.config.ts`:
 `check` never collects `.live` or `.benchmark` files and blocks any `fetch` to a non-loopback host. Do not run `test:live` or `check:all` without the user's explicit go-ahead. An opt-in suite never skips silently: fail with `[BLOCKED]` and say what is missing, and never substitute or weaken ground truth.
 
 Tests must leave the checkout untouched. The fixture setup scripts rewrite sources and re-init
-nested git repos, so run them on a disposable copy — `fixtures/scripts/materialize.sh <phase>`
+nested git repos, so run them on a disposable copy — `fixtures/scripts/materialize.sh <tool-orchestration|failure-investigation>`
 prints a temp dir — never in place under `fixtures/`.
 
 ## Env knobs

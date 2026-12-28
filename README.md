@@ -10,9 +10,23 @@ observe → plan → admit → approve → execute → verify
 
 Unverified expectations yield `INCOMPLETE`, never `PASSED`. Destructive risk cannot be lowered by a model.
 
----
+**Documentation:** [Docs index](docs/README.md) · [Architecture](docs/architecture/overview.md) · [Semantic grounding](docs/architecture/semantic-grounding.md) · [Contributing](CONTRIBUTING.md) · [Qualification evidence](docs/evaluation/qualification-status.md)
 
-[Architecture and migration](docs/architecture/overview.md) · [Contributing](CONTRIBUTING.md) · [Qualification evidence](docs/evaluation/qualification-status.md)
+## Contents
+
+- [Features](#features)
+- [Repository layout](#repository-layout)
+- [Requirements](#requirements)
+- [Install](#install)
+- [Quick start](#quick-start)
+- [Test case format](#test-case-format)
+- [Control loop and safety](#control-loop-and-safety)
+- [Models and configuration](#models-and-configuration)
+- [Development and quality gates](#development-and-quality-gates)
+- [Evaluation and benchmarks](#evaluation-and-benchmarks)
+- [Documentation](#documentation)
+- [Platform status and limits](#platform-status-and-limits)
+- [Contributing](#contributing)
 
 ## Features
 
@@ -21,39 +35,62 @@ Unverified expectations yield `INCOMPLETE`, never `PASSED`. Destructive risk can
 - **Trusted control loop** — LangGraph spine with risk policy and human-in-the-loop
 - **YAML / JSON test cases** — plain-language steps or structured Action IR
 - **Autonomous sessions** — explore, generate grounded cases, execute, attribute defects
+- **Semantic collection grounding** — identifies records in tables, card lists and recycled Flutter lists by observed identity, probes a detail, learns which listing values it repeats, verifies records, and reports every failure with a taxonomy that keeps agent limitations apart from application defects
 - **Code intelligence** — tree-sitter scan and impact-aware planning
 - **MCP + CLI** — same tool catalogue over stdio (`pnpm mcp`) or terminal (`pnpm uta`)
 - **Honest reports** — HTML / JSON / JUnit under `.runs/`
 
----
+## Repository layout
+
+```text
+apps/
+  cli/                    CLI composition root (`pnpm uta`)
+  mcp/                    MCP stdio server (`pnpm mcp`)
+packages/
+  api-testing-agent/      OpenAPI/Swagger API test engine (standalone SDK, no UTA imports)
+  core/                   Domain + ports (zod); no I/O
+  adapter-web/            Playwright DeviceDriver
+  adapter-android/        ADB + UiAutomator DeviceDriver
+  adapter-ios/            idb DeviceDriver (live with `idb` on macOS, fail-closed elsewhere)
+  control-plane/          LangGraph spine, autonomy, defects, runner
+  testgen/                Case store, generators, exporters
+  code-intel/             Tree-sitter scan + impact
+  llm/                    Provider models + JSON calls + metrics
+  gateway/                Transport-free tool catalogue
+  reporting/              Artifacts + HTML / JUnit / JSON reports
+  tools/                  Workspace, command, memory and API adaptation tools
+docs/                     Architecture, development, evaluation and archived audits
+eval/defect-benchmark/    Frozen controlled defect benchmark (apps, evaluator, harness)
+fixtures/                 Sample cases, web fixture apps, workspace/API fixtures, Android fixtures
+scripts/                  Repository maintenance scripts (`check:all`)
+testcases/                Product test cases (YAML/JSON)
+```
+
+Layer rules enforced by `pnpm lint:arch`:
+
+- `core` is pure (no Playwright, LangChain, or adapters)
+- Adapters depend only on `core`
+- `api-testing-agent` stays independent of UTA imports; `@uta/tools` adapts its public SDK
+- Only `apps/*` may construct adapters
+- Packages never import `apps`, and there are no dependency cycles
+
+See [AGENTS.md](AGENTS.md) for coding-agent guidance and [docs/architecture/overview.md](docs/architecture/overview.md) for package boundaries.
 
 ## Requirements
 
 - Node.js **≥ 20**
 - [pnpm](https://pnpm.io/)
 - Web: Chromium/Chrome (Playwright)
-- Android: `adb` and a connected device/emulator
+- Android: `adb` and a connected device
 - iOS: macOS + `idb` on `PATH` (optional; every capability is fail-closed on other hosts)
-
----
 
 ## Install
 
 ```bash
 pnpm install
-
-# Web browser (Playwright)
-node node_modules/playwright/cli.js install --only-shell chromium
-# or use an installed Chrome channel: --channel chrome
+node node_modules/playwright/cli.js install --only-shell chromium   # or use --channel chrome
+cp .env.example .env                     # only needed for optional model access
 ```
-
-Copy env template if you want optional models:
-
-```bash
-cp .env.example .env
-```
-
----
 
 ## Quick start
 
@@ -68,7 +105,7 @@ pnpm uta api run --spec ./openapi.yaml --url https://staging.example.com \
   --objective "Test registration, orders, authorization and pagination" \
   --max-requests 100 --max-test-cases 50
 
-# Run an autonomous API session with a natural-language objective
+# Autonomous API session driven by a natural-language objective
 pnpm uta autonomous-test -p api --spec ./openapi.yaml --url http://127.0.0.1:5000 \
   --objective "Verify API validation and pagination" --max-actions 150 --max-cases 100
 
@@ -83,7 +120,7 @@ pnpm uta api replay --run-id <run-id> --url http://127.0.0.1:5000
 
 API runs default to read-only mode. On disposable non-production targets, use `--allow-mutations` for `api run` and `api replay`, or `--api-mutations` for `autonomous-test -p api`. Local specs must be inside `--workspace` (the current directory by default); remote specs must share an authorized origin. Artifacts include `report.html`, `report.json`, `junit.xml`, `findings.json`, `coverage.json`, redacted history, and regressions under `.runs/api/<run-id>/`.
 
-The MCP equivalent is `autonomous_test` with the following arguments.
+The MCP equivalent is `autonomous_test` with the following arguments:
 
 ```json
 {
@@ -94,9 +131,9 @@ The MCP equivalent is `autonomous_test` with the following arguments.
 }
 ```
 
-API sessions map actions to HTTP requests and cases to generated tests. Use `UTA_WORKSPACE_ROOT` for MCP spec resolution. The session writes `autonomous-report.json` beside the SDK report. A completed engine run may still have failures, skipped checks or uncovered operations. The session returns FAILED for failed tests or confirmed defects and INCOMPLETE for unresolved coverage. A zero CLI session exit requires PASSED.
+API sessions map actions to HTTP requests and cases to generated tests. Use `UTA_WORKSPACE_ROOT` for MCP spec resolution. The session writes `autonomous-report.json` beside the SDK report. A completed engine run may still have failures, skipped checks or uncovered operations. The session returns `FAILED` for failed tests or confirmed defects and `INCOMPLETE` for unresolved coverage. A zero CLI session exit requires `PASSED`.
 
-For authentication, roles, extra origins and default budgets, use `api run --config <file>` with a file like this one.
+For authentication, roles, extra origins and default budgets, use `api run --config <file>`:
 
 ```yaml
 target: { baseUrl: http://127.0.0.1:5000, environment: test, mode: read-only }
@@ -116,6 +153,11 @@ node fixtures/web/server.mjs 4173
 # Run sample cases
 pnpm uta run fixtures/cases/web-login.yaml -p web --url http://127.0.0.1:4173 --channel chrome
 pnpm uta run fixtures/cases/web-features.yaml -p web --url http://127.0.0.1:4173 --channel chrome --uploads-dir fixtures/uploads
+
+# Autonomous collection walk-through against the generic fixture console
+node fixtures/web/server.mjs 4173
+pnpm uta autonomous-test -p web --url http://127.0.0.1:4173/collections-app.html \
+  --objective "Inspect the first 2 records and verify their details"
 ```
 
 ### Android (USB)
@@ -169,12 +211,11 @@ pnpm uta autonomous-test -p android \
   --objective "Explore this Android app and execute functional tests"
 ```
 
-Budgets: `--max-actions`, `--max-cases`, `--max-time`, `--max-llm-calls`, `--max-cost <usd>`. A session
-stops before the next case once one is reached and says which (`stoppingReason`).
+Budgets: `--max-actions`, `--max-cases`, `--max-time`, `--max-llm-calls`, `--max-cost <usd>`. A session stops before the next case once a budget is reached and reports which one in `stoppingReason`.
 
-A session writes its evidence under `.runs/<run>/session/`: `reports/index.html` links the per-case
-`report.html` pages, and `reports/junit.xml` holds every executed case for CI. `budgetUsage.estimatedCostUsd`
-is the summed LLM spend of the executed cases.
+Objectives that mention **read-only** (or non-mutating / without modifying) restrict the session to navigation, record opening, detail checks and search/filter typing: write-oriented workflow, CRUD and negative generators and business probes do not run. Collection objectives name records and what to do with them (`Open identifiable records and verify their details`, `Inspect the first 20 offers`); see [Autonomous collection testing](docs/development/collection-testing.md).
+
+A session writes its evidence under `.runs/<run>/session/`: `reports/index.html` links the per-case `report.html` pages, `reports/junit.xml` holds every executed case for CI, and collection objectives add `verified-records.csv` and `autonomous-checkpoint.json`. `budgetUsage.estimatedCostUsd` is the summed LLM spend of the executed cases. Use `--resume-from <checkpoint-file-or-dir>` to continue an interrupted session without repeating completed work.
 
 ### Other commands
 
@@ -189,39 +230,6 @@ pnpm mcp   # MCP server on stdio
 ```
 
 Reports: `.runs/<run>/report.html`, `report.json`, `junit.xml`, screenshots.
-
----
-
-## Project layout
-
-```text
-apps/cli                 CLI composition root (`pnpm uta`)
-apps/mcp                 MCP stdio server (`pnpm mcp`)
-packages/api-testing-agent OpenAPI/Swagger API test engine (standalone SDK, no UTA imports)
-packages/core            Domain + ports (zod). No I/O.
-packages/adapter-web     Playwright DeviceDriver
-packages/adapter-android ADB + UiAutomator DeviceDriver
-packages/adapter-ios     idb DeviceDriver (live with `idb` on macOS, fail-closed elsewhere)
-packages/control-plane   LangGraph spine, autonomy, defects, runner
-packages/testgen         Case store, generators, exporters
-packages/code-intel      Tree-sitter scan + impact
-packages/llm             Provider models + JSON calls + metrics
-packages/gateway         Transport-free tool catalogue
-packages/reporting       Artifacts + HTML / JUnit / JSON reports
-fixtures/                Sample cases, web fixture, Android AUT source
-testcases/               Your product cases (YAML/JSON)
-```
-
-**Layer rules** (enforced by `pnpm lint:arch`):
-
-- `core` is pure (no Playwright, LangChain, or adapters)
-- Adapters depend only on `core`
-- Only `apps/*` may construct adapters
-- Packages never import `apps`
-
-See [AGENTS.md](AGENTS.md) for coding-agent guidance.
-
----
 
 ## Test case format
 
@@ -245,9 +253,7 @@ A step may use a structured `do:` action (for example `{ type: tap, target: { te
 
 Sample cases: `fixtures/cases/`.
 
----
-
-## Control loop
+## Control loop and safety
 
 ```text
 setup → observe ─(device locked?)→ deviceGate → person
@@ -268,10 +274,9 @@ setup → observe ─(device locked?)→ deviceGate → person
 | Modes | `auto`, `review-destructive` (default), `step-by-step`, `--allow-destructive` |
 | Scope (web) | Navigation limited to base host + `--allow-host` |
 | Skills | Verified steps stored under `.uta/` and replayed when screens match |
+| Collection outcomes | `detail_verified`, `listing_only`, `ambiguous`, `not_selected`, `failed`, each with a failure-taxonomy code; agent limitations are never reported as application defects |
 
----
-
-## Models (optional)
+## Models and configuration
 
 Without keys, deterministic steps still run.
 
@@ -282,33 +287,54 @@ Without keys, deterministic steps still run.
 | `UTA_MODEL_FAST` / `UTA_MODEL_STRONG` / `UTA_MODEL_VISION` | Pin `provider:model` |
 | `UTA_FORCE_GROUNDING=1` | Set-of-marks grounding on every plan step |
 | `UTA_GROUNDING_IMAGES=0` | Text mark map only (no PNGs to the model) |
-| `UTA_ALLOW_PRIVATE_URLS=1` | Allow private/localhost hosts in URL guard |
+| `UTA_ALLOW_PRIVATE_URLS=1` | Allow private/localhost hosts in the URL guard |
+| `UTA_CASES_DIR` / `UTA_RUNS_DIR` / `UTA_STATE_DIR` | Cases, run artifacts and skills/state directories |
 
-Defaults and more knobs: [`.env.example`](.env.example).
+Defaults and more knobs: [`.env.example`](.env.example). CLI flags always override environment defaults.
 
----
-
-## Development
+## Development and quality gates
 
 ```bash
 pnpm install
-pnpm typecheck
-pnpm lint:arch
-pnpm test:unit
-pnpm check          # typecheck + arch + every deterministic test (offline, no API spend)
+pnpm check          # typecheck + lint:arch + every deterministic test (offline, no API spend)
 ```
 
-`pnpm check` is the default gate: unit tests plus the browser tests that run against local fixtures (Chromium required). It makes no network calls except to loopback, and it never runs the suites that cost money or need extra inputs:
+`pnpm check` is the default gate. It runs the unit tests and the browser tests that run against local fixtures (Chromium required), makes no network calls except to loopback, and never collects suites that cost money or need authored ground truth:
 
 | Command | Runs | When it is blocked |
 |---|---|---|
+| `pnpm test:unit` | Unit tests without a browser | — |
+| `pnpm test:smoke` | Browser smoke tests against local fixtures | Chromium missing |
 | `pnpm test:benchmark` | Ground-truth defect benchmarks | Fails with `[BLOCKED]` if a ground-truth file in `fixtures/` is missing |
 | `pnpm test:live` | Tests that call the paid OpenAI API | Fails with `[BLOCKED]` if `OPENAI_API_KEY` is not set |
 | `pnpm check:all` | Every gate in turn, each one reported | — |
 
----
+Do not run `test:live` or `check:all` without explicit approval. Read [Contributing](CONTRIBUTING.md) and [Testing](docs/development/testing.md) before changing tests or fixtures; fixture materialization rules and the benchmark freeze rules are described there and in [Fixtures](docs/development/fixtures.md).
 
-## Platform status
+## Evaluation and benchmarks
+
+- [`eval/defect-benchmark/`](eval/defect-benchmark/README.md) — frozen, same-author controlled benchmark: two applications, injected defects with anchored edits, independent differential oracles, and a frozen dataset manifest. `verifyDataset()` proves the inputs still match the freeze; the harness runs isolated trials, scores predictions and proves RED/GREEN regressions. See [Fixtures and benchmarks](docs/development/fixtures.md#defect-benchmark-evaldefect-benchmark).
+- [Qualification status](docs/evaluation/qualification-status.md) — local qualification results and reproduction commands.
+- [Collection reliability](docs/evaluation/collection-reliability.md) — measured before/after results of semantic collection grounding on the admin dashboard, a Flutter device and the generic web fixture.
+- [Archived milestone audits](docs/archive/README.md) — historical records retained for traceability.
+
+## Documentation
+
+| Document | Contents |
+| --- | --- |
+| [Docs index](docs/README.md) | Map of all documentation |
+| [Architecture and migration](docs/architecture/overview.md) | Package boundaries, ownership, migration record |
+| [Semantic grounding](docs/architecture/semantic-grounding.md) | Record model, identity precedence, detail verification, failure taxonomy |
+| [Collection testing](docs/development/collection-testing.md) | Running and extending autonomous collection verification |
+| [Testing](docs/development/testing.md) | Test tiers, deterministic gate, offline guard, benchmark rules |
+| [Fixtures](docs/development/fixtures.md) | Fixture suites, materialization, Android fixture app, benchmark dataset |
+| [Qualification status](docs/evaluation/qualification-status.md) | Local qualification evidence and reproduction |
+| [Collection reliability](docs/evaluation/collection-reliability.md) | Measured before/after reliability results |
+| [Archived audits](docs/archive/README.md) | Historical production QA readiness and production qualification records |
+| [AGENTS.md](AGENTS.md) | Guidance for coding agents working in this repository |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Development workflow, conventions, review checklist |
+
+## Platform status and limits
 
 | Platform | Status |
 |---|---|
@@ -317,24 +343,14 @@ pnpm check          # typecheck + arch + every deterministic test (offline, no A
 | Android (adb) | Primary mobile path — UiAutomator, gestures, crash/ANR, recovery |
 | iOS (idb) | Live on macOS with `idb` on `PATH`; fail-closed on other hosts. Not yet verified on a real simulator from this repo |
 
-### Known limits
+Known limits:
 
-- Swift grammar on Node 24: run with `--liftoff-only` (CLI scripts already do)
+- Swift grammar on Node 24: run with `--liftoff-only` (package scripts already do)
 - Android `input text` / digit entry is ASCII-oriented
 - Closed shadow roots are invisible; limited iframe depth on web
+- Virtualized/recycled lists expose only their rendered window to collection discovery; records outside the window are not reported as verified
+- Positions learned from an unlabelled card layout may not hold on a differently shaped card; such records are reported as failed assertions, not as application defects
 
----
+## Contributing
 
-## Configuration tips
-
-```bash
-# Cases and run directories
-export UTA_CASES_DIR=testcases
-export UTA_RUNS_DIR=.runs
-export UTA_STATE_DIR=.uta
-
-# Default Android serial
-export ANDROID_SERIAL=<device-serial>
-```
-
-CLI flags always override env defaults.
+Use Node 20 or newer, pnpm and Playwright Chromium. Keep `pnpm check` and `git diff --check` green before committing, never commit secrets or raw runtime evidence, and do not weaken opt-in gates or frozen benchmark labels. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full workflow, commit conventions and review checklist.
