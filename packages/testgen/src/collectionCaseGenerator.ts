@@ -154,6 +154,11 @@ export function strengthenContract(contract: DetailContract, collection: UiColle
   const stable = stableShapes(collection)
   const relations = (contract.relations ?? []).map(relation => {
     if (relation.evidence === "EXPLICIT_LABEL" || relation.evidence === "SEMANTIC_RELATIONSHIP") return relation
+    if (relation.shape === "relative-time") {
+      // A countdown or "time ago" badge changes while the listing is open. Its absence on a
+      // later detail is not a listing/detail contradiction.
+      return { ...relation, evidence: "POSITIONAL_HYPOTHESIS" as const }
+    }
     if (relation.shape === "text") {
       // A merchant name is still a merchant name when one card's title absorbed it. Assert the
       // text this record actually shows; do not require every card to split its label the same way.

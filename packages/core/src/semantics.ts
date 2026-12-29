@@ -138,7 +138,7 @@ const PERCENT_RE = /\d+(?:[.,]\d+)?\s*%|\b(?:cashback|off|discount|වට්ට�
 const DATE_RE =
   /\b(?:\d{4}-\d{2}-\d{2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}|\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*)\b/i
 const SINHALA_DATE_RE = /(?:වලංගු|දිනය|ජන|පෙබ|මාර්තු|අප්‍රේල්|මැයි|ජූනි|ජූලි|අගෝ|සැප්|ඔක්|නොවැ|දෙසැ)/
-const RELATIVE_RE = /\b\d+\s*(?:min|mins|minute|minutes|hour|hours|day|days|ago)\b/i
+const RELATIVE_RE = /\b\d+\s*(?:min|mins|minute|minutes|hour|hours|day|days|ago|left|remaining)\b|\d+\s*(?:විනාඩි|පැය|දින).{0,12}(?:ඉතිරි|පෙර)|ඉතිරියි/i
 const CURRENCY_RE = /(?:rs\.?|lkr|usd|\$|€|£)\s*\d|\d[\d,]*\s*(?:rs\.?|lkr)\b/i
 const CODE_RE = /^[A-Z]{2,6}$/
 const NUMBER_RE = /^\d+(?:[.,]\d+)?$/
