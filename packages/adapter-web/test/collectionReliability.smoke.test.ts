@@ -44,6 +44,7 @@ describe("controlled collection reliability variants", () => {
     const progress = report.collectionProgress!
     expect(progress.detailVerified).toBeGreaterThan(0)
     expect(report.defects).toEqual([])
+    expect(progress.defectCandidates ?? []).toEqual([])
     const failedOptional = progress.collections!.flatMap(collection => collection.records).filter(record => record.failure === "ASSERTION_FAILURE")
     expect(failedOptional).toEqual([])
     expect(progress.collections!.flatMap(collection => collection.records).filter(record => record.possibleApplicationDefect)).toEqual([])
@@ -77,5 +78,8 @@ describe("controlled collection reliability variants", () => {
     expect(bad?.status).toBe("failed")
     expect(bad?.possibleApplicationDefect).toBe(true)
     expect(report.collectionProgress!.failureCounts?.ASSERTION_FAILURE ?? 0).toBeGreaterThan(0)
-  }, 180_000)
+    expect(report.collectionProgress!.defectCandidates?.some(candidate => candidate.title === "Beta Mart weekend" && candidate.reproducible)).toBe(true)
+    expect(report.defects.some(defect => defect.kind === "cross_view_inconsistency" && defect.evidence.targetLabel === "Beta Mart weekend")).toBe(true)
+    expect(report.defects).toHaveLength(1)
+  }, 240_000)
 })

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Ticket desk</title>
+  <style>
+    body { font-family: Georgia, serif; margin: 24px; background: #f3efe6; color: #1d1a16; }
+    table { border-collapse: collapse; width: 100%; background: #fff; }
+    th, td { border-bottom: 1px solid #ddd4c4; padding: 8px 10px; text-align: left; }
+    tr[data-open] { cursor: pointer; }
+    .drawer { margin-top: 16px; padding: 16px; background: #fff; border: 1px solid #cfc3ae; }
+    .sla { color: #6a5a3a; }
+  </style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+  const variant = new URLSearchParams(location.search).get("variant") || "healthy";
+  const TICKETS = [
+    { id: "T-104", title: "Printer queue stuck", owner: "Nimal Perera", priority: "High", sla: "4h" },
+    { id: "T-118", title: "Badge reader offline", owner: "Asha Fernando", priority: "Medium" },
+    { id: "T-131", title: "කාර්යාල විදුලිය", owner: "Sahan Silva", priority: "Low", sla: "2d" },
+    { id: "T-140", title: "VPN certificate expiry", owner: "Maya Chen", priority: "High", sla: "8h" }
+  ];
+  const state = { open: null };
+  const el = (tag, attrs = {}, children = []) => {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(attrs)) {
+      if (key === "onclick") node.onclick = value;
+      else node.setAttribute(key, value);
+    }
+    for (const child of [].concat(children)) node.append(child);
+    return node;
+  };
+  function openTicket(id) {
+    state.open = id;
+    history.pushState({ id }, "");
+    render();
+  }
+  window.addEventListener("popstate", () => { state.open = null; render(); });
+  function listing() {
+    const table = el("table", { "aria-label": "Open tickets" }, [
+      el("thead", {}, [el("tr", {}, ["Ticket", "Title", "Owner", "Priority", "SLA"].map(label => el("th", {}, [label])))]),
+      el("tbody", {}, TICKETS.map(ticket => el("tr", { "data-open": ticket.id, onclick: () => openTicket(ticket.id) }, [
+        el("td", {}, [ticket.id]),
+        el("td", {}, [el("button", { type: "button" }, [ticket.title])]),
+        el("td", {}, [ticket.owner]),
+        el("td", {}, [ticket.priority]),
+        el("td", { class: "sla" }, [ticket.sla || ""])
+      ])))
+    ]);
+    return el("div", {}, [el("h1", {}, ["Ticket desk"]), table]);
+  }
+  function detail() {
+    const ticket = TICKETS.find(item => item.id === state.open);
+    const owner = variant === "defective" && ticket.id === "T-118" ? "Unassigned" : ticket.owner;
+    return el("div", { class: "drawer" }, [
+      el("button", { type: "button", onclick: () => history.back() }, ["Back to tickets"]),
+      el("h1", {}, [ticket.title]),
+      el("p", {}, ["Owner: " + owner]),
+      el("p", {}, ["Priority: " + ticket.priority]),
+      ticket.sla ? el("p", {}, ["SLA: " + ticket.sla]) : el("span", {}),
+      el("button", { type: "button", onclick: () => { window.__closed = true; } }, ["Close ticket"])
+    ]);
+  }
+  function render() {
+    document.getElementById("app").replaceChildren(state.open ? detail() : listing());
+  }
+  render();
+</script>
+</body>
+</html>
