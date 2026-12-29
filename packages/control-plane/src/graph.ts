@@ -685,6 +685,16 @@ export function buildRunGraph(ctx: RunContext) {
         const match = ctx.skills.lookupMatch(ctx.appId, step.instruction ?? step.description, state.observation?.root ?? observation.root)
         if (match) ctx.skills.recordFailure(match.id)
       }
+      // Back can restore a recycled list with the next record outside the rendered window.
+      // Re-checking the same tree will not reveal it; hunt, then verify again without pressing Back twice.
+      const missingAfterBack = current.action?.type === "back" && failed.some(result => result.assertion.kind === "textContains")
+      // A detail can keep a listing value below the first viewport. Absence on that first tree
+      // is not yet a listing/detail contradiction.
+      const missingOnDetail = /^Verify the detail shows /.test(step.description) && failed.some(result => result.assertion.kind === "textContains")
+      if ((missingAfterBack || missingOnDetail) && state.attempt < ctx.maxAttempts) {
+        ctx.log({ type: "verify", step: step.index, message: `failed: ${current.error}` })
+        return new Command({ update: { current, observation, lastError: current.error }, goto: "recover" })
+      }
     } else if (results.some(result => result.status === "unverifiable")) {
       current.status = "incomplete"
       current.error = "expectation could not be verified (no model judge configured)"
@@ -760,12 +770,66 @@ export function buildRunGraph(ctx: RunContext) {
       current.error = state.lastError ?? "could not perform step"
       return new Command({ update: { current, attempt }, goto: "advance" })
     }
-    const notFound = /not_found|nothing matches|not in the current snapshot|element_not_found|cannot|could not/.test(state.lastError ?? "")
+    const notFound = /not_found|nothing matches|not in the current snapshot|element_not_found|cannot|could not|not on screen/.test(state.lastError ?? "")
+    const resumeAfterHunt = (current.action?.type === "back" && current.result?.ok) || /^Verify the detail shows /.test(step.description) ? "verify" : "plan"
 
     ctx.log({ type: "recover", step: step.index, message: `attempt ${attempt}/${ctx.maxAttempts}: ${state.lastError ?? ""}`.slice(0, 400) })
     if (attempt === 1 && notFound && await closeCoveringOverlay(current, "the step's target was not visible")) {
       const observation = await driver.observe()
-      return new Command({ update: { attempt, observation, current, proposal: null }, goto: "plan" })
+      return new Command({ update: { attempt, observation, current, proposal: null }, goto: resumeAfterHunt })
+    }
+
+    // A detail can show the record name on the first viewport and a listing value only after
+    // scrolling. Re-checking the scrolled tree would lose the name. Remember every viewport.
+    if (/^Verify the detail shows /.test(step.description) && attempt <= ctx.maxAttempts) {
+      const needed = step.assertions.filter(assertion => assertion.kind === "textContains").map(assertion => assertion.text)
+      let observation = await driver.observe()
+      const found = new Set<string>()
+      const note = (root: UiNode) => {
+        for (const text of needed) if (screenHasAllLabels(root, [text])) found.add(text)
+      }
+      note(observation.root)
+      // The step description quotes a shortened title; the identity assertion keeps the full name.
+      const identity = step.assertions.find(assertion => assertion.kind === "textContains" && assertion.provenance === "user_requirement")
+      const title = identity?.kind === "textContains" ? identity.text : huntLabelsFromInstruction(step.description)[0]
+      const scrollDetail = async (direction: "up" | "down") => {
+        const hosts = flatten(observation.root).filter(node => node.scrollable === true || node.role === "scrollview")
+        const host = hosts.sort((a, b) => ((b.bounds?.width ?? 0) * (b.bounds?.height ?? 0)) - ((a.bounds?.width ?? 0) * (a.bounds?.height ?? 0)))[0]
+        if (!host) return false
+        await driver.perform({ type: "scroll", direction, amount: 0.55, target: { snapshotId: observation.snapshotId, elementId: host.id } })
+        observation = await driver.observe()
+        return true
+      }
+      if (needed.length && title && found.has(title) && needed.some(text => !found.has(text)) && await scrollDetail("down")) {
+        note(observation.root)
+        for (let i = 0; i < 5 && needed.some(text => !found.has(text)); i++) {
+          if (!await scrollDetail("down")) break
+          note(observation.root)
+        }
+        if (needed.every(text => found.has(text))) {
+          for (let up = 0; up < 6; up++) await scrollDetail("up")
+          current.assertions = (current.assertions ?? []).map(result =>
+            result.assertion.kind === "textContains" && found.has(result.assertion.text)
+              ? { ...result, status: "pass" as const, detail: `text contains "${result.assertion.text}" on the detail` }
+              : result,
+          )
+          current.status = current.assertions.some(result => result.status === "fail") ? "failed" : "passed"
+          current.error = current.status === "passed" ? undefined : current.error
+          current.postObservation = observation
+          current.recoveries = [...current.recoveries, `scrolled the detail and found ${needed.find(text => text !== title) ?? title}`]
+          ctx.log({ type: "recover", step: step.index, message: `detail scroll collected ${found.size} listing value(s)` })
+          if (current.status === "passed") return new Command({ update: { attempt, observation, current, proposal: null }, goto: "advance" })
+        } else {
+          current.recoveries = [...current.recoveries, `detail scroll missed ${needed.filter(text => !found.has(text)).slice(0, 3).join("|")}`]
+          for (let up = 0; up < 6; up++) await scrollDetail("up")
+        }
+      }
+      // The failed verification already recorded the missing text. Re-checking the same first
+      // viewport cannot reveal a value the bounded scroll did not find, and it spends the
+      // session budget that the remaining records still need.
+      current.status = "failed"
+      current.error = current.error ?? state.lastError ?? undefined
+      return new Command({ update: { attempt, observation, current, proposal: null }, goto: "advance" })
     }
 
     // Scroll-hunt for in-app controls named in the step (e.g. product Share) before
@@ -794,7 +858,7 @@ export function buildRunGraph(ctx: RunContext) {
           if (screenHasAllLabels(observation.root, huntLabels)) {
             current.recoveries = [...current.recoveries, `scrolled to find ${huntLabels[0]}`]
             ctx.log({ type: "recover", step: step.index, message: `scroll-hunt found "${huntLabels[0]}" after ${i + 1} scroll(s)` })
-            return new Command({ update: { attempt, observation, current, proposal: null }, goto: "plan" })
+            return new Command({ update: { attempt, observation, current, proposal: null }, goto: resumeAfterHunt })
           }
         }
         current.recoveries = [...current.recoveries, `scroll-hunt missed ${huntLabels.slice(0, 3).join("|")}`]
@@ -805,7 +869,7 @@ export function buildRunGraph(ctx: RunContext) {
         for (let i = 0; i < 8; i++) {
           if (screenHasAllLabels(observation.root, huntLabels)) {
             current.recoveries = [...current.recoveries, `restored the list and found ${huntLabels[0]}`]
-            return new Command({ update: { attempt, observation, current, proposal: null }, goto: "plan" })
+            return new Command({ update: { attempt, observation, current, proposal: null }, goto: resumeAfterHunt })
           }
           observation = await scrollListing("down", 0.55)
         }
@@ -816,7 +880,7 @@ export function buildRunGraph(ctx: RunContext) {
       await new Promise(resolve => setTimeout(resolve, 800))
     }
     const observation = await driver.observe()
-    return new Command({ update: { attempt, observation, current, proposal: null }, goto: "plan" })
+    return new Command({ update: { attempt, observation, current, proposal: null }, goto: resumeAfterHunt })
   }
 
   const guidance = async (state: RunStateValue) => {

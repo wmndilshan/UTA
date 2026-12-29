@@ -97,6 +97,8 @@ export function scoreCaseForObjective(tc: TestCase, parsed: ParsedObjective): nu
   }
   // Opening records and verifying their details is what an objective that names records is about.
   if (parsed.kinds.includes("inspect_collection") && tc.tags.includes("collection")) score += 40
+  // Chains check the way back after the records themselves have been verified.
+  if (tc.tags.includes("multi-record")) score -= 20
   const weakRoleOnly = tc.steps.every(s => {
     const t = (s.do as { target?: Record<string, unknown> } | undefined)?.target
     if (!t || typeof t !== "object") return false

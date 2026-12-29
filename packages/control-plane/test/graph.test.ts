@@ -1,7 +1,27 @@
 import { tempDir } from "../../tools/test/tempDir"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
-import { TestCase, type HumanChannel, type HumanRequest, type HumanResponse, type TestCaseInput } from "@uta/core"
+import {
+  TestCase,
+  ACTION_TYPES,
+  emptySignals,
+  ok,
+  screenSignature,
+  SnapshotCache,
+  type Action,
+  type ActionResult,
+  type AppState,
+  type ArtifactRef,
+  type CapabilityMatrix,
+  type CapabilityStatus,
+  type DeviceDriver,
+  type HumanChannel,
+  type HumanRequest,
+  type HumanResponse,
+  type Observation,
+  type TestCaseInput,
+  type UiNode,
+} from "@uta/core"
 import { compileCase } from "@uta/testgen"
 import { runCase, SkillStore } from "../src"
 import { FakeDriver } from "./fakeDriver"
@@ -168,9 +188,166 @@ describe("control plane graph", () => {
     expect(report.status).toBe("passed")
   })
 
+  it("scrolls a detail before treating a listing value as missing", async () => {
+    const title = "Up to 20% off on Selected items + Up to 06 months 0% installments at D.S. Jayasinghe Opticians"
+    const driver = new ScrollableDetailDriver(title)
+    const report = await runCase({
+      ir: ir({
+        steps: [
+          { action: `Open "${title}"`, do: { type: "tap", target: { role: "button", name: title } }, expect: [{ kind: "textContains", text: title, provenance: "user_requirement" }] },
+          { action: `Verify the detail shows "${title.slice(0, 80)}" and 1 more value(s) observed on the listing`, do: { type: "wait", ms: 10 }, expect: [{ kind: "textContains", text: title, provenance: "user_requirement" }, { kind: "textContains", text: "Maradana", provenance: "model_hypothesis" }] },
+        ],
+      }),
+      driver, appId: "detail-scroll", screenshots: false, maxAttempts: 3, verifyTimeoutMs: 200,
+    })
+    expect(report.status).toBe("passed")
+    expect(report.steps[1]!.recoveries.some(note => /scrolled the detail/.test(note))).toBe(true)
+  })
+
+  it("re-finds the next record after Back when the list shows only a window", async () => {
+    const driver = new WindowedListDriver(["Alpha Shop detail title", "Beta Shop detail title"])
+    const report = await runCase({
+      ir: ir({
+        steps: [
+          { action: 'Open "Alpha Shop detail title"', do: { type: "tap", target: { role: "button", name: "Alpha Shop detail title" } }, expect: [{ kind: "textContains", text: "Alpha Shop detail title" }] },
+          { action: 'Go back to the collection and find "Beta Shop detail title" again', do: { type: "back" }, expect: [{ kind: "appInForeground" }, { kind: "textContains", text: "Beta Shop detail title", provenance: "model_hypothesis" }] },
+        ],
+      }),
+      driver, appId: "windowed", screenshots: false, maxAttempts: 4, verifyTimeoutMs: 200,
+    })
+    expect(report.status).toBe("passed")
+    expect(report.steps[1]!.recoveries.some(note => /scrolled to find|restored the list/.test(note))).toBe(true)
+    expect(driver.performed.filter(action => action.type === "back")).toHaveLength(1)
+  })
+
   it("persists checkpoints to SQLite", async () => {
     const dir = tempDir("uta-graph-")
     const report = await runCase({ ir: ir({ steps: [{ action: 'Tap "Login"' }] }), driver: app(), appId: "fake", checkpointPath: join(dir, "cp.sqlite"), runId: "r1", screenshots: false })
     expect(report.status).toBe("passed")
   })
 })
+
+/** A detail whose listing location sits below the first viewport. */
+class ScrollableDetailDriver implements DeviceDriver {
+  readonly platform = "android" as const
+  readonly performed: Action[] = []
+  private screen: "list" | "detail" = "list"
+  private detailWindow = 0
+  private readonly snapshots = new SnapshotCache()
+
+  constructor(private readonly title = "Alpha Shop detail title") {}
+
+  capabilities(): CapabilityMatrix {
+    const actions = Object.fromEntries(ACTION_TYPES.map(type => [type, "LIVE_VERIFIED" as CapabilityStatus])) as CapabilityMatrix["actions"]
+    return { platform: "android", driver: "scrollable-detail", actions, observe: "LIVE_VERIFIED", screenshot: "LIVE_VERIFIED", logs: "LIVE_VERIFIED" }
+  }
+
+  async start(): Promise<void> {}
+  async stop(): Promise<ArtifactRef[]> { return [] }
+  async screenshot(): Promise<Buffer> { return Buffer.from("") }
+  async appState(): Promise<AppState> {
+    return { appId: "detail-scroll", foreground: true, location: "app://main" }
+  }
+
+  private tree(): UiNode {
+    if (this.screen === "detail") {
+      const children: UiNode[] = this.detailWindow > 0
+        ? [{ id: "place", role: "text", text: "Maradana", enabled: true, children: [] }]
+        : [{ id: "title", role: "heading", name: this.title, enabled: true, children: [] }]
+      return {
+        id: "root", role: "document", enabled: true, children: [{
+          id: "detail", role: "scrollview", scrollable: true, enabled: true, bounds: { x: 0, y: 0, width: 400, height: 800 }, children,
+        }],
+      }
+    }
+    return {
+      id: "root", role: "document", enabled: true, children: [
+        { id: "row", role: "button", name: this.title, clickable: true, enabled: true, children: [] },
+      ],
+    }
+  }
+
+  async observe(): Promise<Observation> {
+    const root = this.tree()
+    const snapshotId = this.snapshots.remember(root)
+    return { snapshotId, platform: "android", capturedAt: new Date().toISOString(), app: await this.appState(), root, signature: screenSignature(root), nodeCount: 3, truncated: false, signals: emptySignals() }
+  }
+
+  async perform(action: Action): Promise<ActionResult> {
+    const nodes = this.snapshots.check(action)
+    if (!Array.isArray(nodes)) return nodes
+    this.performed.push(action)
+    this.snapshots.invalidate()
+    if (action.type === "tap") this.screen = "detail"
+    if (action.type === "scroll" && this.screen === "detail") this.detailWindow = action.direction === "up" ? 0 : 1
+    return ok()
+  }
+}
+
+/** A list that renders one record at a time. Back returns to the top window. */
+class WindowedListDriver implements DeviceDriver {
+  readonly platform = "android" as const
+  readonly performed: Action[] = []
+  private screen: "list" | "detail" = "list"
+  private window = 0
+  private opened = ""
+  private readonly snapshots = new SnapshotCache()
+
+  constructor(private readonly records: string[]) {}
+
+  capabilities(): CapabilityMatrix {
+    const actions = Object.fromEntries(ACTION_TYPES.map(type => [type, "LIVE_VERIFIED" as CapabilityStatus])) as CapabilityMatrix["actions"]
+    return { platform: "android", driver: "windowed-list", actions, observe: "LIVE_VERIFIED", screenshot: "LIVE_VERIFIED", logs: "LIVE_VERIFIED" }
+  }
+
+  async start(): Promise<void> {}
+  async stop(): Promise<ArtifactRef[]> { return [] }
+  async screenshot(): Promise<Buffer> { return Buffer.from("") }
+  async appState(): Promise<AppState> {
+    return { appId: "windowed", foreground: true, location: "app://main" }
+  }
+
+  private tree(): UiNode {
+    if (this.screen === "detail") {
+      return {
+        id: "root", role: "document", enabled: true, children: [
+          { id: "title", role: "heading", name: this.opened, enabled: true, children: [] },
+        ],
+      }
+    }
+    const title = this.records[this.window] ?? this.records[0]!
+    return {
+      id: "root", role: "document", enabled: true, children: [{
+        id: "list", role: "scrollview", scrollable: true, enabled: true, bounds: { x: 0, y: 0, width: 400, height: 800 }, children: [
+          { id: "row", role: "button", name: title, clickable: true, enabled: true, bounds: { x: 0, y: 40, width: 400, height: 80 }, children: [] },
+        ],
+      }],
+    }
+  }
+
+  async observe(): Promise<Observation> {
+    const root = this.tree()
+    const snapshotId = this.snapshots.remember(root)
+    return { snapshotId, platform: "android", capturedAt: new Date().toISOString(), app: await this.appState(), root, signature: screenSignature(root), nodeCount: 3, truncated: false, signals: emptySignals() }
+  }
+
+  async perform(action: Action): Promise<ActionResult> {
+    const nodes = this.snapshots.check(action)
+    if (!Array.isArray(nodes)) return nodes
+    this.performed.push(action)
+    this.snapshots.invalidate()
+    if (action.type === "tap") {
+      const name = nodes[0]?.name ?? ""
+      if (this.records.includes(name)) {
+        this.opened = name
+        this.screen = "detail"
+      }
+    } else if (action.type === "back") {
+      this.screen = "list"
+      this.window = 0
+    } else if (action.type === "scroll") {
+      this.window = Math.max(0, Math.min(this.records.length - 1, this.window + (action.direction === "up" ? -1 : 1)))
+    }
+    return ok()
+  }
+}
