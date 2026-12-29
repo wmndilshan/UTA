@@ -61,6 +61,14 @@ export function defectFingerprint(defect: DiscoveredDefect): string {
   if (kind === "incorrect_calculation") {
     return `incorrect_calculation|${location || "app"}|${titleCore.slice(0, 40) || descCore.slice(0, 40)}`
   }
+  // A collection contradiction is the same finding across the probe, the follow-up, a later
+  // window and a resume when the collection, the record and the listing value agree.
+  const collection = defect.evidence.context?.match(/collection=([^;]+)/)?.[1]
+  const record = defect.evidence.context?.match(/record=([^;]+)/)?.[1]
+  const value = defect.evidence.context?.match(/value=([^;]+)/)?.[1]
+  if (kind === "cross_view_inconsistency" && collection && record && value) {
+    return `cross_view_inconsistency|${normalizeText(collection)}|${normalizeText(record)}|${normalizeText(value)}`
+  }
   return [kind, location, target || titleCore.slice(0, 60), descCore.slice(0, 50)].filter(Boolean).join("|")
 }
 

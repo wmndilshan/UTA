@@ -264,6 +264,8 @@ describe("autonomous collection verification", () => {
     expect(collection.fieldsAsserted).toBeGreaterThan(0)
     expect(collection.fieldVerified).toBe(5)
     expect(collection.nameOnlyVerified).toBe(0)
+    expect(report.defects).toEqual([])
+    expect(collection.defectCandidates ?? []).toEqual([])
     expect(collection.collections).toHaveLength(2)
     for (const outcome of collection.collections!) {
       expect(outcome.records.every(record => record.status === "detail_verified")).toBe(true)
@@ -429,5 +431,20 @@ describe("autonomous collection verification", () => {
     const verifyFields = report.subgoals.find(subgoal => subgoal.id === "verify-fields")!
     expect(verifyFields.status).toBe("FAILED")
     expect(verifyFields.blockerReason).toMatch(/40% off at Colombo City Centre/)
-  })
+    // The supported contradiction is reproduced and admitted; a record flag alone is not the finding.
+    expect(collection.defectCandidates?.some(candidate => candidate.title === "40% off at Colombo City Centre" && candidate.reproducible)).toBe(true)
+    expect(report.defects.some(defect => defect.kind === "cross_view_inconsistency" && defect.evidence.targetLabel === "40% off at Colombo City Centre")).toBe(true)
+    expect(report.investigations.some(investigation => investigation.regressionCase?.tags.includes("collection"))).toBe(true)
+    expect(report.defects.filter(defect => defect.evidence.targetLabel === "40% off at Colombo City Centre")).toHaveLength(1)
+
+    const resumed = await runAutonomousTestingSession({
+      driver,
+      appId: "admin-fake",
+      objective: OBJECTIVE,
+      artifactDir: tempDir("uta-collection-mismatch-resume-"),
+      resumeFrom: report.checkpointPath,
+      budgets: { maxActions: 120, maxTestCases: 20, maxScreens: 6, maxRuntimeMs: 120_000 },
+    })
+    expect(resumed.defects.filter(defect => defect.kind === "cross_view_inconsistency")).toHaveLength(1)
+  }, 180_000)
 })

@@ -47,6 +47,17 @@ export interface AutonomousSessionCheckpoint {
   defectFingerprints: string[]
   /** Records whose detail a session verified. A resume keeps them verified and does not repeat them. */
   collectionRecords?: Array<{ collectionKey: string; recordKey: string; title: string; fieldsAsserted?: number }>
+  /** Admitted collection findings, kept so a resume does not count the same contradiction twice. */
+  collectionFindings?: Array<{
+    id: string
+    kind: string
+    status: "confirmed" | "suspected"
+    title: string
+    severity: "critical" | "high" | "medium" | "low"
+    confidence: number
+    description: string
+    evidence: { action?: string; location?: string; context?: string; targetLabel?: string }
+  }>
   stoppingReason?: string
 }
 

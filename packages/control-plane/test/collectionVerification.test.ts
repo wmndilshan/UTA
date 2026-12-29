@@ -144,6 +144,32 @@ describe("optional unlabelled fields", () => {
     expect(learnDetailContract(record, detail).fields).not.toContain("Bank")
   })
 
+  it("does not assert a live countdown badge as a listing/detail contradiction", () => {
+    const listing = el("document", [el("generic", [
+      card("a", "Alpha Cafe, 20% off, දින 2ක් ඉතිරියි", 0),
+      card("b", "Beta Mart, 15% off, දින 5ක් ඉතිරියි", 200),
+    ])])
+    const collection = discoverCollections(listing)[0]!
+    const probe = collection.records[0]!
+    const detail = el("document", [
+      el("heading", [text(probe.title)], { name: probe.title }),
+      el("text", [], { text: "Alpha Cafe" }),
+      el("text", [], { text: "20% off" }),
+      el("text", [], { text: "දින 2ක් ඉතිරියි" }),
+    ])
+    const generated = generateCollectionCases({
+      platform: "android",
+      collection,
+      records: collection.records,
+      detailContract: learnDetailContract(probe, detail),
+      includeMultiRecord: false,
+    })
+    const beta = collection.records.find(record => record.segments.join(" ").includes("Beta Mart"))!
+    const betaPlan = generated.plans.find(plan => plan.records[0]?.recordKey === beta.recordKey)!
+    expect(betaPlan.records[0]!.expectedValues).toContain("15% off")
+    expect(betaPlan.records[0]!.expectedValues.some(value => /ඉතිරියි/.test(value))).toBe(false)
+  })
+
   it("asserts a distance only when every identifiable card shows that shape", () => {
     const listing = el("document", [el("generic", [
       card("a", "Alpha Cafe, 20% off, 2.8 km", 0),
@@ -276,12 +302,89 @@ describe("follow-ups for a list that renders a window", () => {
     return suite.afterCase(probe.provenance.testCase.key, report)
   }
 
-  it("does not chain records in a virtualized (scrollview) list", () => {
+  it("keeps opening a windowed list whose only extra badge is a live relative time", () => {
+    const feed = el("document", [el("scrollview", [
+      card("a", "Activity item 1, 1 min ago"),
+      card("b", "Activity item 2, 2 min ago"),
+      card("c", "Activity item 3, 3 min ago"),
+    ])])
+    const sites = collectionSites([{ observation: view(feed), path: [], scrolls: 0 }])
+    const suite = startCollectionRun({ sites, targetCount: 3 })
+    const probe = suite.cases[0]!
+    const verifyIndex = probe.plan.verifyStep[0]!
+    const detail = el("document", [
+      el("heading", [text("Activity item 1")], { name: "Activity item 1" }),
+      el("text", [], { text: "1 min ago" }),
+    ])
+    const report = {
+      caseKey: probe.provenance.testCase.key,
+      status: "passed",
+      steps: probe.provenance.testCase.steps.map((_, index) =>
+        index === verifyIndex
+          ? {
+              index,
+              status: "passed",
+              assertions: [{ assertion: { kind: "textContains", text: "Activity item 1", provenance: "user_requirement" }, status: "pass", by: "deterministic", detail: "ok" }],
+              postObservation: view(detail, "app://main/detail"),
+            }
+          : { index, status: "passed" },
+      ),
+    } as unknown as RunReport
+    const added = suite.afterCase(probe.provenance.testCase.key, report)
+    expect(added.some(item => item.plan.kind === "record-detail" && item.plan.records[0]!.title.includes("Activity item 2"))).toBe(true)
+    expect(added.flatMap(item => item.plan.records.flatMap(record => record.expectedValues)).some(value => /min ago/.test(value))).toBe(false)
+  })
+
+  it("chains records in a virtualized (scrollview) list when every title is unambiguous", () => {
     const virtualized = el("document", [el("scrollview", [card("a", "Alpha Shop, 20% off on coffee"), card("b", "Beta Shop, 15% off on tea")])])
     const added = followUpsFor(virtualized)
     expect(added.length).toBeGreaterThan(0)
-    expect(added.every(item => item.plan.kind !== "multi-record")).toBe(true)
+    expect(added.some(item => item.plan.kind === "multi-record")).toBe(true)
     expect(added.some(item => item.plan.kind === "record-detail" && item.plan.records[0]!.expectedValues.includes("Alpha Shop"))).toBe(true)
+  })
+
+  it("does not treat a name lost after a detail scroll as an application defect", () => {
+    const plain = el("document", [el("generic", [card("a", "Alpha Shop, 20% off on coffee"), card("b", "Beta Shop, 15% off on tea")])])
+    const sites = collectionSites([{ observation: view(plain), path: [], scrolls: 0 }])
+    const suite = startCollectionRun({ sites, targetCount: 2 })
+    const probe = suite.cases[0]!
+    const verifyIndex = probe.plan.verifyStep[0]!
+    const passed = {
+      caseKey: probe.provenance.testCase.key,
+      status: "passed",
+      steps: probe.provenance.testCase.steps.map((_, index) =>
+        index === verifyIndex
+          ? {
+              index,
+              status: "passed",
+              assertions: [{ assertion: { kind: "textContains", text: "20% off on coffee", provenance: "user_requirement" }, status: "pass", by: "deterministic", detail: "ok" }],
+              postObservation: view(detail, "app://main/detail"),
+            }
+          : { index, status: "passed" },
+      ),
+    } as unknown as RunReport
+    const added = suite.afterCase(probe.provenance.testCase.key, passed)
+    const recordCase = added.find(item => item.plan.kind === "record-detail")!
+    const recordVerify = recordCase.plan.verifyStep[0]!
+    const title = recordCase.plan.records[0]!.title
+    const scrolled = {
+      caseKey: recordCase.provenance.testCase.key,
+      status: "failed",
+      steps: recordCase.provenance.testCase.steps.map((_, index) =>
+        index === recordVerify
+          ? {
+              index,
+              status: "failed",
+              recoveries: ["scrolled the detail and found Galle Road"],
+              assertions: [{ assertion: { kind: "textContains", text: title, provenance: "user_requirement" }, status: "fail", by: "deterministic", detail: `text "${title}" not on screen` }],
+              postObservation: view(el("document", [el("text", [], { text: "Galle Road, Colombo 06" })]), "app://main/detail"),
+            }
+          : { index, status: "passed" },
+      ),
+    } as unknown as RunReport
+    const outcome = suite.caseOutcomes(recordCase.provenance.testCase.key, scrolled)[0]!
+    expect(outcome.failure).toBe("ASSERTION_FAILURE")
+    expect(outcome.possibleApplicationDefect).not.toBe(true)
   })
 
   it("does not read a value learned from an unlabelled layout as an application defect", () => {

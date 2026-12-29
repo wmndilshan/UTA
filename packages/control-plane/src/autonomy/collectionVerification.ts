@@ -267,6 +267,18 @@ export function classifyRecordOutcome(input: ClassificationInput): RecordOutcome
         ],
       }
     }
+    const scrolledDetail = (verify?.recoveries ?? []).some(note => /detail scroll|scrolled the detail/.test(note))
+    if (mismatch && scrolledDetail) {
+      return {
+        ...base,
+        failure: "ASSERTION_FAILURE",
+        evidence: [
+          identity?.detail ?? "the record's name was not asserted",
+          "the detail was scrolled during verification; a name that left the viewport is an observation limit",
+          detail ? `destination: ${detail.app.location ?? "unknown screen"}` : "detail observation unavailable",
+        ],
+      }
+    }
     return {
       ...base,
       failure: mismatch ? "DETAIL_MISMATCH" : "ASSERTION_FAILURE",
@@ -292,11 +304,12 @@ export function classifyRecordOutcome(input: ClassificationInput): RecordOutcome
     // a differently shaped record is the agent's assumption not holding, never a defect.
     const labelled = record.fields.some(field => Boolean(field.label) && Boolean(field.value) && textKey(field.value) === textKey(text))
     const hardAsserted = (plan.records[recordIndex]?.expectedValues ?? []).some(value => textKey(value) === textKey(text))
+    const volatile = valueShape(text) === "relative-time"
     return {
       ...base,
       failure: "ASSERTION_FAILURE",
       fieldsAsserted: passed,
-      possibleApplicationDefect: labelled || hardAsserted,
+      possibleApplicationDefect: !volatile && (labelled || hardAsserted),
       evidence: [
         `listing value "${text}" is not on the detail${labelled || hardAsserted ? "" : " (learned from an unlabelled layout; not a labelled field of this record)"}`,
         ...(detail ? [`destination: ${detail.app.location ?? "unknown screen"}`] : []),
@@ -331,6 +344,8 @@ export interface CollectionRun {
   afterCase: (caseKey: string, report: RunReport) => PlannedCollectionCase[]
   /** What became of each record a record case opened, under the report of its run. */
   caseOutcomes: (caseKey: string, report: RunReport) => RecordOutcome[]
+  /** The planned case, so a contradiction can be reproduced from the same grounded steps. */
+  planned: (caseKey: string) => PlannedCollectionCase | undefined
   outcomes: (options: SummaryOptions) => CollectionOutcome[]
   /** Records whose detail was reached and asserted in this session, for the checkpoint. */
   verifiedRecords: (options: SummaryOptions) => VerifiedRecord[]
@@ -420,14 +435,12 @@ export function startCollectionRun(options: CollectionRunOptions): CollectionRun
     const contract = strengthenContract(learned, site.collection)
     contracts.set(site.collectionKey, contract)
     released.add(site.collectionKey)
-    // With something the detail repeats that is supported across the collection, the probed
-    // record is verified again with those values asserted: a name alone is not its details.
-    const hasAssertions =
-      contract.fields.length > 0 ||
-      (contract.relations ?? []).some(relation => relation.evidence === "VERIFIED_REPEATED_PATTERN" || relation.evidence === "EXPLICIT_LABEL" || relation.evidence === "SEMANTIC_RELATIONSHIP")
+    // A live badge can be repeated on the detail and still be unsafe to assert later.
+    // That is not the same as a destination that repeats nothing from the listing.
+    const repeatedListing = contract.fields.length > 0 || (contract.relations ?? []).length > 0
     // A destination that repeats no listing value cannot prove fields. Keep the probe's
     // name-only verification, and give the unused share of the target to collections that can.
-    if (!hasAssertions) {
+    if (!repeatedListing) {
       const unused = Math.max(0, (allocation.get(site.collectionKey) ?? 1) - 1)
       allocation.set(site.collectionKey, 1)
       let left = unused
@@ -443,21 +456,21 @@ export function startCollectionRun(options: CollectionRunOptions): CollectionRun
     }
     // The probe's record counts toward the collection's share of the target.
     const limit = allocation.get(site.collectionKey) ?? 0
-    const remaining = hasAssertions
+    const remaining = repeatedListing
       ? actionableRecords(site.collection)
           .filter(candidate => candidate.recordKey !== record.recordKey && !done.has(`${site.collectionKey}|${candidate.recordKey}`))
           .slice(0, Math.max(0, limit - 1))
       : []
-    const recordsToVerify = hasAssertions ? [record, ...remaining] : remaining
+    const recordsToVerify = repeatedListing ? [record, ...remaining] : remaining
     const generated = generateCollectionCases({
       platform: site.visit.observation.platform,
       collection: site.collection,
       records: recordsToVerify.length ? recordsToVerify : [record],
       openSteps: site.openSteps,
       detailContract: contract,
-      // A chain re-opens records after returning from a detail; a recycled or lazily rendered
-      // list only holds its visible window, so the return cannot find the next record reliably.
-      includeMultiRecord: recordsToVerify.length >= 2 && site.visit.scrolls === 0 && !site.collection.virtualized,
+      // A chain returns to the listing and opens the next record by the title the observation
+      // already gave it. Scroll-hunt can restore a recycled window; a weak or shared title cannot.
+      includeMultiRecord: recordsToVerify.length >= 2 && recordsToVerify.every(candidate => candidate.ambiguity === "none" && candidate.title.trim().length >= 4 && !isWeakIdentityValue(candidate.title)),
       includeFilter: true,
       filterQuery: searchQuery(site),
       collectionIndex: site.collectionIndex,
@@ -645,6 +658,7 @@ export function startCollectionRun(options: CollectionRunOptions): CollectionRun
       return [...added, ...extra]
     },
     caseOutcomes,
+    planned: caseKey => cases.find(entry => entry.provenance.testCase.key === caseKey),
     outcomes,
     verifiedRecords: options =>
       // A record counts here only as this session's own outcome says: a probe that checked the

@@ -47,6 +47,14 @@ import {
   type DefectReport,
 } from "../defects/defectInvestigation"
 import {
+  candidateFingerprint,
+  candidateFromCollectionFailure,
+  findingFromCandidate,
+  investigationFromCandidate,
+  reproduceCollectionCandidate,
+  type CollectionDefectCandidate,
+} from "../defects/collectionDefects"
+import {
   detectOracleDisagreements,
   verifyPersistenceAcrossLevels,
 } from "../defects/networkCorrelation"
@@ -174,6 +182,11 @@ export interface CollectionProgressReport {
   nameOnlyVerified?: number
   /** What was found and what became of each record, per collection. */
   collections?: CollectionOutcome[]
+  /**
+   * Supported listing/detail contradictions. A candidate is not a confirmed defect until a
+   * fresh reproduction agrees; unadmitted candidates stay here and are not counted in `defects`.
+   */
+  defectCandidates?: CollectionDefectCandidate[]
 }
 
 export interface AutonomousSessionReport {
@@ -427,6 +440,8 @@ export async function runAutonomousTestingSession(
   const runReports: RunReport[] = []
   const allDiscoveredDefects: DiscoveredDefect[] = []
   const investigations: DefectReport[] = []
+  const collectionCandidates: CollectionDefectCandidate[] = []
+  const admittedCandidateKeys = new Set<string>()
 
   // 1. Initial State & Observation
   log("phase", "Phase 1: Observing initial application state and discovering features")
@@ -567,6 +582,26 @@ export async function runAutonomousTestingSession(
       priorCompletedKeys = loadedCheckpoint.completedCaseKeys
       priorCaseProgress = loadedCheckpoint.caseProgress ?? []
       resumeAvailable = true
+      for (const finding of loadedCheckpoint.collectionFindings ?? []) {
+        allDiscoveredDefects.push(finding as DiscoveredDefect)
+        const fingerprint = candidateFingerprint({
+          id: finding.id,
+          collectionKey: finding.evidence.context?.match(/collection=([^;]+)/)?.[1] ?? "",
+          collectionLabel: "",
+          recordKey: finding.evidence.context?.match(/record=([^;]+)/)?.[1] ?? "",
+          title: finding.title,
+          caseKey: "",
+          failure: "ASSERTION_FAILURE",
+          failedAssertion: finding.evidence.context?.match(/value=([^;]+)/)?.[1] ?? "",
+          observedListingValue: finding.evidence.context?.match(/value=([^;]+)/)?.[1],
+          expectationSource: "EXPLICIT_LABEL",
+          evidence: [],
+          classification: finding.status === "confirmed" ? "CONFIRMED" : "SUSPECTED",
+          reproductionAttempts: 0,
+          successfulReproductions: 0,
+        })
+        admittedCandidateKeys.add(fingerprint)
+      }
       if (loadedCheckpoint.subgoals?.length) subgoals = loadedCheckpoint.subgoals
       if (loadedCheckpoint.collectionRecords?.length) {
         log("info", `Resuming: ${loadedCheckpoint.collectionRecords.length} record(s) verified earlier are kept and not repeated`)
@@ -1074,6 +1109,70 @@ export async function runAutonomousTestingSession(
       if (unverified.length) {
         log("info", `[${testCase.key}] ${unverified.map(outcome => `"${outcome.title.slice(0, 50)}": ${outcome.failure ?? outcome.status} — ${outcome.evidence[0] ?? ""}`).join("; ")}`)
       }
+      if (collectionCase && collectionRun && unverified.some(outcome => outcome.possibleApplicationDefect)) {
+        const planned = collectionRun.planned(testCase.key)
+        if (planned) {
+          for (const [recordIndex, plannedRecord] of planned.plan.records.entries()) {
+            const outcome = unverified.find(item => item.recordKey === plannedRecord.recordKey)
+            const record = planned.site.collection.records.find(item => item.recordKey === plannedRecord.recordKey)
+            if (!outcome || !record) continue
+            const candidate = candidateFromCollectionFailure({
+              site: planned.site,
+              record,
+              plan: planned.plan,
+              recordIndex,
+              outcome,
+              report,
+            })
+            if (!candidate) continue
+            const fingerprint = candidateFingerprint(candidate)
+            if (collectionCandidates.some(existing => candidateFingerprint(existing) === fingerprint)) {
+              log("info", `[${testCase.key}] collection contradiction for "${candidate.title.slice(0, 40)}" was already recorded`)
+              continue
+            }
+            const budgetLeft = actionsUsed < budgets.maxActions - 6 && Date.now() - startTime < budgets.maxRuntimeMs - 8_000
+            const investigated = budgetLeft && candidate.classification === "SUSPECTED"
+              ? await reproduceCollectionCandidate({
+                  candidate,
+                  testCase,
+                  site: planned.site,
+                  record,
+                  plan: planned.plan,
+                  recordIndex,
+                  driver,
+                  appId,
+                  readOnly: parsed.readOnly,
+                  attempts: 2,
+                })
+              : { ...candidate, classification: candidate.classification === "SUSPECTED" ? "INCONCLUSIVE" as const : candidate.classification, evidence: [...candidate.evidence, budgetLeft ? "reproduction skipped" : "reproduction skipped: budget reserve"] }
+            if (investigated.reproductionAttempts) actionsUsed += investigated.reproductionAttempts * Math.max(1, testCase.steps.length)
+            collectionCandidates.push(investigated)
+            const baseUrl = (options.target as { baseUrl?: string } | undefined)?.baseUrl || appId
+            const investigation = investigationFromCandidate({
+              candidate: investigated,
+              testCase,
+              baseUrl,
+              platform: driver.platform,
+            })
+            investigations.push(investigation)
+            if (investigation.playwrightScript) {
+              const regressionDir = join(artifactDir, "regressions")
+              mkdirSync(regressionDir, { recursive: true })
+              writeFileSync(join(regressionDir, `${investigation.regressionCase?.key ?? testCase.key}.spec.ts`), investigation.playwrightScript)
+            }
+            const finding = findingFromCandidate(investigated, report.steps.at(-1)?.postObservation?.app.location ?? appId)
+            if (finding && !admittedCandidateKeys.has(fingerprint)) {
+              admittedCandidateKeys.add(fingerprint)
+              investigated.findingId = finding.id
+              investigated.regressionKey = investigation.regressionCase?.key
+              allDiscoveredDefects.push(finding)
+              log("defect", `[${finding.status.toUpperCase()} DEFECT] ${finding.title}`, finding)
+            } else {
+              log("info", `[${testCase.key}] collection candidate "${investigated.title.slice(0, 40)}" stayed ${investigated.classification}; not admitted as a product defect`)
+            }
+          }
+        }
+      }
 
       // A collection probe that verified its record releases the rest of its collection, built on
       // what that detail repeated. The cases queue behind the probes still to run and ahead of
@@ -1269,7 +1368,7 @@ export async function runAutonomousTestingSession(
 
       const failedStepIndex = report.steps.findIndex(s => s.status === "failed" || s.status === "environment_error")
       if (collectionCase && (failedStepIndex >= 0 || report.status === "failed")) {
-        log("info", `[${testCase.key}] collection outcome classified: ${unverified.map(outcome => `${outcome.title.slice(0, 40)}=${outcome.failure ?? outcome.status}${outcome.possibleApplicationDefect ? " (possible application defect)" : ""}`).join("; ") || "no unverified record"}; not investigated as a generic defect`)
+        log("info", `[${testCase.key}] collection outcome classified: ${unverified.map(outcome => `${outcome.title.slice(0, 40)}=${outcome.failure ?? outcome.status}${outcome.possibleApplicationDefect ? " (possible application defect)" : ""}`).join("; ") || "no unverified record"}; generic transition mining skipped`)
       } else if (agentLimitation && (failedStepIndex >= 0 || report.status === "failed")) {
         log("info", `[${testCase.key}] not investigated as a defect: ${unverified.map(outcome => outcome.failure).join(", ")} is the agent's limitation, not the application's`)
       } else if (failedStepIndex >= 0 || report.status === "failed") {
@@ -1389,6 +1488,7 @@ export async function runAutonomousTestingSession(
         fieldVerified,
         nameOnlyVerified,
         collections: outcomes,
+        defectCandidates: collectionCandidates,
       }
       const detailProgress = allThereIs && totalVerified < targetCount
         ? `${totalVerified}/${targetCount} — every record the listings show that can be opened was verified; the target is more than there is`
@@ -1673,6 +1773,7 @@ export async function runAutonomousTestingSession(
         },
         defectFingerprints: deduped.unique.map(u => u.fingerprint),
         collectionRecords: collectionRecordsNow(),
+        collectionFindings: allDiscoveredDefects.filter(defect => defect.evidence.context?.includes("collection=")),
         stoppingReason,
       })
       resumeAvailable = stoppingReason.startsWith("budget_exhausted") || stoppingReason === "driver_lost" || completion.incompleteSubgoals.length > 0
@@ -1695,6 +1796,7 @@ export async function runAutonomousTestingSession(
     `oracles=${businessOracleResults.length}`,
     `cases=${executedCases.length} (${passedTests} passed, ${failedTests} failed)`,
     `defects=${deduped.uniqueCount} unique / ${deduped.totalObservations} observations (${confirmedDefects.length} confirmed)`,
+    collectionCandidates.length ? `collectionCandidates=${collectionCandidates.length}` : null,
     `objectiveCompleted=${completion.overallCompleted}`,
     `stopping=${stoppingReason}`,
   ].filter(Boolean)
@@ -1708,6 +1810,8 @@ export async function runAutonomousTestingSession(
     generatorStats,
     schedule: sessionSchedule,
     defectDedup: defectDedupReport,
+    defects: uniqueAsDiscovered,
+    collectionDefectCandidates: collectionCandidates,
     businessOracleCount: businessOracleResults.length,
     checkpointPath: sessionCheckpointPath,
   }, null, 2) + "\n")
@@ -1718,6 +1822,13 @@ export async function runAutonomousTestingSession(
     try {
       const suite = writeSessionReports(runReports, reportsDir)
       sessionArtifacts = { reportsDir, junit: suite.junit, index: suite.index }
+      const findingLines = uniqueAsDiscovered.map(defect => `<li><b>${defect.status}</b> ${defect.title} — ${defect.description}</li>`).join("")
+      const candidateLines = collectionCandidates.map(candidate => `<li>${candidate.classification}: "${candidate.title}" ${candidate.observedListingValue ?? ""} (${candidate.findingId ? "admitted" : "not admitted"})</li>`).join("")
+      if (findingLines || candidateLines) {
+        const { readFileSync } = await import("node:fs")
+        const page = readFileSync(suite.index, "utf8")
+        writeFileSync(suite.index, page.replace("</body>", `<h2>Defect findings</h2><ul>${findingLines || "<li>none admitted</li>"}</ul><h2>Collection candidates</h2><ul>${candidateLines || "<li>none</li>"}</ul></body>`))
+      }
     } catch (err) {
       log("info", `Session report write failed (non-fatal): ${err instanceof Error ? err.message : String(err)}`)
     }

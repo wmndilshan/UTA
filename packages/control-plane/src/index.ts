@@ -162,4 +162,13 @@ export {
   type CrossLayerFinding,
 } from "./api/crossLayer"
 export { synthesizePlaywrightFromFindings } from "./api/playwrightApiRegression"
+export {
+  candidateFromCollectionFailure,
+  reproduceCollectionCandidate,
+  findingFromCandidate,
+  investigationFromCandidate,
+  candidateFingerprint,
+  attributeReplay,
+  type CollectionDefectCandidate,
+} from "./defects/collectionDefects"
 export { runAutonomousApiSession } from "./autonomy/apiSession"
