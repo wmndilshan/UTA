@@ -182,21 +182,82 @@ remaining name-only record is reported, not counted as a field verification.
 `adb devices` listed no device. Live Flutter verification is blocked. Hierarchy grounding tests
 passed (7). No live Android claim is made for this stage.
 
+## Defect pipeline qualification
+
+Collection contradictions now enter the existing investigation list only after hard field evidence
+and a fresh read-only reproduction. A record-level `possibleApplicationDefect` flag is a candidate,
+not a finding. All runs below used empty provider keys and made 0 LLM calls.
+
+### Ticket desk — CLI and MCP, defective holdout
+
+CLI run against `fixtures/web/ticket-desk.html?variant=defective`:
+
+| Metric | Result |
+| --- | --- |
+| Observed / identifiable / ambiguous | 4 / 4 / 0 |
+| Detail-verified / field-verified | 3 / 3 |
+| Confirmed findings | 1: listing owner `Asha Fernando` missing from `Badge reader offline` |
+| Candidate | 1, `CONFIRMED` after 2/2 reproductions |
+| Objective | incomplete (`detailVerified` 3 of 20) |
+
+MCP stdio listed 64 tools including `autonomous_test`. The same defective desk returned
+`isError: false`, 1 confirmed finding, 1 candidate, `detailVerified` 3. The MULTI repeat of the
+same record did not create a second unique defect. A Web investigation wrote
+`session/regressions/REG-COL-OPEN-TICKETS-1-R2.spec.ts`.
+
+### Admin dashboard — isolated local stack, read-only
+
+| Metric | Result |
+| --- | --- |
+| Observed / identifiable / ambiguous | 48 / 48 / 0 |
+| Detail-verified / field-verified / name-only | 18 / 17 / 1 |
+| Listing values asserted | 34 |
+| Defects / candidates / LLM | 0 / 0 / 0 |
+| Duration | ~557 s, `budget_exhausted_time` |
+| `/api/stats` | `total_offers=15`, `pending_review=3`, `pending_sync=1` before and after |
+| Offers / merchants hashes | unchanged |
+
+### Flutter Android — TECNO KL4, resume after detail-viewport recovery
+
+Device `129305554R004031`, package `com.lankalk.offers`, read-only objective, 0 LLM calls.
+
+Earlier sessions on this device produced false confirmed findings: a Sinhala countdown badge, then
+the listing location `Maradana` that sat below the first detail viewport, then a name that left
+the screen after a detail scroll. Those findings are agent limitations, not product defects.
+
+The retest kept 4 records verified by the interrupted session and ran 16 further cases, all passed.
+`COL-C3-3-R1` and `COL-C4-4-R1` opened D.S. Jayasinghe Opticians, scrolled the detail, and asserted
+`Maradana` from a later viewport. `COL-C2-2-MULTI` and `COL-C3-3-MULTI` returned with Back and
+re-found the next windowed card.
+
+| Metric | Result |
+| --- | --- |
+| Screens / collections | 8 screens, 13 screen states, 8 card collections |
+| Observed / identifiable / ambiguous | 35 / 35 / 0 |
+| Detail-verified | 7 this session + 4 earlier / 20 (`PARTIAL`) |
+| Field-verified / listing values asserted | 11 / 28 |
+| Cases this resume | 16 passed, 0 failed |
+| Defects / candidates | 0 / 0 |
+| Duration | ~41.2 min, `budget_exhausted_time` |
+| Objective | incomplete; 24 records left `BUDGET_EXHAUSTED` |
+
+Coverage stayed partial because discovery and enumeration consume most of a 45-minute budget.
+
 ## Limits that remain
 
-- **Virtualized / recycled lists**: enumeration now walks rendered windows and deduplicates
-  identities. A case budget can still stop before every enumerated record is opened. Multi-record
-  chains are not generated for virtualized lists (the return from a detail lands at the top).
-- **Android live proof**: the physical device was not connected in this stage.
+- **Virtualized / recycled lists**: enumeration walks rendered windows and deduplicates
+  identities. A case budget can still stop before every enumerated record is opened. A
+  multi-record chain is generated when every chained title is unambiguous; Back returns to the
+  listing and the next record is re-found by title, including after a scroll.
 - **Android chips are not search fields**: the Flutter app's filters are filter chips (buttons)
   that discovery taps as navigation; no typed-filter case is generated because no text search
-  field is exposed in the card lists observed, and multi-record chains are skipped for lists
-  revealed by scrolling.
+  field is exposed in the card lists observed.
 - **Name-only verification**: a destination that repeats no listing value (a filtered listing
   behind a dashboard row) verifies the record's name only and is reported as such; the overall
   objective is then `PARTIAL` on `verify-fields` even when `inspect-details` met its target.
-- **No independent holdout**: the reliability fixture is a seeded control written for this
-  stage, not a blind third-party application.
+- **Holdout authorship**: the reliability fixture and the ticket-desk holdout were both written
+  in this repository. The ticket desk uses a different table layout, labelled fields, an
+  optional SLA and a title-button way in, but it is not a blind third-party application.
 - **Dashboard summary panels**: a few summary panels on settings/sync pages are structurally
   repeated groups; they have no read-only way in and are reported as `listing_only`, never
   counted verified. They inflate `recordsObserved` (49 includes these), which is why the

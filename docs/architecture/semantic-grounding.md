@@ -111,8 +111,20 @@ Every record ends in one status with, when it failed, one of:
   name was asserted there, and the name was not merely the listing still on screen.
 - `possibleApplicationDefect` is set only when the record's own way in was used, the list
   showed specific values, and the detail contradicted them. Agent limitations (a target not
-  found, a click that left the listing, an ambiguous name) are never marked as application
-  defects, are not investigated as defects, and are not fed to business oracles.
+  found, a click that left the listing, an ambiguous name, a detail scrolled far enough that
+  the record name left the viewport) are never marked as application defects, are not
+  investigated as defects, and are not fed to business oracles.
+- Detail verification may scroll a detail and remember every viewport. A listing value that
+  appears only below the first viewport is kept; the check does not require the name and that
+  value to share one tree.
+- A record flag is a candidate, not a finding. `collectionDefects.ts` admits a candidate only
+  when the identity is unambiguous and the missing listing value came from `EXPLICIT_LABEL`,
+  `SEMANTIC_RELATIONSHIP` or `VERIFIED_REPEATED_PATTERN`. The same grounded case is then
+  replayed (bounded, read-only) against a fresh observation. Two matching reproductions make
+  the finding `confirmed`; one makes it `suspected`. A vanished contradiction is
+  `INCONCLUSIVE`, a missed or wrong record is `AGENT_FAILURE`, and a lost driver is
+  `ENVIRONMENT_FAILURE`. Only a reproduced, hard-evidence candidate enters the session's
+  `defects` list as `cross_view_inconsistency`.
 - The session's `verify-fields` subgoal is `PARTIAL` when some verified records could be
   checked by name only (their destination repeats no listing value), and names how many.
 
@@ -131,9 +143,12 @@ Every record ends in one status with, when it failed, one of:
    `ENUMERATION_COMPLETE`, `ENUMERATION_PARTIAL`, `WINDOW_ONLY`, `END_NOT_OBSERVED` or
    `BUDGET_EXHAUSTED`. One identity-only **probe** per collection with a read-only way in is queued.
 3. **Execution** runs probes first. A probe that verified its record releases the collection's
-   other record cases (with the learned contract), the search case and, for lists visible
-   without scrolling, a multi-record chain. Cases released by a probe queue behind the remaining
-   probes so one collection passing does not starve the others.
+   other record cases (with the learned contract), the search case and, when every chained
+   record has an unambiguous title of at least four characters, a multi-record chain. The chain
+   returns to the listing and re-finds the next record by that title. If Back restores a
+   recycled window that no longer shows that title, recovery scroll-hunts and verifies again
+   without pressing Back a second time. A weak or shared title still skips the chain. Cases released by a probe
+   queue behind the remaining probes so one collection passing does not starve the others.
 4. **Spread** of the target across collections is round-robin over what each collection has
    left to verify, so a one-record collection does not waste its share.
 5. **Accounting** writes only verified records to `verified-records.csv`, groups failures by
@@ -152,7 +167,12 @@ records, verify, go back and type into search fields only.
 Planning-time exclusion is not the safety boundary. `withReadOnlyGuard` wraps the driver so
 every `perform` — generated cases, recovery, enumeration, resume and MCP `device_act` — is
 checked by `readOnlyDecision`. Save, Delete, Approve, Favorite toggles, unknown buttons and
-coordinate taps fail closed. Human approval does not widen a read-only authorization.
+coordinate taps fail closed. A short title button inside a listing row or card is allowed when
+the row shows that name plus another value: that is the record's way in, not an unknown write.
+A clickable card inside a scrollable list is the same kind of way in, including a short title.
+A nested control whose label is not the record name stays blocked. Side-by-side filter chips
+and tabs are allowed when the run carries a selected state, whatever language the labels use.
+Human approval does not widen a read-only authorization.
 
 ## Platform notes
 
@@ -164,7 +184,9 @@ coordinate taps fail closed. Human approval does not widen a read-only authoriza
   treated as virtualized and scrolled on that host rather than on the page.
 - **Flutter / Android**: one Activity hosts every screen (`app.location` stays constant) and
   lists are recycled: only visible cards exist in a dump. Collections are therefore keyed with
-  the navigation route, records are found by their label through the runner's scroll-hunt from
-  the top of the list, and multi-record chains are not generated for lists that need scrolling.
+  the navigation route, and records are found by their label through the runner's scroll-hunt
+  from the top of the list. A multi-record chain is generated only when every chained title is
+  unambiguous; after Back the next record is re-found by that title rather than by a stale row
+  index.
   The hierarchy reader retries a refused `uiautomator dump /dev/tty` via a file dump and
   backoff; a failure that remains is a driver failure (`ui_hierarchy_unavailable`).

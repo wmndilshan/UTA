@@ -72,7 +72,9 @@ something the objective talks about are visited first.
 3. **Run probes first** then release the rest: when a probe passes, `startCollectionRun`
    learns which listing values the probe's own detail repeats (`learnDetailContract`) and
    queues field-asserting record cases, a search case when exactly one search field was
-   observed and resolves uniquely, and a multi-record chain for lists visible without scrolling.
+   observed and resolves uniquely, and a multi-record chain when every chained title is
+   unambiguous. After Back the next title is re-found by scroll-hunt when the list shows
+   only a window.
    The target is spread round-robin over collections (`allocateRecords`).
 4. **Run cases** (`autonomousSession.ts`): all generated cases go through the normal quality
    gate (`admitGeneratedCases` with `groundingFor`), scheduler and runner. A collection case is
@@ -95,7 +97,24 @@ something the objective talks about are visited first.
 
 `possibleApplicationDefect` is set only on a real contradiction between a record's own listing
 and its own detail. Agent limitations are not defects, are not investigated as defects, and do
-not feed business oracles.
+not feed business oracles. A name that left the screen because the detail was scrolled is an
+observation limit, not `DETAIL_MISMATCH`.
+
+A live relative-time badge (`2 days left`, `1 min ago`, `දින 2ක් ඉතිරියි`) may be repeated on the
+detail and still stays off the hard assertion list. The rest of that collection is still opened
+and identity-checked. A destination that repeats no listing value at all stays name-only.
+
+A supported contradiction then becomes a collection candidate (`collectionProgress.defectCandidates`).
+The session re-observes the same record, reopens it, and compares the same listing value.
+Admission into `defects` requires hard field evidence and a fresh reproduction. On the physical
+Android retest, `Maradana` was asserted only after the detail scroll collected that later viewport. Candidates that
+stay inconclusive, or that fail because the agent or the driver could not reobserve the record,
+remain in the candidate list and are not counted as product defects. The same collection,
+record and listing value share one fingerprint across the probe, the follow-up, a later window
+and a resume.
+
+A Web investigation writes `regressions/REG-<case>.spec.ts`. Replay that file unchanged with
+`AUT_BASE_URL` set to the target. A startup or network failure is not a RED result.
 
 ## Fixtures and tests
 
@@ -125,6 +144,13 @@ not feed business oracles.
   `packages/adapter-web/test/collectionReliability.smoke.test.ts` — controlled seeded variants:
   mixed optional fields, a genuine listing/detail contradiction, ambiguous twins, and a
   windowed feed. These are authored controls, not a blind benchmark.
+- `fixtures/web/ticket-desk.html` and `packages/adapter-web/test/ticketDesk.smoke.test.ts` —
+  a separately authored table holdout with labelled Owner/Priority, an optional SLA, a drawer
+  detail and a title-button way in. Evaluator labels live in `ticketDesk.labels.ts` and are not
+  imported by production code. The healthy desk must report no product defect; the defective
+  desk must admit the owner contradiction and replay one exported script RED then GREEN.
+- `packages/control-plane/test/collectionDefects.test.ts` — candidate admission, positional
+  hypotheses, attribution and fingerprint deduplication.
 - `packages/core/test/collections.test.ts`, `semantics.test.ts` — identity precedence,
   ambiguity, record queries resolving after re-render, detail checks ignoring page chrome, state
   rows (loading/empty notices).
@@ -135,10 +161,12 @@ and the browser smoke test with `pnpm vitest run packages/adapter-web/test/colle
 `pnpm check` runs everything deterministic (including smoke tests) offline.
 
 Also run `pnpm vitest run packages/adapter-web/test/collectionReliability.smoke.test.ts` for
-the seeded healthy, defective, ambiguous and virtualized controls.
+the seeded healthy, defective, ambiguous and virtualized controls, and
+`pnpm vitest run packages/adapter-web/test/ticketDesk.smoke.test.ts` for the table holdout.
 
 ## Debugging
 
+- **A listing value is missing from a detail that is only partly on screen.** Detail verification scrolls the detail, bounded, and keeps every viewport. The record name may leave the screen while a lower value is read; the check uses the union, then returns to the top. A value absent from every viewport can become a candidate.
 - **`TARGET_NOT_FOUND` on a list you know shows the record.** The step's target is resolved
   on the current observation; the runner's scroll-hunt scrolls down (bounded) looking for the
   record's label. The hunt continues while any quoted label is missing: a collection heading
