@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { classifyRisk, containsBounded, isSensitiveField, readOnlyDecision, valueShape } from "../src"
+import { classifyRisk, containsBounded, emptySignals, isSensitiveField, readOnlyDecision, valueShape } from "../src"
 
 describe("field safety policy", () => {
   it("recognizes password and authentication secret fields", () => {
@@ -35,6 +35,53 @@ describe("read-only execution policy", () => {
     expect(readOnlyDecision(tap, node("button", "Publish")).allow).toBe(false)
     expect(readOnlyDecision(tap, node("button", "20% off at Keells Super, HNB, PUBLISHED", { clickable: true })).allow).toBe(true)
     expect(readOnlyDecision({ type: "typeText", target: { snapshotId: "s", elementId: "e" }, text: "Keells", clear: true, submit: false }, node("searchbox", "Search offers")).allow).toBe(true)
+    const title = node("button", "Printer queue stuck", { clickable: true })
+    const listing = {
+      snapshotId: "s", platform: "web" as const, capturedAt: "", app: { appId: "desk", foreground: true },
+      root: {
+        id: "root", role: "document", enabled: true, children: [{
+          id: "table", role: "table", enabled: true, children: [{
+            id: "row", role: "row", enabled: true, children: [
+              { id: "id", role: "cell", name: "T-104", enabled: true, children: [] },
+              { id: "e", role: "cell", enabled: true, children: [title] },
+              { id: "owner", role: "cell", name: "Nimal Perera", enabled: true, children: [] },
+            ],
+          }],
+        }],
+      },
+      signature: "sig", nodeCount: 6, truncated: false,
+      signals: emptySignals(),
+    }
+    expect(readOnlyDecision(tap, title, listing).allow).toBe(true)
+    const chip = (id: string, name: string, x: number, selected: boolean) => ({
+      id, role: "button", name, enabled: true, clickable: true, selected, bounds: { x, y: 20, width: 80, height: 32 }, children: [],
+    })
+    const filters = {
+      snapshotId: "s", platform: "android" as const, capturedAt: "", app: { appId: "offers", foreground: true },
+      root: {
+        id: "root", role: "document", enabled: true, children: [{
+          id: "bar", role: "generic", enabled: true, children: [
+            chip("all", "සියලුම දීමනා", 0, true),
+            chip("e", "HNB", 90, false),
+            chip("boc", "BOC", 180, false),
+          ],
+        }],
+      },
+      signature: "sig", nodeCount: 4, truncated: false,
+      signals: emptySignals(),
+    }
+    expect(readOnlyDecision(tap, filters.root.children[0]!.children[1]!, filters).allow).toBe(true)
+    const card = { id: "e", role: "button", name: "මගේ බැංකු සහ කාඩ්", enabled: true, clickable: true, children: [
+      { id: "save", role: "button", name: "දීමනාව සුරකින්න", enabled: true, clickable: true, children: [] },
+    ] }
+    const feed = {
+      snapshotId: "s", platform: "android" as const, capturedAt: "", app: { appId: "offers", foreground: true },
+      root: { id: "root", role: "document", enabled: true, children: [{ id: "list", role: "scrollview", enabled: true, scrollable: true, children: [card] }] },
+      signature: "sig", nodeCount: 3, truncated: false,
+      signals: emptySignals(),
+    }
+    expect(readOnlyDecision(tap, card, feed).allow).toBe(true)
+    expect(readOnlyDecision({ type: "tap", target: { snapshotId: "s", elementId: "save" } }, card.children[0]!, feed).allow).toBe(false)
   })
 
   it("refuses writes, toggles, unknown buttons and coordinate taps", () => {
@@ -43,6 +90,21 @@ describe("read-only execution policy", () => {
     expect(readOnlyDecision(tap, node("button", "Approve")).allow).toBe(false)
     expect(readOnlyDecision(tap, node("switch", "Favorite")).allow).toBe(false)
     expect(readOnlyDecision(tap, node("button", "Do the thing")).allow).toBe(false)
+    const save = node("button", "Save", { clickable: true })
+    const card = {
+      snapshotId: "s", platform: "web" as const, capturedAt: "", app: { appId: "desk", foreground: true },
+      root: {
+        id: "root", role: "document", enabled: true, children: [{
+          id: "card", role: "article", enabled: true, clickable: true, name: "Keells Super", children: [
+            { id: "title", role: "heading", name: "Keells Super", enabled: true, children: [] },
+            save,
+          ],
+        }],
+      },
+      signature: "sig", nodeCount: 3, truncated: false,
+      signals: emptySignals(),
+    }
+    expect(readOnlyDecision({ type: "tap", target: { snapshotId: "s", elementId: "e" } }, save, card).allow).toBe(false)
     expect(readOnlyDecision({ type: "tapPoint", x: 10, y: 10, reason: "somewhere" }).allow).toBe(false)
     expect(readOnlyDecision({ type: "launchApp", reset: true }).allow).toBe(false)
   })
@@ -50,6 +112,8 @@ describe("read-only execution policy", () => {
 
 describe("value shapes", () => {
   it("recognises distances, percents, dates and mixed-script badges", () => {
+    expect(valueShape("2 days left")).toBe("relative-time")
+    expect(valueShape("දින 2ක් ඉතිරියි")).toBe("relative-time")
     expect(valueShape("2.8 km")).toBe("distance")
     expect(valueShape("2,8 km")).toBe("distance")
     expect(valueShape("700 m")).toBe("distance")

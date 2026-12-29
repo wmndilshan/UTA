@@ -2,7 +2,7 @@ import { z } from "zod"
 import type { Action, ActionSpec } from "./action"
 import type { Observation, UiNode } from "./ui"
 import { findNode, labelOf, visibleText } from "./ui"
-import { primaryLabel } from "./semantics"
+import { normalizeText, primaryLabel } from "./semantics"
 
 /** Risk tiers from the iOS DeviceControlPolicy. */
 export const Risk = z.enum(["readOnly", "reversible", "destructive"])
@@ -144,8 +144,98 @@ function tapReadOnly(element: UiNode, observation?: Observation): ReadOnlyDecisi
   if (observation) {
     const node = findNode(observation.root, element.id)
     if (node && (node.role === "link" || node.href)) return { allow: true, reason: "following a link is read-only navigation" }
+    if (opensNamedRecord(element, observation) || opensRecordContainer(element, observation)) {
+      return { allow: true, reason: "opening a record by the name its listing shows is read-only navigation" }
+    }
+    if (structuralNavigation(element, observation)) {
+      return { allow: true, reason: "a selected or side-by-side navigation control is read-only" }
+    }
   }
   return { allow: false, reason: `"${label || element.role}" is not a known read-only action` }
+}
+
+const RECORD_HOST = new Set(["row", "listitem", "article", "gridcell", "cell"])
+
+function parentOf(root: UiNode, id: string, parent?: UiNode): UiNode | undefined {
+  if (root.id === id) return parent
+  for (const child of root.children) {
+    const found = parentOf(child, id, root)
+    if (found) return found
+  }
+  return undefined
+}
+
+/**
+ * A run of same-kind controls side by side, where one carries a selected state, is a tab or
+ * filter bar. The labels may be in any language; a mutating caption is already refused above.
+ */
+function structuralNavigation(element: UiNode, observation: Observation): boolean {
+  if (element.role !== "button" && element.role !== "link") return false
+  if (element.selected !== undefined) {
+    const parent = parentOf(observation.root, element.id)
+    const peers = parent?.children.filter(child => child.role === element.role && child.selected !== undefined) ?? []
+    if (peers.length >= 2) return true
+  }
+  for (const parent of walk(observation.root)) {
+    let run: UiNode[] = []
+    const hit = (): boolean => {
+      const sideBySide = run.length >= 3 && run.some(node => node.selected !== undefined) && run.every(node => node.bounds) && run.slice(1).every((node, index) => {
+        const previous = run[index]!.bounds!
+        const next = node.bounds!
+        return Math.abs(next.y + next.height / 2 - (previous.y + previous.height / 2)) <= previous.height * 0.5 && Math.abs(next.x - previous.x) >= previous.width * 0.5
+      })
+      return sideBySide && run.some(node => node.id === element.id)
+    }
+    for (const child of parent.children) {
+      if ((child.role === "button" || child.role === "link") && child.enabled && child.clickable !== false) {
+        if (run.length && run[0]!.role !== child.role) {
+          if (hit()) return true
+          run = []
+        }
+        run.push(child)
+      } else {
+        if (hit()) return true
+        run = []
+      }
+    }
+    if (hit()) return true
+  }
+  return false
+}
+
+function* walk(root: UiNode): Generator<UiNode> {
+  yield root
+  for (const child of root.children) yield* walk(child)
+}
+
+const RECORD_CONTAINER = new Set(["button", "listitem", "article", "img", "generic", "row"])
+const COLLECTION_HOST = new Set(["list", "scrollview", "table", "grid"])
+
+/** The card or row itself, not a nested Save control, is a read-only way into the record. */
+function opensRecordContainer(element: UiNode, observation: Observation): boolean {
+  if (!element.clickable || !RECORD_CONTAINER.has(element.role)) return false
+  const label = primaryLabel(element) || labelOf(element)
+  if (!label || label.length < 4) return false
+  const parent = parentOf(observation.root, element.id)
+  if (!parent) return false
+  if (COLLECTION_HOST.has(parent.role) || parent.scrollable) return true
+  const grand = parentOf(observation.root, parent.id)
+  return Boolean(grand && (COLLECTION_HOST.has(grand.role) || grand.scrollable) && !parent.clickable)
+}
+
+/** A short title button inside a listing row is the record's way in, not an unknown write. */
+function opensNamedRecord(element: UiNode, observation: Observation): boolean {
+  const label = normalizeText(primaryLabel(element) || labelOf(element))
+  if (label.length < 4) return false
+  let parent = parentOf(observation.root, element.id)
+  while (parent) {
+    if (RECORD_HOST.has(parent.role) || (parent.clickable && parent.id !== element.id && (parent.role === "button" || parent.role === "generic" || parent.role === "listitem"))) {
+      const identity = normalizeText(primaryLabel(parent) || labelOf(parent) || parent.children.filter(child => child.id !== element.id).map(child => visibleText(child)).join(" "))
+      if (identity.includes(label) && visibleText(parent).split("\n").map(line => line.trim()).filter(Boolean).length >= 2) return true
+    }
+    parent = parentOf(observation.root, parent.id)
+  }
+  return false
 }
 
 /** Fields whose contents must be entered by a person and never logged by UTA. */
