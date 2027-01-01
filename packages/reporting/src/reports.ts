@@ -1,5 +1,5 @@
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync, existsSync } from "node:fs"
-import { join, relative } from "node:path"
+import { basename, join, relative } from "node:path"
 import { RunReport, type StepReport } from "@uta/core"
 
 const xml = (value: string) => value.replace(/[<>&"']/g, ch => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" })[ch]!)
@@ -26,11 +26,20 @@ function stepFailureText(step: StepReport): string {
   return [`step ${step.index + 1} ${step.status}: ${step.description}`, step.error, step.result?.failure?.message, ...failed].filter(Boolean).join("\n")
 }
 
-const STATUS_COLORS: Record<string, string> = {
-  passed: "#1a7f37", failed: "#cf222e", incomplete: "#9a6700", blocked: "#8250df", error: "#cf222e", skipped: "#6e7781",
-}
+const badge = (status: string) => `<span class="badge ${html(status)}">${html(status.replaceAll("_", " "))}</span>`
 
-const badge = (status: string) => `<span class="badge" style="background:${STATUS_COLORS[status] ?? "#6e7781"}">${status.toUpperCase()}</span>`
+/** One look for every UTA page: readable in light and dark, on a phone, and when printed. */
+const STYLE = `<meta name="viewport" content="width=device-width"><style>
+:root{color-scheme:light dark;--bg:light-dark(#eef1f3,#14171a);--panel:light-dark(#fff,#1e2226);--ink:light-dark(#101214,#eceff1);--soft:light-dark(#525b63,#a3adb5);--line:light-dark(#cfd6db,#363d43)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,"Segoe UI",system-ui,sans-serif}
+header{background:#101214;color:#fff;padding:24px max(20px,calc(50vw - 580px))}header p{margin:6px 0 0;color:#c3cbd1}h1{font-size:24px;line-height:1.25;margin:0;overflow-wrap:anywhere}
+main{max-width:1200px;margin:0 auto;padding:20px}.facts{display:flex;flex-wrap:wrap;gap:12px 32px;margin:0 0 20px}.facts div{min-width:90px}.facts b{display:block;font-size:22px;line-height:1.2}.facts span,small{color:var(--soft);font-size:13px}
+.scroll{overflow-x:auto;background:var(--panel);border-radius:8px}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid var(--line);padding:12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{color:var(--soft);font-size:13px;font-weight:500}
+.badge{display:inline-block;color:#fff;background:#5a646c;border-radius:4px;padding:1px 8px;font-size:13px;font-weight:600;white-space:nowrap}.badge.passed{background:#176b3a}.badge.failed,.badge.error,.badge.environment_error{background:#b3261e}.badge.incomplete{background:#8a5300}.badge.blocked{background:#6b3fb5}
+img{max-width:240px;border:1px solid var(--line);border-radius:6px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);padding:10px;border-radius:6px}ul{margin:6px 0;padding-left:18px}a{color:inherit}
+</style>`
+
+const factsHtml = (facts: [string, string | number][]) => facts.map(([label, value]) => `<div><b>${html(String(value))}</b><span>${html(label)}</span></div>`).join("")
 
 export function toHtml(report: RunReport, runDir: string): string {
   const rows = report.steps.map(step => {
@@ -38,15 +47,21 @@ export function toHtml(report: RunReport, runDir: string): string {
     const approvals = step.approvals.map(record => `<li>${html(record.decision)} by ${html(record.source)} (${html(record.risk)})${record.note ? `: ${html(record.note)}` : ""}</li>`).join("")
     const recoveries = step.recoveries.map(entry => `<li><i>recovery:</i> ${html(entry)}</li>`).join("")
     const evidence = step.evidence ? `<details><summary>evidence (${html(step.evidence.scope)})</summary><pre>${html(step.evidence.text)}</pre></details>` : ""
-    const shot = step.screenshot ? `<img loading="lazy" src="${html(relative(runDir, step.screenshot.path))}" alt="step ${step.index + 1}">` : ""
+    const shot = step.screenshot ? `<img loading="lazy" src="${html(relative(runDir, step.screenshot.path).replaceAll("\\", "/"))}" alt="step ${step.index + 1}">` : ""
     return `<tr><td>${step.index + 1}</td><td>${badge(step.status)}</td><td><b>${html(step.description)}</b><br><code>${html(step.actionSummary ?? "")}</code> <small>${html(step.plannedBy ?? "")} ${html(step.risk ?? "")}</small>${step.error ? `<pre>${html(step.error)}</pre>` : ""}<ul>${assertions}${approvals}${recoveries}</ul>${evidence}</td><td>${shot}</td></tr>`
   }).join("\n")
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${html(report.caseKey)} ${report.status}</title>
-<style>body{font:14px system-ui,sans-serif;margin:24px;color:#1f2328}table{border-collapse:collapse;width:100%}td{border-top:1px solid #d0d7de;padding:8px;vertical-align:top}
-.badge{color:#fff;border-radius:4px;padding:1px 6px;font-size:11px;font-weight:600}img{max-width:260px;border:1px solid #d0d7de}pre{white-space:pre-wrap;background:#f6f8fa;padding:6px}ul{margin:4px 0;padding-left:18px}</style></head>
-<body><h1>${html(report.caseKey)}: ${html(report.title)} ${badge(report.status)}</h1>
-<p>${html(report.platform)} · ${html(report.appId)} · mode ${html(report.mode)} · ${html(report.startedAt)} → ${html(report.endedAt)} · LLM calls ${report.metrics.llmCalls} · skill replays ${report.metrics.skillReplays}${report.metrics.inputTokens != null ? ` · tokens in/out ${report.metrics.inputTokens}/${report.metrics.outputTokens ?? 0}` : ""}${report.metrics.estimatedCostUsd != null ? ` · ~$${report.metrics.estimatedCostUsd.toFixed(4)}` : ""}${report.metrics.durationMs != null ? ` · ${report.metrics.durationMs} ms` : ""}</p>
-<p>${html(report.summary)}</p><table>${rows}</table></body></html>`
+  const facts: [string, string | number][] = [
+    ["steps passed", `${report.steps.filter(step => step.status === "passed").length}/${report.steps.length}`],
+    ["duration", `${((Date.parse(report.endedAt) - Date.parse(report.startedAt)) / 1000).toFixed(1)}s`],
+    ["model calls", report.metrics.llmCalls],
+    ["skill replays", report.metrics.skillReplays],
+    ...(report.metrics.inputTokens != null ? [["tokens in/out", `${report.metrics.inputTokens}/${report.metrics.outputTokens ?? 0}`] as [string, string]] : []),
+    ...(report.metrics.estimatedCostUsd != null ? [["estimated cost", `$${report.metrics.estimatedCostUsd.toFixed(4)}`] as [string, string]] : []),
+  ]
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${html(report.caseKey)} ${html(report.status)}</title>${STYLE}</head>
+<body><header><h1>${html(report.title)} ${badge(report.status)}</h1><p>${html(report.caseKey)} · ${html(report.platform)} · ${html(report.appId)} · mode ${html(report.mode)} · ${html(report.startedAt)}</p></header>
+<main><p>${html(report.summary)}</p><div class="facts">${factsHtml(facts)}</div>
+<div class="scroll"><table><tr><th>#</th><th>Status</th><th>Step</th><th>Screen</th></tr>${rows}</table></div></main></body></html>`
 }
 
 export function writeRunReport(report: RunReport, runDir: string): { json: string; junit: string; html: string } {
@@ -92,12 +107,10 @@ function toSessionIndexHtml(reports: RunReport[], suiteName: string): string {
       return `<tr><td>${badge(report.status)}</td><td><a href="cases/${html(slug)}/report.html"><b>${html(report.caseKey)}</b></a> ${html(report.title)}</td><td>${html(report.platform)}</td><td>${seconds.toFixed(1)}s</td><td>${html(report.summary)}</td></tr>`
     })
     .join("\n")
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${html(suiteName)}</title>
-<style>body{font:14px system-ui,sans-serif;margin:24px;color:#1f2328}table{border-collapse:collapse;width:100%}td,th{border-top:1px solid #d0d7de;padding:8px;text-align:left;vertical-align:top}
-.badge{color:#fff;border-radius:4px;padding:1px 6px;font-size:11px;font-weight:600}a{color:#0969da;text-decoration:none}</style></head>
-<body><h1>${html(suiteName)}</h1>
-<p>${reports.length} cases · <span style="color:#1a7f37">${passed} passed</span> · <span style="color:#cf222e">${failed} failed</span> · <span style="color:#6e7781">${other} other</span></p>
-<table><tr><th>status</th><th>case</th><th>platform</th><th>time</th><th>summary</th></tr>${rows}</table></body></html>`
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${html(suiteName)}</title>${STYLE}</head>
+<body><header><h1>${html(suiteName)}</h1><p>${reports.length} cases</p></header>
+<main><div class="facts">${factsHtml([["passed", passed], ["failed", failed], ["other", other]])}</div>
+<div class="scroll"><table><tr><th>Status</th><th>Case</th><th>Platform</th><th>Time</th><th>Summary</th></tr>${rows}</table></div></main></body></html>`
 }
 
 export function listRuns(runsRoot: string): { runId: string; dir: string; report?: RunReport }[] {
@@ -109,7 +122,7 @@ export function listRuns(runsRoot: string): { runId: string; dir: string; report
     .map(dir => {
       const file = join(dir, "report.json")
       const report = existsSync(file) ? RunReport.safeParse(JSON.parse(readFileSync(file, "utf8"))) : undefined
-      return { runId: dir.split("/").pop()!, dir, report: report?.success ? report.data : undefined }
+      return { runId: basename(dir), dir, report: report?.success ? report.data : undefined }
     })
 }
 

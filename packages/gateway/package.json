@@ -7,13 +7,16 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@uta/core": "workspace:*",
-    "@uta/testgen": "workspace:*",
+    "@langchain/core": "^1.2.19",
     "@uta/code-intel": "workspace:*",
-    "@uta/reporting": "workspace:*",
-    "zod": "^3.25.76",
     "@uta/control-plane": "workspace:*",
+    "@uta/core": "workspace:*",
     "@uta/llm": "workspace:*",
-    "@uta/tools": "workspace:*"
+    "@uta/reporting": "workspace:*",
+    "@uta/testgen": "workspace:*",
+    "@uta/tools": "workspace:*",
+    "langchain": "1.5.18",
+    "yaml": "^2.9.1",
+    "zod": "^3.25.76"
   }
 }

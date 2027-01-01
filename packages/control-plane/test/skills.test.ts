@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest"
 import { tempDir } from "../../tools/test/tempDir"
 import type { UiNode } from "@uta/core"
 import {
-  SkillGraphStore,
   SkillStore,
   SKILL_QUARANTINE_THRESHOLD,
   huntLabelsFromInstruction,
@@ -73,26 +72,41 @@ describe("SkillStore (iOS-style learn / quarantine)", () => {
   })
 })
 
-describe("SkillGraphStore (OpenClaw-style procedures)", () => {
-  it("matches trigger patterns and records usage", () => {
-    const file = join(tempDir("uta-sg-"), "graphs.json")
-    const graphs = new SkillGraphStore(file)
-    graphs.remember({
-      name: "share-product-email",
-      description: "Share current product to email",
-      steps: [
-        "Scroll to find product Share",
-        'Tap "Share"',
-        "Choose Gmail",
-        "Type recipient into To",
-      ],
-      triggerPatterns: ["share", "email", "mens watch share"],
-      tags: ["amazon", "share"],
-    })
-    expect(graphs.match("please share this mens watch by email")?.name).toBe("share-product-email")
-    const id = graphs.match("share")!.id
-    graphs.recordUsage(id, true)
-    expect(graphs.all()[0]!.usageCount).toBe(1)
+describe("the map that learned steps form", () => {
+  const home = screen(["Shop", "Profile"])
+  const profile = screen(["Orders", "Sign out"])
+  const orders = screen(["Invoice", "Help"])
+  const tap = (name: string) => ({ type: "tap" as const, target: { role: "button", name } })
+  const learned = () => {
+    const store = new SkillStore(join(tempDir("uta-sk-"), "skills.json"))
+    store.remember("app", "Open profile", home, tap("Profile"), undefined, profile)
+    store.remember("app", "Open orders", profile, tap("Orders"), undefined, orders)
+    store.remember("app", "Open invoice", orders, tap("Invoice"))
+    return store
+  }
+
+  it("finds the steps to a screen where a step or a label is known", () => {
+    const store = learned()
+    expect(store.routeToStep("app", "Open invoice", home)?.map(skill => skill.step)).toEqual(["open profile", "open orders"])
+    expect(store.routeToStep("app", "Open invoice", orders)).toEqual([])
+    expect(store.routeToLabel("app", "Invoice", home)).toHaveLength(2)
+    expect(store.routeToLabel("app", "Nowhere", home)).toBeUndefined()
+    expect(store.routeToStep("other", "Open invoice", home)).toBeUndefined()
+  })
+
+  it("does not route through a step that stopped working", () => {
+    const store = learned()
+    const id = store.lookupMatch("app", "Open orders", profile)!.id
+    for (let i = 0; i < SKILL_QUARANTINE_THRESHOLD; i++) store.recordFailure(id)
+    expect(store.routeToStep("app", "Open invoice", home)).toBeUndefined()
+  })
+
+  it("keeps apart the same step learned on two screens", () => {
+    const store = learned()
+    store.remember("app", "Open help", home, tap("Shop"))
+    store.remember("app", "Open help", orders, tap("Help"))
+    store.recordFailure(store.lookupMatch("app", "Open help", orders)!.id)
+    expect(store.all().filter(skill => skill.step === "open help").map(skill => skill.failures)).toEqual([0, 1])
   })
 })
 

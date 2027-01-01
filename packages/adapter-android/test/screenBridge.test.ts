@@ -65,9 +65,6 @@ describe("ScreenBridgeClient", () => {
           resolution: { width: 720, height: 1600 },
         })
       }
-      if (url.endsWith("/api/adb/wireless")) {
-        return jsonResponse({ ok: true, serial: "10.0.0.8:5555" })
-      }
       throw new Error(`unexpected ${url}`)
     }
 
@@ -81,10 +78,7 @@ describe("ScreenBridgeClient", () => {
     expect(status.selected).toBe("USB1")
     await expect(client.resolvePreviewUrl()).resolves.toBe("http://127.0.0.1:3000/control.html")
 
-    const wifi = await client.connectWireless({ host: "10.0.0.8", port: 5555, tcpip: true, serial: "USB1" })
-    expect(wifi).toEqual({ ok: true, serial: "10.0.0.8:5555" })
-    const wirelessCall = calls.find(call => call.url.endsWith("/api/adb/wireless"))
-    expect(wirelessCall?.init?.headers).toMatchObject({ "x-adb-token": "secret" })
+    expect(calls.find(call => call.url.endsWith("/api/adb/status"))?.init?.headers).toMatchObject({ "x-adb-token": "secret" })
   })
 
   it("rejects bare WebRTC /api/status without ADB routes", async () => {

@@ -73,6 +73,8 @@ export interface MultiScreenDiscoveryOptions {
   appId: string
   maxScreens?: number
   maxActions?: number
+  /** Stop visiting new screens after this long; what was seen so far is still used. */
+  maxMs?: number
   /** Prefer labels matching these substrings when choosing next nav. */
   preferLabels?: string[]
   onEvent?: (message: string) => void
@@ -302,10 +304,11 @@ async function settledObservation(
   // A listing can paint its chrome before its rows arrive, without a "Loading" message. If no
   // collection is visible yet, wait briefly for the rows rather than recording an empty screen.
   if (!current.app.blocker && discoverCollections(current.root).length === 0) {
-    for (let i = 0; i < 4; i++) {
+    // Time-based: on a phone one observation already takes longer than this whole wait.
+    const giveUpAt = Date.now() + 4 * (options.delayMs ?? 400)
+    for (let i = 0; i < 4 && (i === 0 || Date.now() < giveUpAt); i++) {
       await pause(options.delayMs ?? 400)
-      const next = await driver.observe()
-      current = next
+      current = await driver.observe()
       if (discoverCollections(current.root).length > 0 || isLoadingScreen(current.root)) break
     }
     for (let i = 0; i < (options.tries ?? 6) && !current.app.blocker && isLoadingScreen(current.root); i++) {
@@ -357,6 +360,7 @@ export async function discoverMultiScreenApplication(
     return latest
   }
 
+  const deadline = Date.now() + (options.maxMs ?? Infinity)
   let current = await settledObservation(options.driver, await options.driver.observe())
   visit(current)
   visitedSignatures.add(current.signature)
@@ -383,6 +387,10 @@ export async function discoverMultiScreenApplication(
   current = await reveal(current)
 
   while (screens.length < maxScreens && actionsUsed < maxActions) {
+    if (Date.now() >= deadline) {
+      log(`Exploration time used after ${screens.length} screen(s); testing what was found`)
+      break
+    }
     const candidates = prioritize(navCandidates(current), visitedNavLabels, preferLabels)
     const next = candidates.find(c => !visitedNavLabels.has(c.label.toLowerCase()))
     if (!next) {

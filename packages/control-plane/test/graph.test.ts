@@ -70,6 +70,28 @@ describe("control plane graph", () => {
     expect(second.metrics.skillReplays).toBe(3)
   })
 
+  it("finds its way to a step learned on another screen, by navigation only", async () => {
+    const shop = (entry: string) => new FakeDriver(
+      { home: { title: "Home", buttons: [entry] }, offers: { title: "Offers", buttons: ["Claim"] }, done: { title: "Claimed", buttons: [] } },
+      { [`home:${entry}`]: "offers", "offers:Claim": "done" },
+      "home",
+    )
+    const learn = async (entry: string) => {
+      const skills = new SkillStore(join(tempDir("uta-graph-"), "skills.json"))
+      const taught = await runCase({ ir: ir({ steps: [{ action: `Tap "${entry}"` }, { action: 'Tap "Claim"', expected: '"Claimed" is shown' }] }), driver: shop(entry), appId: "fake", skills, screenshots: false })
+      expect(taught.status).toBe("passed")
+      const driver = shop(entry)
+      return { driver, report: await runCase({ ir: ir({ steps: [{ action: 'Tap "Claim"', expected: '"Claimed" is shown' }] }), driver, appId: "fake", skills, maxAttempts: 1, screenshots: false }) }
+    }
+    const found = await learn("View offers")
+    expect(found.report.status).toBe("passed")
+    expect(found.report.steps[0]!.recoveries).toEqual(['followed a learned route: tap button "View offers"'])
+    // "Save" may write something, so the detour stops before it.
+    const refused = await learn("Save")
+    expect(refused.report.status).not.toBe("passed")
+    expect(refused.driver.performed.some(action => action.type === "tap")).toBe(false)
+  })
+
   it("fails a case-authored step whose element never appears, and skips the rest", async () => {
     const report = await runCase({
       ir: ir({ steps: [{ action: "Tap missing", do: { type: "tap", target: { testId: "missing" } } }, { action: 'Tap "Login"' }] }),

@@ -17,7 +17,7 @@ graph TD
   Reporting --> Core
 ```
 
-The CLI composition root constructs drivers. Web uses Playwright, Android uses adb or the ScreenBridge HTTP client, and iOS needs a supported macOS host with idb. Core defines domain types and ports. The control plane observes, plans, admits, requests approval, executes and verifies. The scheduler admits grounded cases within the budget. Checkpoints retain completed keys across interruptions. A passing subset cannot establish that a broad objective was completed.
+The CLI composition root constructs drivers. Web uses Playwright, Android uses adb over USB or Wi-Fi (ScreenBridge is an optional frame and input source), and iOS needs a supported macOS host with idb. Core defines domain types and ports. The control plane observes, plans, admits, requests approval, executes and verifies. The scheduler admits grounded cases within the budget. Checkpoints retain completed keys across interruptions. A passing subset cannot establish that a broad objective was completed.
 
 ## API ownership
 

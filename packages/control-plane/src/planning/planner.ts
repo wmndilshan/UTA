@@ -4,6 +4,7 @@ import {
   describeQuery,
   findNode,
   renderTree,
+  queryAll,
   resolveQuery,
   type Action,
   type ActionSpec,
@@ -43,6 +44,15 @@ export function stableQuery(node: UiNode): ElementQuery | undefined {
   if (node.name) return { role: node.role, name: node.name }
   if (node.text) return { text: node.text }
   return undefined
+}
+
+/** Like `stableQuery`, but always names this one node: adds its position when others match too. */
+export function uniqueQuery(root: UiNode, node: UiNode): ElementQuery {
+  const query = stableQuery(node) ?? { role: node.role }
+  const match = resolveQuery(root, query)
+  if (match.ok && match.node.id === node.id) return query
+  const index = queryAll(root, query).findIndex(candidate => candidate.id === node.id)
+  return index >= 0 ? { ...query, index } : query
 }
 
 /** Rewrites a resolved Action back into a reusable ActionSpec (for skills and recorded cases). */

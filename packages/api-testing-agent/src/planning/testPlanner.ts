@@ -15,7 +15,8 @@ export type PlanItemKind =
   | 'auth-check'
   | 'consistency-pagination'
   | 'consistency-sort'
-  | 'probe-unknown-id';
+  | 'probe-unknown-id'
+  | 'observed-detail';
 
 export interface PlanItem {
   kind: PlanItemKind;
@@ -157,6 +158,13 @@ export function buildTestPlan(args: {
   for (const operation of knowledge.spec.operations) {
     if (operation.method !== 'GET') continue;
     if (!/\{[^{}]+\}/.test(operation.path)) continue;
+    // Last, so that every listing has already been read: no mutation is needed to know a real id.
+    items.push({
+      kind: 'observed-detail',
+      ref: operation.id,
+      priority: 45,
+      reason: `listed records must open: ${operation.method} ${operation.path}`
+    });
     const documents404 = Object.keys(operation.responses).some((key) => key === '404' || key === '410' || key === '4XX');
     if (!documents404) continue;
     items.push({

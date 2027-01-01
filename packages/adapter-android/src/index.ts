@@ -10,6 +10,7 @@ export {
   type AndroidDriverOptions,
 } from "./AndroidDriver"
 export { AdbClient, AdbError, quoteForDeviceShell } from "./AdbClient"
+export { connectWifi, disableWifi, parseWifiAddress, type WifiOptions } from "./wifi"
 export { AdbRecovery } from "./adbRecovery"
 export { classifyAdbError, isDeviceEnvironmentFailure, type AdbFailureKind } from "./adbErrors"
 export { probeAndroidDevice, type AndroidDeviceCapabilities, type DeviceCapabilityStatus } from "./deviceCapabilities"

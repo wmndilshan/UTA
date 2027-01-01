@@ -55,5 +55,10 @@ export function withReadOnlyGuard(driver: DeviceDriver): DeviceDriver {
   if (driver.groundedScreenshot) {
     guarded.groundedScreenshot = (): Promise<GroundedScreenshot> => driver.groundedScreenshot!()
   }
+  // Web-only reading that is not part of the driver port; the gateway looks for it by name.
+  for (const name of ["extractData", "detectCaptcha"]) {
+    const read = (driver as unknown as Record<string, unknown>)[name]
+    if (typeof read === "function") Object.assign(guarded, { [name]: read.bind(driver) })
+  }
   return guarded
 }

@@ -1,0 +1,8 @@
+{
+  "name": "uta",
+  "version": "0.1.0",
+  "description": "Test web apps, Android phones and APIs from Claude Code with numbered visual grounding, recorded test cases and evidence reports.",
+  "mcpServers": {
+    "uta": { "command": "uta", "args": ["mcp"] }
+  }
+}

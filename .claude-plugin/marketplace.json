@@ -1,0 +1,11 @@
+{
+  "name": "uta",
+  "owner": { "name": "Universal Testing Agent" },
+  "plugins": [
+    {
+      "name": "uta",
+      "source": "./plugins/uta",
+      "description": "Test web apps, Android phones and APIs from Claude Code with numbered visual grounding, recorded test cases and evidence reports."
+    }
+  ]
+}

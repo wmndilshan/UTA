@@ -142,6 +142,7 @@ function reportSafeAction(action: Action, observation: Observation): Action {
 }
 
 const now = () => new Date().toISOString()
+const ROUTE_NOTE = "followed a learned route"
 
 /**
  * The trusted spine as a LangGraph graph (≈ iOS ClosedLoopState):
@@ -382,6 +383,29 @@ export function buildRunGraph(ctx: RunContext) {
     // A case-authored step whose element is missing gets recovery attempts, never a model rewrite.
     if (step.spec) return new Command({ update: { current, lastError: misses.join("; ") }, goto: "recover" })
 
+    // The step has worked before, on another screen: go there by steps already learned. Once per step,
+    // and never where a person approves each action, because these moves skip the approval node.
+    const route = ambiguousForHitl || step.item || ctx.mode === "step-by-step" || isCanvasScreen(observation.root) || current.recoveries.some(entry => entry.startsWith(ROUTE_NOTE))
+      ? undefined
+      : ctx.skills?.routeToStep(ctx.appId, step.instruction ?? step.description, observation.root)
+    if (route?.length) {
+      let live = observation
+      const walked: string[] = []
+      for (const spec of route.flatMap(skill => skill.actions ?? [skill.spec])) {
+        const resolved = resolveSpec(spec, live)
+        // Navigation only: a detour must not write anything the test did not ask for.
+        if (!resolved.ok || !readOnlyDecision(resolved.action, resolved.element, live).allow) break
+        const summary = summarize(resolved.action, live)
+        const done = await driver.perform(reportSafeAction(resolved.action, live))
+        live = await driver.observe()
+        if (!done.ok) break
+        walked.push(summary)
+      }
+      const note = `${ROUTE_NOTE}: ${walked.join(" → ") || "its first step is no longer here"}`
+      ctx.log({ type: "recover", step: step.index, message: note })
+      return new Command({ update: { current: { ...current, recoveries: [...current.recoveries, note] }, observation: live, proposal: null }, goto: "plan" })
+    }
+
     // Canvas-drawn screen (game, unlabelled app): nothing has an id, so plan from the screenshot.
     if (ctx.tiers && isCanvasScreen(observation.root)) {
       const model = state.attempt > 0 ? ctx.tiers.strong : ctx.tiers.vision ?? ctx.tiers.strong
@@ -619,6 +643,8 @@ export function buildRunGraph(ctx: RunContext) {
     // the expected content is environmental and may be closed. After a tap it may be the result.
     const passive = !state.proposal || ["wait", "scroll", "swipe", "hideKeyboard"].includes(state.proposal.action.type)
     let overlayTried = false
+    // Most screens settle within a few hundred ms, so look again soon, then back off.
+    let recheckMs = 150
     for (;;) {
       observation = await driver.observe({ screenshot: ctx.screenshots })
       for (const key of Object.keys(seen) as (keyof Signals)[]) {
@@ -638,7 +664,8 @@ export function buildRunGraph(ctx: RunContext) {
         overlayTried = true
         if (await closeCoveringOverlay(current, "the expected content was hidden")) continue
       }
-      await new Promise(resolve => setTimeout(resolve, 1000))
+      await new Promise(resolve => setTimeout(resolve, recheckMs))
+      recheckMs = Math.min(recheckMs * 2, 1000)
     }
     // Tree first; only text the tree could not find is looked for in one screenshot. Apps that draw
     // text without exposing it to accessibility still pass, and the gap is recorded as a finding.
@@ -706,10 +733,10 @@ export function buildRunGraph(ctx: RunContext) {
       if (proposal && previous && ctx.skills && proposal.action.type !== "tapPoint" && !isCanvasScreen(previous.root)) {
         if (proposal.plannedBy === "skill") {
           const match = ctx.skills.lookupMatch(ctx.appId, step.instruction ?? step.description, previous.root)
-          if (match) ctx.skills.recordSuccess(match.id)
+          if (match) ctx.skills.recordSuccess(match.id, observation.root)
         } else if (["heuristic", "model", "human"].includes(proposal.plannedBy)) {
           const spec = toSpec(proposal.action, previous)
-          if (spec) ctx.skills.remember(ctx.appId, step.instruction ?? step.description, previous.root, spec)
+          if (spec) ctx.skills.remember(ctx.appId, step.instruction ?? step.description, previous.root, spec, undefined, observation.root)
         }
       }
     }
@@ -835,8 +862,9 @@ export function buildRunGraph(ctx: RunContext) {
     // Scroll-hunt for in-app controls named in the step (e.g. product Share) before
     // falling back to browser chrome or giving up — do not skip the page content.
     const huntLabels = huntLabelsFromInstruction(step.instruction ?? step.description)
-    const scrollListing = async (direction: "up" | "down", amount: number): Promise<Observation> => {
-      const listed = await driver.observe()
+    /** `seen` is the latest observation when nothing was done since; it saves reading the screen twice. */
+    const scrollListing = async (direction: "up" | "down", amount: number, seen?: Observation): Promise<Observation> => {
+      const listed = seen ?? await driver.observe()
       const hosts = flatten(listed.root).filter(node => node.scrollable === true || node.role === "scrollview")
       const host = hosts.sort((a, b) => ((b.bounds?.width ?? 0) * (b.bounds?.height ?? 0)) - ((a.bounds?.width ?? 0) * (a.bounds?.height ?? 0)))[0]
       await driver.perform({
@@ -854,7 +882,7 @@ export function buildRunGraph(ctx: RunContext) {
       if (!screenHasAllLabels(observation.root, huntLabels)) {
         const scrolls = Math.min(5, 2 + attempt)
         for (let i = 0; i < scrolls; i++) {
-          observation = await scrollListing("down", 0.55)
+          observation = await scrollListing("down", 0.55, observation)
           if (screenHasAllLabels(observation.root, huntLabels)) {
             current.recoveries = [...current.recoveries, `scrolled to find ${huntLabels[0]}`]
             ctx.log({ type: "recover", step: step.index, message: `scroll-hunt found "${huntLabels[0]}" after ${i + 1} scroll(s)` })
@@ -864,7 +892,7 @@ export function buildRunGraph(ctx: RunContext) {
         current.recoveries = [...current.recoveries, `scroll-hunt missed ${huntLabels.slice(0, 3).join("|")}`]
         // A recycled list often returns from a detail at the top, or leaves the hunt below the
         // record. Restore the start of the list, then hunt down again — bounded.
-        for (let up = 0; up < 6; up++) await scrollListing("up", 0.9)
+        for (let up = 0; up < 6; up++) observation = await scrollListing("up", 0.9, observation)
         observation = await driver.observe()
         for (let i = 0; i < 8; i++) {
           if (screenHasAllLabels(observation.root, huntLabels)) {

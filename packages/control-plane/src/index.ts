@@ -2,10 +2,9 @@ export { buildRunGraph, RunState, summarize, type RunContext, type RunEvent } fr
 export { runCase, type RunOptions } from "./runner"
 export { withReadOnlyGuard } from "./readOnlyGuard"
 export { safeDefaultAnswer } from "./humanTimeout"
-export { resolveSpec, stableQuery, toSpec, planWithModel, planVisually, judgeExpectation, type Resolution } from "./planning/planner"
+export { resolveSpec, stableQuery, uniqueQuery, toSpec, planWithModel, planVisually, judgeExpectation, type Resolution } from "./planning/planner"
 export {
   SkillStore,
-  SkillGraphStore,
   SKILL_QUARANTINE_THRESHOLD,
   skillLooksSecret,
   huntLabelsFromInstruction,
@@ -13,7 +12,6 @@ export {
   screenHasAllLabels,
   type Skill,
   type SkillMatch,
-  type SkillGraphNode,
 } from "./planning/skills"
 export { exploreApp, type ExploreOptions, type ExploreReport, type ExploredScreen } from "./autonomy/explore"
 export {

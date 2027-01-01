@@ -3,6 +3,9 @@
   "private": true,
   "type": "module",
   "description": "Universal testing agent for OpenAPI/Swagger APIs, Web (Playwright), Android (adb) and iOS (idb).",
+  "bin": {
+    "uta": "./bin/uta.mjs"
+  },
   "engines": {
     "node": ">=20"
   },

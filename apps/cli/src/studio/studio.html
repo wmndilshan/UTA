@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>UTA Studio</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#d9dfe3,#14171a);--panel:light-dark(#fff,#1e2226);--ink:light-dark(#101214,#eceff1);--soft:light-dark(#525b63,#a3adb5);--line:light-dark(#bcc5cb,#363d43);--bar:#101214;--accent:light-dark(#c81e13,#ff6a5e);--ok:light-dark(#176b3a,#6fd39a);--warn:light-dark(#8a5300,#f0b860)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column}
+header{background:var(--bar);color:#fff;display:flex;gap:24px;align-items:center;padding:0 20px;flex-wrap:wrap}
+h1{font-size:17px;margin:12px 0;letter-spacing:-.01em}
+h2{font-size:18px;line-height:1.3;margin:0 0 12px}
+nav{display:flex;flex-wrap:wrap}
+nav button{background:none;border:0;border-bottom:3px solid transparent;color:#c3cbd1;border-radius:0;min-height:48px;padding:0 14px}
+nav button[aria-selected=true]{color:#fff;border-color:#ff5447}
+#status{margin-left:auto;color:#c3cbd1;font-size:14px;padding:6px 0}
+main{flex:1;min-height:0;overflow:auto;padding:20px}
+[hidden]{display:none!important}
+.panel{background:var(--panel);border-radius:8px;padding:16px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+.stack{display:grid;gap:14px;align-content:start}
+label{display:grid;gap:4px;font-size:13px;color:var(--soft);flex:1 1 160px}
+input,select,button{font:inherit;min-height:40px;border-radius:6px}
+input,select{width:100%;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 10px}
+button{border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 14px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--ink)}
+button:disabled{opacity:.5;cursor:default}
+button.main{background:var(--ink);color:var(--panel);border-color:var(--ink);font-weight:600}
+:focus-visible{outline:3px solid #2f7de1;outline-offset:2px}
+#device-view{display:grid;grid-template-columns:minmax(240px,300px) minmax(260px,1fr) minmax(260px,360px);gap:16px;align-items:start}
+#stage{display:grid;place-items:center;overflow:hidden;position:sticky;top:0;height:calc(100vh - 92px);min-height:420px;background:var(--bar);border-radius:8px;padding:12px;color:#c3cbd1;text-align:center}
+#screen{position:relative;display:none}
+#screen img{display:block;max-height:calc(100vh - 116px);max-width:100%;cursor:crosshair}
+#focus{position:absolute;border:3px solid #fff;outline:3px solid #ff5447;pointer-events:none;display:none}
+#marks{list-style:none;margin:0;padding:0;overflow:auto;max-height:calc(100vh - 340px);min-height:160px}
+#marks button{display:grid;grid-template-columns:34px 1fr;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:6px 4px;min-height:40px;align-items:center;overflow-wrap:anywhere}
+#marks b{color:var(--accent)}
+#marks small,.soft{color:var(--soft);font-size:13px}
+ol{margin:0;padding-left:22px;overflow-wrap:anywhere}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+th{color:var(--soft);font-weight:500}
+.scroll{overflow-x:auto}
+.passed,.pass,.completed{color:var(--ok);font-weight:600}.failed,.fail,.error,.CONFIRMED{color:var(--accent);font-weight:600}.incomplete,.blocked,.SUSPECTED{color:var(--warn);font-weight:600}
+a{color:inherit}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:20px;max-width:min(560px,calc(100vw - 40px));background:var(--bar);color:#fff;padding:12px 16px;border-radius:8px;border:1px solid #4a535a;overflow-wrap:anywhere}
+#toast:empty{display:none}
+@media(max-width:980px){#device-view{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#stage{order:-1;grid-column:1/-1;position:static;height:auto}}
+@media(max-width:600px){#device-view{grid-template-columns:minmax(0,1fr)}main{padding:12px}#status{margin-left:0}}
+</style>
+</head>
+<body>
+<header>
+  <h1>UTA Studio</h1>
+  <nav role="tablist" aria-label="Sections">
+    <button role="tab" data-view="device" aria-selected="true">Device</button>
+    <button role="tab" data-view="cases" aria-selected="false">Test cases</button>
+    <button role="tab" data-view="runs" aria-selected="false">Runs</button>
+    <button role="tab" data-view="api" aria-selected="false">API</button>
+  </nav>
+  <div id="status" role="status">Ready</div>
+</header>
+<main>
+  <section id="view-device"><div id="device-view">
+    <div class="stack">
+      <form class="panel stack" id="target">
+        <h2>Target</h2>
+        <label>Platform<select id="platform"><option value="android">Android</option><option value="web">Web</option></select></label>
+        <div class="stack" id="android-fields">
+          <label>App package<input id="package" placeholder="com.example.app" autocomplete="off"></label>
+          <label>Phone<select id="serial"></select></label>
+          <div class="row"><button type="button" id="rescan">Rescan</button><button type="button" id="wifi">Switch to Wi-Fi</button></div>
+        </div>
+        <div class="stack" id="web-fields" hidden><label>Address<input id="url" type="url" placeholder="http://127.0.0.1:3000"></label></div>
+        <label class="row" style="flex-direction:row;align-items:center;flex:none"><input id="readonly" type="checkbox" style="width:20px;min-height:20px"> Read-only session</label>
+        <button class="main" type="submit">Start session</button>
+      </form>
+      <div class="panel stack">
+        <h2>Record a test</h2>
+        <ol id="steps"></ol>
+        <p class="soft" id="no-steps" style="margin:0">Tap a numbered element to record the first step.</p>
+        <form id="check" class="row"><label>Text that must be shown<input id="check-text" required></label><button>Check</button></form>
+        <form id="save" class="row"><label>Case key<input id="case-key" required pattern="[A-Za-z0-9_.\-]+" placeholder="LOGIN-001"></label><label>Title<input id="case-title" required></label><button class="main">Save test case</button></form>
+      </div>
+    </div>
+    <div id="stage"><p id="empty">Start a session to see the screen here.<br>Each element you can use gets a number.</p><div id="screen"><img id="shot" alt="Current screen with numbered elements"><div id="focus"></div></div></div>
+    <div class="panel stack">
+      <h2 id="location">Elements</h2>
+      <div class="row"><button data-act="back">Back</button><button data-act="up">Scroll up</button><button data-act="down">Scroll down</button><button data-act="refresh">Refresh</button></div>
+      <label>Type this into the next text box I pick<input id="type-text" autocomplete="off"></label>
+      <ul id="marks"></ul>
+    </div>
+  </div></section>
+
+  <section id="view-cases" hidden><div class="panel"><h2>Test cases</h2><p class="soft">Runs use the target chosen on the Device page.</p><div class="scroll"><table><thead><tr><th>Key</th><th>Title</th><th>Platforms</th><th>Result</th><th></th></tr></thead><tbody id="cases"></tbody></table></div></div></section>
+  <section id="view-runs" hidden><div class="panel"><h2>Recent runs</h2><div class="scroll"><table><thead><tr><th>Status</th><th>Case</th><th>Summary</th><th></th></tr></thead><tbody id="runs"></tbody></table></div></div></section>
+  <section id="view-api" hidden><div class="stack">
+    <form class="panel stack" id="api"><h2>Test an API from its specification</h2>
+      <div class="row"><label>OpenAPI file, inside the workspace<input id="api-spec" required placeholder="openapi.yaml"></label><label>API address<input id="api-url" type="url" required placeholder="http://127.0.0.1:3000"></label><label style="flex:0 1 130px">Request limit<input id="api-max" type="number" min="1" max="2000" value="150"></label><button class="main">Run tests</button></div>
+      <p class="soft" style="margin:0">Read-only: only GET requests are sent.</p></form>
+    <div class="panel" id="api-result" hidden><h2 id="api-summary"></h2><p><a id="api-report" target="_blank" rel="noopener">Open the full report</a></p><div class="scroll"><table><thead><tr><th>Certainty</th><th>Finding</th></tr></thead><tbody id="findings"></tbody></table></div></div>
+  </div></section>
+</main>
+<div id="toast" role="alert"></div>
+<script>
+{
+const $ = id => document.getElementById(id)
+const el = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children); return node }
+let marks = [], recorded = [], busy = 0, toastTimer
+
+function toast(message) { $("toast").textContent = message; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $("toast").textContent = "" }, 9000) }
+async function request(path, payload) {
+  const response = await fetch(path, payload === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) })
+  const value = await response.json()
+  if (!response.ok) throw new Error(value.error || response.statusText)
+  return value
+}
+const tool = (name, input = {}) => request("/api/tool", { name, input })
+/** Shows progress, blocks double clicks and reports errors, for every action on the page. */
+async function work(label, job) {
+  if (busy) return
+  busy++
+  $("status").textContent = label
+  $("toast").textContent = ""
+  for (const button of document.querySelectorAll("main button")) button.disabled = true
+  try { await job() } catch (error) { toast(error.message) } finally {
+    busy--
+    $("status").textContent = "Ready"
+    for (const button of document.querySelectorAll("main button")) button.disabled = false
+  }
+}
+
+function target() {
+  if ($("platform").value === "web") {
+    if (!$("url").value) throw new Error("Enter the web address on the Device page first.")
+    return { platform: "web", baseUrl: $("url").value }
+  }
+  if (!$("package").value) throw new Error("Enter the app package on the Device page first.")
+  return { platform: "android", packageName: $("package").value, ...($("serial").value ? { serial: $("serial").value } : {}) }
+}
+function platformChanged() { const web = $("platform").value === "web"; $("web-fields").hidden = !web; $("android-fields").hidden = web }
+
+async function loadDevices(wanted = $("serial").value) {
+  const devices = await request("/api/devices")
+  $("serial").replaceChildren(...devices.map(d => el("option", { value: d.serial, textContent: `${d.serial}${d.serial.includes(":") ? " (Wi-Fi)" : " (USB)"}${d.state === "device" ? "" : `, ${d.state}`}` })))
+  if (!devices.length) $("serial").append(el("option", { value: "", textContent: "No phone found" }))
+  else $("serial").value = devices.some(d => d.serial === wanted) ? wanted : devices[0].serial
+}
+
+function show(screen) {
+  if (screen.groundingError) toast(screen.groundingError)
+  marks = screen.grounding?.marks ?? []
+  if (screen.screenshot) {
+    $("shot").src = `/file?path=${encodeURIComponent(screen.screenshot)}`
+    $("empty").hidden = true
+    $("screen").style.display = "block"
+  }
+  $("location").textContent = screen.location || "Elements"
+  highlight()
+  $("marks").replaceChildren(...marks.map(m => {
+    const button = el("button", { type: "button", onclick: () => pick(m), onmouseenter: () => highlight(m), onmouseleave: () => highlight(), onfocus: () => highlight(m), onblur: () => highlight() }, el("b", { textContent: m.mark }), el("span", {}, m.label || "No label", " ", el("small", { textContent: m.role })))
+    return el("li", {}, button)
+  }))
+}
+function highlight(mark) {
+  const box = $("focus"), image = $("shot")
+  if (!mark?.bounds || !image.naturalWidth) { box.style.display = "none"; return }
+  const scale = image.clientWidth / image.naturalWidth
+  Object.assign(box.style, { display: "block", left: `${mark.bounds.x * scale}px`, top: `${mark.bounds.y * scale}px`, width: `${mark.bounds.width * scale}px`, height: `${mark.bounds.height * scale}px` })
+}
+
+function renderSteps() {
+  $("steps").replaceChildren(...recorded.map(text => el("li", { textContent: text })))
+  $("no-steps").hidden = recorded.length > 0
+}
+function act(input) {
+  return work("Working on the device…", async () => {
+    const result = await tool("device_act", input)
+    if (!result.elements) throw new Error(result.error || "The action was refused.")
+    if (result.ok) { recorded.push(result.action); renderSteps() } else toast(result.failure?.message || "The action did not work.")
+    show(result)
+  })
+}
+function pick(mark) {
+  const text = $("type-text").value, typing = /textbox|searchbox|combobox/.test(mark.role)
+  act(typing && text ? { mark: mark.mark, text } : { mark: mark.mark })
+  if (typing) $("type-text").value = ""
+}
+$("shot").onclick = event => {
+  const image = $("shot"), scale = image.naturalWidth / image.clientWidth
+  const x = event.offsetX * scale, y = event.offsetY * scale
+  // The smallest box under the pointer is the one a person means.
+  const hit = marks.filter(({ bounds: b }) => b && x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height).sort((a, b) => a.bounds.width * a.bounds.height - b.bounds.width * b.bounds.height)[0]
+  if (hit) pick(hit); else toast("Nothing numbered there.")
+}
+for (const button of document.querySelectorAll("[data-act]")) button.onclick = () => {
+  const kind = button.dataset.act
+  if (kind === "refresh") return work("Reading the screen…", async () => show(await tool("device_observe", observeInput())))
+  act({ action: kind === "back" ? { type: "back" } : { type: "scroll", direction: kind } })
+}
+const observeInput = () => ({ target: target(), grounded: true, readOnly: $("readonly").checked })
+
+$("platform").onchange = platformChanged
+$("rescan").onclick = () => work("Looking for phones…", () => loadDevices())
+$("wifi").onclick = () => work("Switching to Wi-Fi. Accept the prompt on the phone if it appears…", async () => {
+  const { serial } = await request("/api/wifi", { serial: $("serial").value })
+  await loadDevices(serial)
+  toast(`Connected to ${serial}. You can unplug the cable.`)
+})
+$("target").onsubmit = event => { event.preventDefault(); work("Starting the app…", async () => {
+  const input = observeInput()
+  recorded = []; renderSteps()
+  show(await tool("device_observe", { ...input, restart: true }))
+}) }
+$("check").onsubmit = event => { event.preventDefault(); work("Checking…", async () => {
+  const text = $("check-text").value, result = await tool("device_check", { text })
+  if (result.status !== "pass") throw new Error(`“${text}” is not on this screen, so it was not recorded.`)
+  recorded.push(`Check “${text}” is shown`); renderSteps(); $("check-text").value = ""
+}) }
+$("save").onsubmit = event => { event.preventDefault(); work("Saving…", async () => {
+  const saved = await tool("record_case", { key: $("case-key").value, title: $("case-title").value })
+  toast(`Saved ${saved.key} with ${saved.steps} steps.`)
+}) }
+
+const status = value => el("span", { className: value || "", textContent: value || "No result" })
+async function loadCases() {
+  const cases = await tool("list_cases")
+  $("cases").replaceChildren(...cases.map(c => {
+    const result = el("td"), run = el("button", { textContent: "Run", onclick: () => work(`Running ${c.key}…`, async () => {
+      result.textContent = "Running…"
+      try {
+        const report = await tool("run_case", { key: c.key, target: target(), readOnly: $("readonly").checked })
+        result.replaceChildren(status(report.status), " ", reportLink(report.runId))
+      } catch (error) { result.textContent = ""; throw error }
+    }) })
+    return el("tr", {}, el("td", { textContent: c.key }), el("td", { textContent: c.title }), el("td", { textContent: c.platforms.join(", ") }), result, el("td", {}, run))
+  }))
+  if (!cases.length) $("cases").append(el("tr", {}, el("td", { colSpan: 5, textContent: "No test cases yet. Record one on the Device page." })))
+}
+const reportLink = id => el("a", { href: `/runs/${encodeURIComponent(id)}/report.html`, target: "_blank", rel: "noopener", textContent: "Open report" })
+async function loadRuns() {
+  const runs = (await tool("list_runs", { limit: 100 })).filter(run => run.status)
+  $("runs").replaceChildren(...runs.map(run => el("tr", {}, el("td", {}, status(run.status)), el("td", { textContent: run.case }), el("td", { textContent: run.summary }), el("td", {}, reportLink(run.runId)))))
+  if (!runs.length) $("runs").append(el("tr", {}, el("td", { colSpan: 4, textContent: "No finished runs yet." })))
+}
+$("api").onsubmit = event => { event.preventDefault(); work("Testing the API…", async () => {
+  const response = await tool("api_run_tests", { specification: $("api-spec").value, baseUrl: $("api-url").value, includeMutations: false, budgets: { maxRequests: Number($("api-max").value) } })
+  if (response.status !== "success") throw new Error(response.error?.message || "The API run failed.")
+  const run = response.data
+  $("api-result").hidden = false
+  $("api-summary").textContent = run.summary
+  $("api-report").href = `/runs/api/${encodeURIComponent(run.runId)}/report.html`
+  $("findings").replaceChildren(...run.findings.map(f => el("tr", {}, el("td", {}, status(f.classification)), el("td", { textContent: f.summary }))))
+  if (!run.findings.length) $("findings").append(el("tr", {}, el("td", { colSpan: 2, textContent: "No findings." })))
+}) }
+
+const load = { cases: loadCases, runs: loadRuns }
+for (const tab of document.querySelectorAll("nav button")) tab.onclick = () => {
+  for (const other of document.querySelectorAll("nav button")) { const on = other === tab; other.setAttribute("aria-selected", on); $(`view-${other.dataset.view}`).hidden = !on }
+  if (load[tab.dataset.view]) work("Loading…", load[tab.dataset.view])
+}
+
+work("Looking for phones…", async () => {
+  const { defaults } = await request("/api/config")
+  for (const [id, value] of Object.entries(defaults)) if ($(id)) $(id).value = value
+  platformChanged()
+  await loadDevices(defaults.serial)
+})
+}
+</script>
+</body>
+</html>

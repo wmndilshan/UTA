@@ -1,6 +1,6 @@
 import type { BaseChatModel } from "@langchain/core/language_models/chat_models"
 
-/** "provider:model", e.g. "anthropic:claude-opus-5-5", "openai:gpt-5.4-mini", "google:gemini-2.5-flash", "deepseek:deepseek-chat". */
+/** "provider:model", e.g. "anthropic:claude-opus-5-5", "openai:gpt-5.4-mini", "google:gemini-2.5-flash", "deepseek:deepseek-flash". */
 export type ModelSpec = `${"anthropic" | "openai" | "google" | "deepseek"}:${string}`
 export type ModelProvider = "anthropic" | "openai" | "google" | "deepseek"
 
@@ -17,7 +17,7 @@ const DEFAULTS: Record<ModelProvider, ModelTiers> = {
   anthropic: { fast: "anthropic:claude-haiku-5-5", strong: "anthropic:claude-opus-5-5", vision: "anthropic:claude-opus-5-5" },
   openai: { fast: "openai:gpt-4o-mini", strong: "openai:gpt-4o", vision: "openai:gpt-4o-mini" },
   google: { fast: "google:gemini-2.5-flash", strong: "google:gemini-2.5-pro", vision: "google:gemini-2.5-flash" },
-  deepseek: { fast: "deepseek:deepseek-chat", strong: "deepseek:deepseek-reasoner" },
+  deepseek: { fast: "deepseek:deepseek-flash", strong: "deepseek:deepseek-v4-pro" },
 }
 
 const KEY_FOR: Record<ModelProvider, string> = {

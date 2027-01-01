@@ -26,7 +26,7 @@ describe("LLM json extraction and model tier resolution", () => {
       UTA_PROVIDER: "deepseek",
     }
     expect(resolveProvider(env)).toBe("deepseek")
-    expect(tiersFromEnv(env)?.fast).toBe("deepseek:deepseek-chat")
+    expect(tiersFromEnv(env)?.fast).toBe("deepseek:deepseek-flash")
   })
 
   it("allows explicit model tier overrides", () => {

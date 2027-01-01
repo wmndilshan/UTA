@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "uta": {
+      "command": "node",
+      "args": ["bin/uta.mjs", "mcp"],
+      "env": { "UTA_WORKSPACE_ROOT": "." }
+    }
+  }
+}

@@ -101,6 +101,20 @@ export function shouldEnumerate(site: CollectionSite): boolean {
 }
 
 /**
+ * The same list reached another way (a Home tab that leads back to the start screen). Testing it
+ * again would spend the budget twice and count one record as two.
+ */
+export function repeatsCollection(site: CollectionSite, earlier: CollectionSite[]): boolean {
+  const records = site.collection.records
+  return records.length > 0 && earlier.some(other => {
+    if (other.collection.kind !== site.collection.kind) return false
+    if (other.visit.observation.app.location !== site.visit.observation.app.location) return false
+    const known = new Set(other.collection.records.map(identityOf))
+    return records.every(record => known.has(identityOf(record)))
+  })
+}
+
+/**
  * Walk a collection window by window. Stops when no new identity appears, a bound is reached,
  * or the remaining action budget cannot pay for another step. Never claims the end of a list
  * unless a scroll or a Load more produced no new record.
@@ -170,7 +184,6 @@ export async function enumerateCollection(
       await driver.perform({ type: "wait", ms: 300 })
       actions++
     } else {
-      observation = await driver.observe()
       const scope = containerQuery(observation, current)
       const resolved = scope ? resolveQuery(observation.root, scope) : undefined
       const scrolled = await driver.perform({

@@ -86,6 +86,10 @@ export function readOnlyDecision(
     if (["escape", "back", "tab", "arrowup", "arrowdown", "arrowleft", "arrowright", "home", "end"].includes(key)) {
       return { allow: true, reason: `pressKey ${action.key} is navigation` }
     }
+    const focused = key === "enter" && observation ? [...walk(observation.root)].filter(node => node.focused).at(-1) : undefined
+    if (focused && (focused.role === "searchbox" || (focused.role === "textbox" && SEARCH_FIELD.test(`${labelOf(focused)} ${focused.placeholder ?? ""}`)))) {
+      return { allow: true, reason: "Enter in a search field runs the search" }
+    }
     return { allow: false, reason: `pressKey ${action.key} is not a known read-only key` }
   }
   if (action.type === "typeText") {
@@ -147,11 +151,32 @@ function tapReadOnly(element: UiNode, observation?: Observation): ReadOnlyDecisi
     if (opensNamedRecord(element, observation) || opensRecordContainer(element, observation)) {
       return { allow: true, reason: "opening a record by the name its listing shows is read-only navigation" }
     }
+    if (inFilterPanel(element, observation)) {
+      return { allow: true, reason: "choosing in a filter panel only changes what is listed" }
+    }
     if (structuralNavigation(element, observation)) {
       return { allow: true, reason: "a selected or side-by-side navigation control is read-only" }
     }
   }
   return { allow: false, reason: `"${label || element.role}" is not a known read-only action` }
+}
+
+const FILTER_PANEL = /^(filters?|filter by|sort by|refine( results)?)$/i
+
+/**
+ * An option or dropdown inside a panel that is named, or headed, as a filter.
+ * shortcut: English captions only and not menus drawn outside the panel; widen when an app needs it.
+ */
+function inFilterPanel(element: UiNode, observation: Observation): boolean {
+  if (element.role !== "option" && element.role !== "combobox") return false
+  for (let panel = parentOf(observation.root, element.id); panel; panel = parentOf(observation.root, panel.id)) {
+    if (FILTER_PANEL.test(labelOf(panel).trim())) return true
+    // Only the heading this control sits under counts, not a "Filters" heading elsewhere on the page.
+    const nodes = [...walk(panel)]
+    const heading = nodes.slice(0, nodes.findIndex(node => node.id === element.id)).filter(node => node.role === "heading").at(-1)
+    if (heading) return FILTER_PANEL.test(labelOf(heading).trim())
+  }
+  return false
 }
 
 const RECORD_HOST = new Set(["row", "listitem", "article", "gridcell", "cell"])

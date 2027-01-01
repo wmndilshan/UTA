@@ -144,26 +144,23 @@ function renderHtml(report: RunReport): string {
 <head>
 <meta charset="utf-8">
 <title>API Testing Agent report ${escapeHtml(report.runId)}</title>
+<meta name="viewport" content="width=device-width">
 <style>
-  body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 960px; color: #1a1a2e; }
-  h1 { border-bottom: 2px solid #6c63ff; padding-bottom: .4rem; }
-  .cards { display: flex; gap: 1rem; flex-wrap: wrap; margin: 1rem 0; }
-  .card { border: 1px solid #ddd; border-radius: 8px; padding: .8rem 1.2rem; min-width: 130px; }
-  .card .value { font-size: 1.6rem; font-weight: 700; }
-  .confirmed .value { color: #c0392b; }
-  table { border-collapse: collapse; width: 100%; margin: 1rem 0; font-size: .9rem; }
-  th, td { border: 1px solid #ddd; padding: .35rem .6rem; text-align: left; }
-  th { background: #f4f4fb; }
-  .finding { border: 1px solid #e0e0e0; border-left: 4px solid #6c63ff; border-radius: 6px; padding: 1rem; margin: 1rem 0; }
-  .finding.confirmed { border-left-color: #c0392b; }
-  .finding.suspected { border-left-color: #e67e22; }
-  .finding.inconclusive { border-left-color: #95a5a6; }
-  .badge { display: inline-block; padding: .1rem .6rem; border-radius: 10px; font-size: .75rem; color: #fff; background: #6c63ff; margin-right: .4rem; }
-  .badge.confirmed { background: #c0392b; }
-  .badge.suspected { background: #e67e22; }
-  .badge.inconclusive { background: #95a5a6; }
-  pre { background: #f6f6f6; padding: .6rem; border-radius: 6px; overflow-x: auto; font-size: .8rem; }
-  .muted { color: #666; }
+  :root { color-scheme: light dark; --bg: light-dark(#eef1f3,#14171a); --panel: light-dark(#fff,#1e2226); --ink: light-dark(#101214,#eceff1); --soft: light-dark(#525b63,#a3adb5); --line: light-dark(#cfd6db,#363d43); }
+  * { box-sizing: border-box; }
+  body { font: 15px/1.5 Inter, "Segoe UI", system-ui, sans-serif; margin: 0 auto; padding: 24px 20px; max-width: 1160px; background: var(--bg); color: var(--ink); overflow-wrap: anywhere; }
+  h1 { font-size: 24px; line-height: 1.25; margin: 0; } h2 { font-size: 18px; margin: 28px 0 10px; }
+  .cards { display: flex; gap: 12px 32px; flex-wrap: wrap; margin: 20px 0; }
+  .card { min-width: 90px; color: var(--soft); font-size: 13px; }
+  .card .value { font-size: 22px; line-height: 1.2; font-weight: 700; color: var(--ink); }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; background: var(--panel); border-radius: 8px; }
+  th, td { border-bottom: 1px solid var(--line); padding: 10px 12px; text-align: left; }
+  th { color: var(--soft); font-weight: 500; }
+  .finding { background: var(--panel); border-radius: 8px; padding: 16px; margin: 12px 0; }
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 4px; font-size: 13px; font-weight: 600; color: #fff; background: #5a646c; margin-right: 6px; }
+  .badge.confirmed { background: #b3261e; } .badge.suspected { background: #8a5300; }
+  pre { background: var(--bg); padding: 10px; border-radius: 6px; overflow-x: auto; font-size: 13px; }
+  .muted { color: var(--soft); }
 </style>
 </head>
 <body>

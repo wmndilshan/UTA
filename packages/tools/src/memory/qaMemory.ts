@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { randomUUID } from "node:crypto"
+import { rankText } from "./rank"
 import { failResult, okResult, type QAToolResult, type ToolExecutionContext } from "../types"
 
 export type MemoryScope = "session" | "repository" | "qa" | "recovery"
@@ -101,18 +102,18 @@ export function memorySearch(
   const started = Date.now()
   const path = storePath(ctx, options.repositoryId)
   const store = load(path)
-  const q = query.toLowerCase()
   const limit = options.limit ?? 20
-  const records = store.records
+  const candidates = store.records
     .filter(r => !options.scope || r.scope === options.scope)
     .filter(r => !options.repositoryId || r.repositoryId === options.repositoryId)
+    // Newest first, so equally good matches come back in that order.
+    .reverse()
     .map(r => {
       const stale = Boolean(options.currentRevision && r.sourceRevision && r.sourceRevision !== options.currentRevision)
       return { ...r, stale }
     })
-    .filter(r => `${r.title} ${r.content} ${(r.tags ?? []).join(" ")}`.toLowerCase().includes(q))
-    .slice(-limit)
-    .reverse()
+  const records = (query.trim() ? rankText(candidates.map(r => ({ id: r.id, title: r.title, body: `${r.content} ${(r.tags ?? []).join(" ")}`, record: r })), query).map(hit => hit.record) : candidates)
+    .slice(0, limit)
   return okResult({ records }, started, [path])
 }
 

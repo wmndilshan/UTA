@@ -269,7 +269,7 @@ export async function runApiSpecificationTests(
     return okResult({
       ...result,
       confirmed,
-      summary: `${result.counters.testsPassed} passed, ${result.counters.testsFailed} failed, ${result.counters.testsErrored} errored, ${confirmed} confirmed defects, ${tested}/${result.coverage.length} operations covered`,
+      summary: `${result.reason ? `${result.reason}. ` : ""}${result.counters.testsPassed} passed, ${result.counters.testsFailed} failed, ${result.counters.testsErrored} errored, ${confirmed} confirmed defects, ${tested}/${result.coverage.length} operations covered`,
     }, started)
   } catch (error) {
     return errorResult(error, started)

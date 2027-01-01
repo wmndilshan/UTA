@@ -68,7 +68,7 @@ export function evaluateAssertions(
           results.push({
             assertion,
             outcome: 'failed',
-            message: `schema violation: ${first?.message ?? 'response does not conform'}`,
+            message: `schema violation at ${first?.instancePath || "/"}: ${first?.message ?? 'response does not conform'}`,
             expected: first?.expected,
             actual: first?.actual,
             subject: `schema:${response.status}:${first?.instancePath ?? ''}:${first?.keyword ?? ''}`

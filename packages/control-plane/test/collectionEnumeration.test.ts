@@ -17,7 +17,7 @@ import {
   type UiNode,
 } from "@uta/core"
 import { collectionSites } from "../src/autonomy/collectionInventory"
-import { enumerateCollection, mergeEnumeratedRecords, shouldEnumerate } from "../src/autonomy/collectionEnumeration"
+import { enumerateCollection, mergeEnumeratedRecords, repeatsCollection, shouldEnumerate } from "../src/autonomy/collectionEnumeration"
 
 class RecycledCards implements DeviceDriver {
   readonly platform = "android" as const
@@ -110,5 +110,13 @@ describe("virtualized collection enumeration", () => {
     const [staticSite] = collectionSites([{ observation, path: [], scrolls: 0 }])
     expect(staticSite?.collection.virtualized).toBe(false)
     expect(shouldEnumerate(staticSite!)).toBe(false)
+  })
+
+  it("recognises the same list reached another way, but not a list with a record of its own", async () => {
+    const siteOf = async (titles: string[]) => collectionSites([{ observation: await new RecycledCards(titles).observe(), path: [], scrolls: 0 }])[0]!
+    const home = await siteOf(["Alpha Cafe offer", "Beta Mart offer"])
+    expect(repeatsCollection(await siteOf(["Alpha Cafe offer", "Beta Mart offer"]), [home])).toBe(true)
+    expect(repeatsCollection(await siteOf(["Beta Mart offer", "Gamma Deli offer"]), [home])).toBe(false)
+    expect(repeatsCollection(home, [])).toBe(false)
   })
 })

@@ -98,13 +98,18 @@ Unverified expectations → `INCOMPLETE`, never `PASSED`. Destructive risk canno
 - Prefer a real device (`adb devices`)
 - `waitFor` works for `text` / `target`; `urlContains` / `loadState` are web-only
 - Notification shade is collapsed after wake/launch so tiles do not steal taps
-- ScreenBridge (`../ScreenBridge`, prefer `:3210` adb-control): wire via `--screenbridge` / `UTA_SCREENBRIDGE_URL`
+- Grounding (`core/src/grounding.ts`), Wi-Fi (`adapter-android/src/wifi.ts`) and the preview work over plain adb; ScreenBridge (`--screenbridge` / `UTA_SCREENBRIDGE_URL`, prefer `:3210`) is an optional frame and input source
 - Browser preview + action flashes live in `apps/cli/src/androidPreview.ts` (composition root only)
 - HTTP client + flavor detection live in `packages/adapter-android/src/screenBridge.ts`
-- Wi-Fi: `--wifi host[:port]` (signaling HTTP or local `adb tcpip`+`connect` for adb-remote)
+- Screen reading: `screenReader.ts` runs `device/ScreenReader.java` on the phone through `app_process`; the driver falls back to `uiautomator dump`. Android allows one automation connection, so close the reader before any `uiautomator` call. After editing the Java file run `node packages/adapter-android/device/build.mjs` and keep `screen-reader.jar` in step
+- Wi-Fi: `--wifi [auto|host[:port]]` or `uta wifi`; the phone must be the one on the cable
+- UTA Studio (`apps/cli/src/studio/`) exposes an allowlist of gateway tools; never add command, file or git tools to it
 
 ## Skills
 
-- `SkillStore` (`.uta/skills.json`): verified (app, step, screen) → action sequence
+- `SkillStore` (`.uta/skills.json`): verified (app, step, screen) → action sequence + the screen it led to. `routeToStep` / `routeToLabel` search that map; a route only performs actions `readOnlyDecision` allows
+- Playbooks: `plugins/uta/skills/*/SKILL.md` serve both the Claude plugin and `skill_find` / `skill_read`; link them with `[[name]]` (a test checks the links)
+- `runAgent` (`packages/gateway/src/agent.ts`) offers the model a short list of gateway tools; never add command, file, git or memory-writing tools to it. Its verdict comes from `device_check` results, not from the model
+- Text from screens, web pages and memory is untrusted data and never evidence for a verdict
 - Prefer recovery scroll-hunts for labels in the step text before giving up
 - Do not hardcode product-specific IDs or defect labels into production logic

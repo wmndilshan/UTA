@@ -39,7 +39,7 @@ import { generateNegativeCases } from '../generation/invalidData.js';
 import { generateBoundaryCases, type BoundaryCase } from '../generation/boundaryData.js';
 import { WorkflowEngine, type WorkflowRunOutcome } from '../workflows/stateMachine.js';
 import { ResourceLifecycle } from '../workflows/resourceLifecycle.js';
-import { walkPagination } from '../workflows/pagination.js';
+import { extractItems, walkPagination } from '../workflows/pagination.js';
 import { collectionPathOf } from '../understanding/resourceGraph.js';
 import { negativeAssertions, positiveAssertions } from '../oracles/evaluate.js';
 import { executeTestCase, type ExecutorContext } from './executor.js';
@@ -260,6 +260,10 @@ class ApiTestingAgentImpl implements ApiTestingAgent {
       const workflowOutcomes: WorkflowRunOutcome[] = [];
       const operationsById = new Map(knowledge.spec.operations.map((op) => [op.id, op]));
       const rng = createRng(seed);
+      const listedRecords = new Map<string, Array<Record<string, unknown>>>();
+      let targetAnswered = false;
+      let unansweredCases = 0;
+      let lastTransportError = '';
       let runStatus: RunResult['status'] = 'completed';
       let reason: string | undefined;
 
@@ -268,8 +272,21 @@ class ApiTestingAgentImpl implements ApiTestingAgent {
           authProfile: (testCase.meta?.['authProfile'] as string | undefined) ?? undefined
         });
         history.push({ testCase, result });
+        if (result.response !== undefined) {
+          targetAnswered = true;
+          const status = result.response.status;
+          if (operation.method === 'GET' && status >= 200 && status < 300 && !operation.path.includes('{')) {
+            const items = (extractItems(result.response.body) ?? []).filter(isRecord).slice(0, 2);
+            if (items.length > 0) listedRecords.set(collectionPathOf(operation.path), items);
+          }
+        } else if (result.status === 'errored') {
+          unansweredCases += 1;
+          lastTransportError = result.error?.message ?? 'no response';
+        }
         return result;
       };
+      /** Nothing ever answered: more requests would only burn the budget on the same failure. */
+      const unreachable = (): boolean => !targetAnswered && unansweredCases >= 3;
 
       const aborted = (): boolean => opts.signal?.aborted === true;
 
@@ -280,6 +297,7 @@ class ApiTestingAgentImpl implements ApiTestingAgent {
           reason = 'aborted by caller signal';
           break;
         }
+        if (unreachable()) break;
         if (!budget.canRunTestCase()) {
           runStatus = 'incomplete';
           reason = `budget ${budget.isExhausted() ?? 'unknown'} exhausted before workflow ${workflow.id}`;
@@ -303,6 +321,7 @@ class ApiTestingAgentImpl implements ApiTestingAgent {
             reason = 'aborted by caller signal';
             break;
           }
+          if (unreachable()) break;
           if (budget.isExhausted() !== null) {
             runStatus = 'incomplete';
             reason = `budget ${budget.isExhausted()} exhausted`;
@@ -326,7 +345,7 @@ class ApiTestingAgentImpl implements ApiTestingAgent {
             case 'operation-tests': {
               const cases = this.buildOperationCases(operation, item.categories ?? ['positive'], seed, budget, knowledge);
               for (const testCase of cases) {
-                if (aborted() || budget.isExhausted() !== null) break;
+                if (aborted() || unreachable() || budget.isExhausted() !== null) break;
                 await executeAndRecord(testCase, operation);
               }
               break;
@@ -346,6 +365,19 @@ class ApiTestingAgentImpl implements ApiTestingAgent {
               }
               break;
             }
+            case 'observed-detail': {
+              // Earlier listings carried generated filters and may have matched nothing: ask once without any.
+              const collection = collectionPathOf(operation.path);
+              const listing = knowledge.spec.operations.find((op) => op.method === 'GET' && op.path === collection);
+              if (listing !== undefined && !listedRecords.has(collection) && !aborted() && budget.isExhausted() === null) {
+                await executeAndRecord(this.buildPlainListing(listing, seed), listing);
+              }
+              for (const testCase of this.buildObservedDetailCases(operation, seed, listedRecords)) {
+                if (aborted() || budget.isExhausted() !== null) break;
+                await executeAndRecord(testCase, operation);
+              }
+              break;
+            }
             case 'consistency-pagination': {
               await this.runPaginationWalk(ctx, operation, knowledge, lifecycle, history, seed, executeAndRecord);
               break;
@@ -360,6 +392,11 @@ class ApiTestingAgentImpl implements ApiTestingAgent {
             }
           }
         }
+      }
+
+      if (runStatus === 'completed' && unreachable()) {
+        runStatus = 'incomplete';
+        reason = `target ${this.config.target.baseUrl} is unreachable: ${lastTransportError}`;
       }
 
       // Step 3: investigation.
@@ -809,6 +846,50 @@ class ApiTestingAgentImpl implements ApiTestingAgent {
     };
   }
 
+  /** The listing with required parameters only. */
+  private buildPlainListing(operation: ApiOperation, seed: number): TestCase {
+    const caseSeed = deriveSeed(seed, 'plain-listing', operation.id);
+    const base = generateValidRequest(operation, createRng(caseSeed));
+    const required = new Set(operation.parameters.filter((param) => param.required).map((param) => param.name));
+    base.query = Object.fromEntries(Object.entries(base.query ?? {}).filter(([key]) => required.has(key)));
+    return {
+      id: `tc-${operation.id}-plain-listing`,
+      kind: 'consistency',
+      name: `${operation.method} ${operation.path} without filters`,
+      operationId: operation.id,
+      seed: caseSeed,
+      request: toPlanned(operation, base),
+      assertions: positiveAssertions(operation),
+      priority: 45
+    };
+  }
+
+  /** A record the API itself lists must open with a documented success, never with a 404. */
+  private buildObservedDetailCases(operation: ApiOperation, seed: number, listed: Map<string, Array<Record<string, unknown>>>): TestCase[] {
+    const params = operation.path.match(/\{[^{}]+\}/g) ?? [];
+    // Nested paths need the parent's id too, which a flat listing does not prove.
+    if (params.length !== 1 || !operation.path.endsWith(params[0]!)) return [];
+    const param = params[0]!.slice(1, -1);
+    return (listed.get(collectionPathOf(operation.path)) ?? []).flatMap((record, index) => {
+      const id = record[param] ?? record['id'];
+      if (typeof id !== 'string' && typeof id !== 'number') return [];
+      const caseSeed = deriveSeed(seed, 'observed', operation.id, index);
+      const base = generateValidRequest(operation, createRng(caseSeed));
+      base.pathParams = { ...base.pathParams, [param]: String(id) };
+      return [{
+        id: `tc-${operation.id}-observed-${index}`,
+        kind: 'consistency' as const,
+        name: `${operation.method} ${operation.path} opens a listed record`,
+        operationId: operation.id,
+        seed: caseSeed,
+        request: toPlanned(operation, base),
+        assertions: positiveAssertions(operation),
+        priority: 45,
+        meta: { listedRecord: true }
+      }];
+    });
+  }
+
   private buildSortCases(operation: ApiOperation, seed: number, budget: BudgetManager): TestCase[] {
     const sortParam = operation.parameters.find(
       (p) => p.in === 'query' && (p.name === 'sort' || p.name === 'orderBy' || p.name === 'order') && p.schema?.['enum'] !== undefined
@@ -1077,6 +1158,8 @@ function remainingCaseBudget(budget: BudgetManager): number {
   if (budget.configured().maxTestCases === undefined) return Number.MAX_SAFE_INTEGER;
   return Math.max(0, budget.configured().maxTestCases as number - budget.usage().testCases);
 }
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 function toPlanned(operation: ApiOperation, request: GeneratedRequest): TestCase['request'] {
   return {

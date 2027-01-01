@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process"
+import { execFile, spawn, type ChildProcess } from "node:child_process"
 import { AdbRecovery } from "./adbRecovery"
 import { classifyAdbError } from "./adbErrors"
 
@@ -33,6 +33,34 @@ export class AdbClient {
     } catch (err) {
       throw new AdbError(String(err instanceof Error ? err.message : err))
     }
+  }
+
+  /**
+   * `adb connect`, retried while the phone's adbd restarts. adb exits 0 even when it fails.
+   * The first connection shows a prompt on the phone, so a person gets time to accept it.
+   */
+  static async connectTcp(target: string, adbPath = process.env.ADB_PATH ?? "adb"): Promise<void> {
+    let last = ""
+    let kind: "device_disconnected" | "device_unauthorized" = "device_disconnected"
+    const startedAt = Date.now()
+    while (Date.now() - startedAt < (kind === "device_unauthorized" ? 45_000 : 8_000)) {
+      last = await run(adbPath, ["connect", target], 15_000).then(({ stdout, stderr }) => `${stdout.toString("utf8")} ${stderr}`.trim(), error => String(error))
+      if (/connected to/i.test(last)) {
+        const state = (await AdbClient.devices(adbPath)).find(device => device.serial === target)?.state
+        if (state === "device") return
+        if (state === "unauthorized" && kind !== "device_unauthorized") {
+          kind = "device_unauthorized"
+          console.error("  android: accept the USB debugging prompt on the phone…")
+        }
+        last = state === "unauthorized" ? "accept the debugging prompt on the phone (Always allow)" : `state=${state}`
+      }
+      await new Promise(resolve => setTimeout(resolve, 1_000))
+    }
+    throw new AdbError(`could not reach ${target} over Wi-Fi: ${last}`, kind)
+  }
+
+  static async disconnectTcp(target: string, adbPath = process.env.ADB_PATH ?? "adb"): Promise<void> {
+    await run(adbPath, ["disconnect", target], 15_000).catch(() => undefined)
   }
 
   /** Require an explicit serial whenever more than one device is attached (or always when provided). */
@@ -96,6 +124,30 @@ export class AdbClient {
         throw new AdbError(`device ${this.serial} dropped off adb after server restart. Check the cable / emulator. ${String(restartError)}`, "device_disconnected")
       }
     }
+  }
+
+  /** Starts a long-running device command and resolves once it prints `ready`. The caller kills it. */
+  startOnDevice(command: string, ready: string, timeoutMs: number): Promise<ChildProcess> {
+    const child = spawn(this.adbPath, ["-s", this.serial, "shell", command], { stdio: ["ignore", "pipe", "pipe"], windowsHide: true })
+    return new Promise((resolve, reject) => {
+      let output = ""
+      const give = (error: Error) => {
+        clearTimeout(timer)
+        child.kill()
+        reject(error)
+      }
+      const timer = setTimeout(() => give(new AdbError(`device command was not ready after ${timeoutMs}ms: ${output.slice(0, 300)}`, "driver_error")), timeoutMs)
+      const read = (chunk: Buffer) => {
+        if (output.length < 4_000) output += chunk.toString("utf8")
+        if (!output.split(/\r?\n/).includes(ready)) return
+        clearTimeout(timer)
+        resolve(child)
+      }
+      child.stdout.on("data", read)
+      child.stderr.on("data", read)
+      child.on("error", give)
+      child.on("exit", () => give(new AdbError(`device command ended early: ${output.trim().slice(0, 300)}`, "driver_error")))
+    })
   }
 
   /** Runs a command on the device shell; each argument is single-quoted for that shell. */

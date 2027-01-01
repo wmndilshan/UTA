@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname } from "node:path"
 import { z } from "zod"
@@ -18,6 +19,7 @@ const Skill = z.object({
    */
   actions: z.array(ActionSpec).optional(),
   tokens: z.array(z.string()),
+  /** The screen the step led to. It joins skills into a map: one step's end is another's start. */
   postTokens: z.array(z.string()).optional(),
   uses: z.number().int().default(0),
   successes: z.number().int().default(0),
@@ -27,22 +29,6 @@ const Skill = z.object({
   updatedAt: z.string(),
 })
 export type Skill = z.infer<typeof Skill>
-
-/** OpenClaw-style named procedure: trigger patterns → ordered natural-language / IR steps. */
-const SkillGraphNode = z.object({
-  id: z.string(),
-  name: z.string(),
-  description: z.string(),
-  steps: z.array(z.string()).min(1),
-  tags: z.array(z.string()).default([]),
-  triggerPatterns: z.array(z.string()).default([]),
-  usageCount: z.number().int().default(0),
-  successRate: z.number().min(0).max(1).default(1),
-  version: z.number().int().default(1),
-  createdAt: z.string(),
-  updatedAt: z.string(),
-})
-export type SkillGraphNode = z.infer<typeof SkillGraphNode>
 
 const normalize = (step: string) => step.trim().toLowerCase().replace(/\s+/g, " ")
 
@@ -55,9 +41,17 @@ function jaccard(a: string[], b: string[]): number {
   return shared / (left.size + right.size - shared)
 }
 
-function skillId(app: string, step: string): string {
-  return `${normalize(app)}::${normalize(step)}`.replace(/[^a-z0-9:_-]+/g, "_").slice(0, 160)
+/** The same step can be learned on several screens, so the screen is part of the id. */
+function skillId(app: string, step: string, tokens: string[]): string {
+  const screen = createHash("sha256").update([...tokens].sort().join("|")).digest("hex").slice(0, 8)
+  return `${`${normalize(app)}::${normalize(step)}`.replace(/[^a-z0-9:_-]+/g, "_").slice(0, 150)}:${screen}`
 }
+
+const tokensOf = (root: UiNode) => [...new Set(screenTokens(root))].slice(0, 300)
+
+/** Oldest skills beyond this are dropped: the whole file is rewritten on every change. */
+const MAX_SKILLS = 1000
+const MAX_ROUTE_STEPS = 6
 
 /** Refuse skills that would persist secret-shaped typed values (≈ iOS StepSkillStore). */
 export function skillLooksSecret(spec: ActionSpec): boolean {
@@ -88,7 +82,7 @@ export class SkillStore {
       : []
     this.skills = parsed.map(skill => ({
       ...skill,
-      id: skill.id ?? skillId(skill.app, skill.step),
+      id: skill.id ?? skillId(skill.app, skill.step, skill.tokens),
       actions: skill.actions?.length ? skill.actions : [skill.spec],
       successes: skill.successes ?? skill.uses ?? 0,
       failures: skill.failures ?? 0,
@@ -113,15 +107,50 @@ export class SkillStore {
     }
     if (!best) return undefined
     const actions = best.skill.actions?.length ? best.skill.actions : [best.skill.spec]
-    return { id: best.skill.id ?? skillId(best.skill.app, best.skill.step), actions, score: best.score }
+    return { id: best.skill.id!, actions, score: best.score }
   }
 
-  remember(app: string, step: string, screen: UiNode, spec: ActionSpec, extraActions?: ActionSpec[]): boolean {
+  /** Shortest learned way from this screen to one where `step` has worked before. */
+  routeToStep(app: string, step: string, from: UiNode): Skill[] | undefined {
+    const known = this.skills.filter(skill => skill.app === app && skill.step === normalize(step) && !skill.quarantined)
+    return known.length ? this.route(app, from, tokens => known.some(skill => jaccard(skill.tokens, tokens) >= this.threshold)) : undefined
+  }
+
+  /** Shortest learned way from this screen to one with a control or heading named `label`. */
+  routeToLabel(app: string, label: string, from: UiNode): Skill[] | undefined {
+    const wanted = label.trim().toLowerCase()
+    return wanted ? this.route(app, from, tokens => tokens.some(token => containsBounded(token.slice(token.indexOf(":") + 1), wanted))) : undefined
+  }
+
+  /** Breadth-first over learned steps. Undefined when unknown, empty when already there. */
+  private route(app: string, from: UiNode, arrived: (tokens: string[]) => boolean): Skill[] | undefined {
+    const start = tokensOf(from)
+    if (arrived(start)) return []
+    const edges = this.skills.filter(skill => skill.app === app && !skill.quarantined && skill.postTokens?.length)
+    const used = new Set<Skill>()
+    let frontier: { tokens: string[]; path: Skill[] }[] = [{ tokens: start, path: [] }]
+    for (let depth = 0; depth < MAX_ROUTE_STEPS && frontier.length; depth++) {
+      const next: typeof frontier = []
+      for (const { tokens, path } of frontier) {
+        for (const edge of edges) {
+          if (used.has(edge) || jaccard(edge.tokens, tokens) < this.threshold) continue
+          used.add(edge)
+          const reached = { tokens: edge.postTokens!, path: [...path, edge] }
+          if (arrived(reached.tokens)) return reached.path
+          next.push(reached)
+        }
+      }
+      frontier = next
+    }
+    return undefined
+  }
+
+  remember(app: string, step: string, screen: UiNode, spec: ActionSpec, extraActions?: ActionSpec[], after?: UiNode): boolean {
     const sequence = extraActions?.length ? extraActions : [spec]
     if (sequence.some(skillLooksSecret)) return false
-    const tokens = [...new Set(screenTokens(screen))].slice(0, 300)
+    const tokens = tokensOf(screen)
+    const postTokens = after && tokensOf(after)
     const key = normalize(step)
-    const id = skillId(app, key)
     const existing = this.skills.find(skill => skill.app === app && skill.step === key && jaccard(skill.tokens, tokens) >= this.threshold)
     const now = new Date().toISOString()
     if (existing) {
@@ -132,15 +161,16 @@ export class SkillStore {
       existing.consecutiveFailures = 0
       existing.quarantined = false
       existing.updatedAt = now
-      existing.id = existing.id ?? id
+      existing.postTokens = postTokens ?? existing.postTokens
     } else {
       this.skills.push({
-        id,
+        id: skillId(app, key, tokens),
         app,
         step: key,
         spec: sequence[sequence.length - 1]!,
         actions: sequence,
         tokens,
+        ...(postTokens ? { postTokens } : {}),
         uses: 1,
         successes: 1,
         failures: 0,
@@ -148,14 +178,16 @@ export class SkillStore {
         quarantined: false,
         updatedAt: now,
       })
+      if (this.skills.length > MAX_SKILLS) this.skills = this.skills.sort((a, b) => a.updatedAt.localeCompare(b.updatedAt)).slice(-MAX_SKILLS)
     }
     this.persist()
     return true
   }
 
-  recordSuccess(id: string): void {
-    const skill = this.skills.find(s => (s.id ?? skillId(s.app, s.step)) === id)
+  recordSuccess(id: string, after?: UiNode): void {
+    const skill = this.skills.find(s => s.id === id)
     if (!skill) return
+    if (after) skill.postTokens = tokensOf(after)
     skill.uses = (skill.uses ?? 0) + 1
     skill.successes = (skill.successes ?? 0) + 1
     skill.consecutiveFailures = 0
@@ -165,7 +197,7 @@ export class SkillStore {
   }
 
   recordFailure(id: string): void {
-    const skill = this.skills.find(s => (s.id ?? skillId(s.app, s.step)) === id)
+    const skill = this.skills.find(s => s.id === id)
     if (!skill) return
     skill.failures = (skill.failures ?? 0) + 1
     skill.consecutiveFailures = (skill.consecutiveFailures ?? 0) + 1
@@ -181,104 +213,6 @@ export class SkillStore {
   private persist(): void {
     mkdirSync(dirname(this.file), { recursive: true })
     writeFileSync(this.file, JSON.stringify(this.skills, null, 1))
-  }
-}
-
-/**
- * Named multi-step procedures with trigger patterns (inspired by OpenClaw SkillHandler).
- * Used to attach reusable workflows (e.g. "share product by email") the agent can match later.
- */
-export class SkillGraphStore {
-  private nodes: SkillGraphNode[]
-
-  constructor(private readonly file: string) {
-    if (!existsSync(file)) {
-      this.nodes = []
-      return
-    }
-    const raw = JSON.parse(readFileSync(file, "utf8"))
-    const list = Array.isArray(raw) ? raw : raw.skills ?? raw.nodes ?? []
-    this.nodes = z.array(SkillGraphNode).catch([]).parse(list)
-  }
-
-  match(utterance: string): SkillGraphNode | undefined {
-    const hay = utterance.trim().toLowerCase()
-    let best: { node: SkillGraphNode; score: number } | undefined
-    for (const node of this.nodes) {
-      let score = 0
-      for (const pattern of node.triggerPatterns) {
-        const p = pattern.toLowerCase()
-        if (hay.includes(p) || (p.startsWith("/") && safeRegexTest(p, hay))) score += 1
-      }
-      if (hay.includes(node.name.toLowerCase())) score += 0.5
-      if (score > 0 && (!best || score > best.score)) best = { node, score }
-    }
-    return best?.node
-  }
-
-  remember(input: {
-    name: string
-    description: string
-    steps: string[]
-    tags?: string[]
-    triggerPatterns?: string[]
-  }): SkillGraphNode {
-    const now = new Date().toISOString()
-    const existing = this.nodes.find(n => n.name.toLowerCase() === input.name.toLowerCase())
-    if (existing) {
-      existing.steps = input.steps
-      existing.description = input.description
-      existing.tags = input.tags ?? existing.tags
-      existing.triggerPatterns = input.triggerPatterns ?? existing.triggerPatterns
-      existing.version += 1
-      existing.updatedAt = now
-      this.persist()
-      return existing
-    }
-    const node: SkillGraphNode = {
-      id: `graph_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
-      name: input.name,
-      description: input.description,
-      steps: input.steps,
-      tags: input.tags ?? [],
-      triggerPatterns: input.triggerPatterns ?? [input.name],
-      usageCount: 0,
-      successRate: 1,
-      version: 1,
-      createdAt: now,
-      updatedAt: now,
-    }
-    this.nodes.push(node)
-    this.persist()
-    return node
-  }
-
-  recordUsage(id: string, success: boolean): void {
-    const node = this.nodes.find(n => n.id === id)
-    if (!node) return
-    const prev = node.usageCount
-    node.usageCount = prev + 1
-    node.successRate = (node.successRate * prev + (success ? 1 : 0)) / node.usageCount
-    node.updatedAt = new Date().toISOString()
-    this.persist()
-  }
-
-  all(): SkillGraphNode[] {
-    return [...this.nodes]
-  }
-
-  private persist(): void {
-    mkdirSync(dirname(this.file), { recursive: true })
-    writeFileSync(this.file, JSON.stringify({ skills: this.nodes }, null, 2))
-  }
-}
-
-function safeRegexTest(patternWithSlashes: string, hay: string): boolean {
-  const body = patternWithSlashes.slice(1).replace(/\/[a-z]*$/i, "")
-  try {
-    return new RegExp(body, "i").test(hay)
-  } catch {
-    return false
   }
 }
 

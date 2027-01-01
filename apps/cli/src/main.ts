@@ -7,13 +7,14 @@ import { parse as parseYaml } from "yaml"
 import { appIdOf, RunMode, type AppTarget, type RunReport, type TestCase } from "@uta/core"
 import { analyzeImpact, changedFiles, scanRepository } from "@uta/code-intel"
 import { exploreApp, runAutonomousApiSession, runAutonomousTestingSession, runCase, runFailureInvestigation, runQaToolWorkflow, SkillStore, type RunEvent } from "@uta/control-plane"
-import { Gateway } from "@uta/gateway"
+import { Gateway, runAgent } from "@uta/gateway"
 import { QAToolRegistry } from "@uta/tools"
-import { tiersFromEnv } from "@uta/llm"
+import { chatModel, tiersFromEnv, type ModelSpec } from "@uta/llm"
 import { FileArtifactStore, listRuns, newRunDir, toJUnit, writeRunReport } from "@uta/reporting"
 import { compileCase, draftCases, FileCaseStore, generateFormCases, generateSmokeSuite, loadCase, validateAgainstModel } from "@uta/testgen"
-import { createDriver, listAndroidDevices, targetFrom, type TargetFlags } from "./compose"
+import { createDriver, listAndroidDevices, switchToUsb, switchToWifi, targetFrom, type TargetFlags } from "./compose"
 import { TerminalHuman } from "./human"
+import { startStudio } from "./studio/server"
 
 const STATE_DIR = resolve(process.env.UTA_STATE_DIR ?? ".uta")
 const RUNS_DIR = resolve(process.env.UTA_RUNS_DIR ?? ".runs")
@@ -44,11 +45,11 @@ function targetOptions(command: Command, allowApi = false): Command {
     .option("--serial <serial>", "android: adb device serial or host:port (Wi-Fi ADB)")
     .option("--screenbridge <url>", "android: ScreenBridge base URL (e.g. http://127.0.0.1:3210)")
     .option("--screenbridge-token <token>", "android: ScreenBridge / ADB control token")
-    .option("--preview", "android: open headed browser preview via ScreenBridge")
-    .option("--no-preview", "android: do not open the ScreenBridge browser window")
+    .option("--preview", "android: show the live phone with grounding marks in a browser window")
+    .option("--no-preview", "android: do not open the preview window")
     .option("--bridge-input", "android: route taps/swipes through ScreenBridge HTTP input")
     .option("--no-bridge-input", "android: keep taps on local adb")
-    .option("--wifi <host[:port]>", "android: USB→Wi-Fi via ScreenBridge (default port 5555)")
+    .option("--wifi [address]", "android: switch USB→Wi-Fi adb first; address is auto (default), host or host:port")
     .option("--bundle <id>", "ios: bundle id")
     .option("--udid <udid>", "ios: simulator/device udid")
 }
@@ -349,6 +350,72 @@ targetOptions(program.command("caps").description("Show the capability matrix fo
 program.command("devices").description("List adb devices").action(async () => {
   for (const device of await listAndroidDevices()) console.log(`${device.serial}\t${device.state}`)
 })
+
+program.command("wifi").description("Switch an Android phone from USB to Wi-Fi adb, so the cable can be unplugged")
+  .option("--serial <serial>", "adb serial (needed when several phones are connected)")
+  .option("--address <host[:port]>", "phone address (default: read from the phone over USB)")
+  .option("--off", "close the network port again and go back to USB")
+  .action(async (flags: { serial?: string; address?: string; off?: boolean }) => {
+    if (flags.off) {
+      if (!flags.serial) throw new Error("--off needs --serial")
+      await switchToUsb(flags.serial)
+      console.log(`${flags.serial}: Wi-Fi adb closed`)
+      return
+    }
+    const serial = await switchToWifi(flags.serial, flags.address)
+    console.log(`connected: ${serial}\n  use it with: uta run <case> -p android --serial ${serial} --package <app>\n  anyone on this network can reach the port until: uta wifi --off --serial ${serial}`)
+  })
+
+targetOptions(program.command("studio").description("Open the UTA Studio: live screen with numbered elements, test recording, runs and API tests"))
+  .option("--port <port>", "local port", "4319")
+  .option("--workspace <dir>", "folder that API specifications may be read from", ".")
+  .action(async (flags: TargetFlags & { port: string; workspace: string }) => {
+    const port = Number(flags.port)
+    if (!Number.isInteger(port) || port < 0 || port > 65_535) throw new Error("--port must be 0-65535")
+    const gateway = new Gateway({ createDriver, casesDir: CASES_DIR, runsDir: RUNS_DIR, stateDir: STATE_DIR, workspaceRoot: resolve(flags.workspace) })
+    const pick = { platform: flags.platform, package: flags.package, serial: flags.serial, url: flags.url }
+    const studio = await startStudio({
+      gateway, runsDir: RUNS_DIR, port, listDevices: listAndroidDevices, connectWifi: serial => switchToWifi(serial),
+      defaults: Object.fromEntries(Object.entries(pick).filter((entry): entry is [string, string] => Boolean(entry[1]))),
+    })
+    console.log(`UTA Studio: ${studio.url}\n  Ctrl+C to stop`)
+    process.on("SIGINT", () => void studio.close().finally(() => process.exit(0)))
+  })
+
+targetOptions(program.command("agent").description("Work through a goal in plain words with a model: looks, acts, checks, and remembers what it learned"))
+  .argument("<goal>", 'e.g. "find an offer, open it and check that its price matches the list"')
+  .option("--read-only", "refuse actions that change application state")
+  .option("--max-steps <n>", "maximum model calls", "40")
+  .option("--max-time <ms>", "maximum run time in ms", "600000")
+  .option("--model <spec>", 'provider:model; default is the fast model from .env')
+  .option("--json", "output the report as JSON")
+  .action(async (goal: string, flags: TargetFlags & { readOnly?: boolean; maxSteps: string; maxTime: string; model?: string; json?: boolean }) => {
+    const spec = (flags.model as ModelSpec | undefined) ?? tiersFromEnv()?.fast
+    if (!spec) throw new Error("uta agent needs a model: set one provider key in .env (see .env.example)")
+    const maxSteps = Number(flags.maxSteps)
+    const maxMs = Number(flags.maxTime)
+    if (!Number.isInteger(maxSteps) || maxSteps < 1 || !(maxMs > 0)) throw new Error("--max-steps and --max-time must be positive numbers")
+    const gateway = new Gateway({ createDriver, casesDir: CASES_DIR, runsDir: RUNS_DIR, stateDir: STATE_DIR })
+    try {
+      const report = await runAgent({
+        gateway, goal, target: targetFrom(flags), model: await chatModel(spec), readOnly: flags.readOnly, maxSteps, maxMs,
+        onEvent: flags.json ? undefined : message => console.error(`  ${message}`),
+      })
+      const file = join(newRunDir(RUNS_DIR, "agent").dir, "agent-report.json")
+      writeFileSync(file, JSON.stringify({ ...report, model: spec }, null, 2))
+      if (flags.json) console.log(JSON.stringify(report, null, 2))
+      else {
+        console.log(`\n${paint(report.status.toLowerCase())} ${report.summary}`)
+        for (const check of report.checks) console.log(`  ${check.passed ? "✓" : "✗"} ${check.text}${check.location ? `  (${check.location})` : ""}`)
+        for (const problem of report.problems) console.log(`  app error: ${problem}`)
+        for (const finding of report.findings) console.log(`  finding: ${finding}`)
+        console.log(`  ${spec}: ${report.tokens.input} tokens in, ${report.tokens.output} out\n  report: ${file}`)
+      }
+      process.exitCode = report.status === "PASSED" ? 0 : 1
+    } finally {
+      await gateway.close()
+    }
+  })
 
 program.command("runs").description("List recent runs").action(() => {
   for (const run of listRuns(RUNS_DIR).slice(0, 30)) console.log(`${run.report ? paint(run.report.status).padEnd(20) : "-".padEnd(11)} ${run.runId}  ${run.report?.summary ?? ""}`)
@@ -671,7 +738,7 @@ async function callApiTool(name: string, input: Record<string, unknown>, flags: 
       } else if (event.type === "finding.detected") {
         console.error(`  [finding] ${String(event.data.classification)} ${String(event.data.category)} ${String(event.data.subject)}`)
       } else {
-        console.error(`  [${event.type}] ${Object.entries(event.data).map(([key, value]) => `${key}=${String(value)}`).join(" ")}`)
+        console.error(`  [${event.type}] ${Object.entries(event.data).map(([key, value]) => `${key}=${value !== null && typeof value === "object" ? JSON.stringify(value) : String(value)}`).join(" ")}`)
       }
     },
   })
@@ -730,8 +797,8 @@ apiOptions(apiCommand.command("run").description("Generate and execute bounded A
     if (flags.json) console.log(JSON.stringify(data, null, 2))
     else {
       console.log(`\n${data.status.toUpperCase()} ${data.runId}: ${data.summary}`)
-      for (const finding of data.findings.filter((finding: any) => finding.classification === "CONFIRMED").slice(0, 10)) {
-        console.log(`  CONFIRMED ${finding.category}: ${finding.summary}`)
+      for (const finding of data.findings.filter((finding: any) => finding.classification !== "INCONCLUSIVE").slice(0, 10)) {
+        console.log(`  ${finding.classification} ${finding.category}: ${finding.summary}`)
       }
       console.log(`  artifacts: ${data.artifacts.dir}`)
     }

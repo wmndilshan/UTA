@@ -7,9 +7,10 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@uta/core": "workspace:*",
     "@uta/code-intel": "workspace:*",
+    "@uta/core": "workspace:*",
     "api-testing-agent": "workspace:*",
+    "minisearch": "^7.3.0",
     "zod": "^3.25.76"
   }
 }

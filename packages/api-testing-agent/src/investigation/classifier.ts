@@ -115,6 +115,10 @@ export function classifyFailure(input: ClassificationInput): ClassifiedFinding |
         }
         return candidate('validation_gap', 'CONFIRMED', subject, summaryFor(input), failedAssertion, 'major');
       }
+      // The API listed this record itself. Suspected until the investigator reproduces it: it may have been deleted in between.
+      if (testCase.meta?.['listedRecord'] === true && (responseStatus === 404 || responseStatus === 410)) {
+        return candidate('data_integrity', 'SUSPECTED', subject, `${operation.method} ${operation.path} answered ${responseStatus} for a record its own listing returned`, failedAssertion, 'major');
+      }
       // Valid request received an undocumented status.
       if (responseStatus !== undefined && responseStatus >= 500) {
         return candidate('unexpected_server_error', 'SUSPECTED', subject, summaryFor(input), failedAssertion, 'major');
@@ -199,13 +203,26 @@ function candidate(
   };
 }
 
+/** One line a developer can act on: what was sent, what came back, what was expected. */
 function summaryFor(input: ClassificationInput): string {
   const { operation, failedAssertion, testCase, responseStatus } = input;
-  const kind = testCase.kind;
-  const violationNote = testCase.violation !== undefined ? ` (${testCase.violation.field}: ${testCase.violation.kind})` : '';
-  return `${operation.method} ${operation.path} [${kind}${violationNote}] assertion '${failedAssertion.assertion.type}' failed${
-    responseStatus !== undefined ? ` (status ${responseStatus})` : ''
-  }: ${failedAssertion.message ?? 'no message'}`;
+  const call = `${operation.method} ${operation.path}`;
+  const violation = testCase.violation;
+  if (violation !== undefined && responseStatus !== undefined) {
+    return `${call} answered ${responseStatus} to an invalid ${violation.field}${sentValue(testCase, violation.field)} (${violation.kind}); expected a 4xx rejection`;
+  }
+  return `${call}${responseStatus !== undefined ? ` answered ${responseStatus}` : ''}: ${failedAssertion.message ?? failedAssertion.assertion.description}`;
+}
+
+/** The generated value at "query.limit" / "body.customer.email". Headers are left out: they can carry credentials. */
+function sentValue(testCase: TestCase, field: string): string {
+  const [location, ...path] = field.split('.');
+  const source = location === 'query' ? testCase.request.query : location === 'body' ? testCase.request.body : undefined;
+  let value: unknown = source;
+  for (const key of path) value = typeof value === 'object' && value !== null ? (value as Record<string, unknown>)[key] : undefined;
+  if (path.length === 0 || value === undefined) return '';
+  const text = JSON.stringify(value);
+  return ` = ${text.length > 60 ? `${text.slice(0, 57)}...` : text}`;
 }
 
 function deriveSubject(testCase: TestCase, assertionType: string): string {

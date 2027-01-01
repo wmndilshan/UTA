@@ -43,6 +43,7 @@ Unverified expectations yield `INCOMPLETE`, never `PASSED`. Destructive risk can
 ## Repository layout
 
 ```text
+bin/uta.mjs                `uta` command: the CLI, and the MCP server as `uta mcp`
 apps/
   cli/                    CLI composition root (`pnpm uta`)
   mcp/                    MCP stdio server (`pnpm mcp`)
@@ -61,6 +62,7 @@ packages/
   tools/                  Workspace, command, memory and API adaptation tools
 docs/                     Architecture, development, evaluation and archived audits
 eval/defect-benchmark/    Frozen controlled defect benchmark (apps, evaluator, harness)
+plugins/uta/              Claude Code plugin (MCP server + testing skill)
 fixtures/                 Sample cases, web fixture apps, workspace/API fixtures, Android fixtures
 scripts/                  Repository maintenance scripts (`check:all`)
 testcases/                Product test cases (YAML/JSON)
@@ -171,33 +173,50 @@ pnpm uta run fixtures/cases/android-settings.yaml \
   --serial <device-serial>
 ```
 
-### Android + ScreenBridge (browser preview / Wi-Fi)
-
-UTA can drive the phone through [ScreenBridge](../ScreenBridge) so you see a live browser preview, set-of-marks visual grounding, and action flashes while the agent runs. Prefer the ADB control server on **:3210** for taps and screencap frames.
+### UTA Studio
 
 ```bash
-# In ../ScreenBridge
-npm run adb-control   # http://127.0.0.1:3210
-
-# USB + headed browser preview + bridge input + visual grounding
-UTA_FORCE_GROUNDING=1 pnpm uta run fixtures/cases/android-settings.yaml \
-  -p android \
-  --package com.android.settings \
-  --serial <device-serial> \
-  --screenbridge http://127.0.0.1:3210 \
-  --preview
-
-# USB → Wi-Fi (phone IP), then keep testing wirelessly
-pnpm uta autonomous-test -p android \
-  --package com.example.app \
-  --serial <usb-serial> \
-  --screenbridge http://127.0.0.1:3210 \
-  --wifi 192.168.1.40 \
-  --preview \
-  --objective "Explore this Android app with the browser preview open"
+pnpm uta agent "find an offer, open it and check its price" -p web --url https://example.com --read-only
+pnpm uta studio -p android --package com.example.app   # or: -p web --url http://127.0.0.1:3000
 ```
 
-Flags: `--screenbridge`, `--preview` / `--no-preview`, `--bridge-input`, `--wifi host[:port]`, `--screenbridge-token`. Env: `UTA_SCREENBRIDGE_URL`, `UTA_ANDROID_PREVIEW=1`, `UTA_BRIDGE_INPUT=1`, `UTA_ANDROID_WIFI`, `ADB_CONTROL_TOKEN`.
+Opens a local app (the command prints its link) with four pages:
+
+- **Device** — the live phone or browser screen with a number on every usable element. Click the picture or the list to act, type into fields, and switch a phone to Wi-Fi.
+- **Record a test** — what you do is recorded. Add checks for text that must be shown, then save a YAML case.
+- **Test cases** and **Runs** — replay cases and open their reports.
+- **API** — run read-only tests from an OpenAPI file.
+
+It listens on `127.0.0.1` only and needs the printed link. Command, file and git tools are not reachable from it.
+
+### Android over Wi-Fi, preview and visual grounding
+
+These work over plain adb; no helper server is needed.
+
+```bash
+pnpm uta wifi                                   # USB → Wi-Fi; prints the host:port serial
+pnpm uta run <case> -p android --serial 192.168.1.5:5555 --package com.example.app --preview
+pnpm uta autonomous-test -p android --package com.example.app --wifi --preview   # switch and run in one go
+pnpm uta wifi --off --serial 192.168.1.5:5555   # close the port again
+```
+
+- The first Wi-Fi connection asks for permission on the phone; choose **Always allow**. Until `--off` (or a reboot) the adb port is open to everyone on the network, so use a network you trust.
+- `--preview` opens a window with the live phone, the numbered elements and every tap.
+- `UTA_FORCE_GROUNDING=1` sends numbered screenshots to the vision model on every planning step.
+- The ScreenBridge server remains optional: `--screenbridge http://127.0.0.1:3210` uses its page as the preview, and `--bridge-input` sends taps through it. Env: `UTA_SCREENBRIDGE_URL`, `UTA_ANDROID_PREVIEW=1`, `UTA_BRIDGE_INPUT=1`, `UTA_ANDROID_WIFI`, `ADB_CONTROL_TOKEN`.
+- UTA reads the phone's screen through its own small helper (5 KB), which it starts over adb for the length of a run: nothing to install or switch on. If a phone refuses it, UTA says so and uses `uiautomator`, about 3 s per screen instead of 0.4 s.
+
+### Claude Code (MCP and plugin)
+
+```bash
+pnpm link --global                     # puts `uta` on PATH, needed by the plugin
+claude plugin marketplace add <path to this checkout>
+claude plugin install uta@uta
+```
+
+The plugin adds the MCP server and a testing skill to every project. Inside this checkout `.mcp.json` already registers the server, so the plugin is not needed here. `uta mcp` starts the same server for any other MCP client. The first start after a reboot can take over a minute; set `MCP_TIMEOUT=120000` if the client gives up.
+
+With `device_observe` and `grounded: true` the client receives the numbered picture itself, acts with `device_act { "mark": 5 }`, verifies with `device_check`, and saves the flow with `record_case`.
 
 ### Autonomous testing
 
@@ -273,7 +292,11 @@ setup → observe ─(device locked?)→ deviceGate → person
 | Risk | `readOnly` \| `reversible` \| `destructive` — models cannot lower risk |
 | Modes | `auto`, `review-destructive` (default), `step-by-step`, `--allow-destructive` |
 | Scope (web) | Navigation limited to base host + `--allow-host` |
-| Skills | Verified steps stored under `.uta/` and replayed when screens match |
+| Goal agent | `uta agent "<goal>"` lets a model work through a goal with UTA's own tools. It passes only when a text it checked was on the screen |
+| Skills | Verified steps stored under `.uta/` and replayed when screens match. Each also records where it led, so UTA can find its way back to a screen it knows (`app_route`) |
+| Playbooks | How to test forms, lists, search, sign-in, phones and failures, in `plugins/uta/skills/`. Add your own as `.uta/skills/<name>/SKILL.md` |
+| Memory | `uta agent` keeps one note per goal and app, and recalls the best matches on the next run |
+| Web lookup | `web_search` and `web_read` through Exa, when `EXA_API_KEY` is set. Public questions only |
 | Collection outcomes | `detail_verified`, `listing_only`, `ambiguous`, `not_selected`, `failed`, each with a failure-taxonomy code; agent limitations are never reported as application defects |
 
 ## Models and configuration

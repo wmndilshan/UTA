@@ -6,8 +6,6 @@
  * - `signaling` (:3000) — `/api/adb/*` + `/control.html` (WebRTC mirror is separate)
  */
 
-import { spawn } from "node:child_process"
-
 export type ScreenBridgeFlavor = "adb-remote" | "signaling"
 
 export interface ScreenBridgeDevice {
@@ -42,7 +40,6 @@ export interface ScreenBridgeClientOptions {
   /** Override auto-detected API flavor. */
   flavor?: ScreenBridgeFlavor
   fetchImpl?: typeof fetch
-  adbPath?: string
 }
 
 function joinUrl(base: string, path: string): string {
@@ -53,45 +50,17 @@ function looksLikeAdbRemoteStatus(body: Record<string, unknown>): boolean {
   return Array.isArray(body.devices) || typeof body.selected === "string" || body.selected === null || body.adb === true || body.adb === false
 }
 
-async function runAdb(adbPath: string, args: string[], timeoutMs = 15_000): Promise<{ code: number; stdout: string; stderr: string }> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(adbPath, args, { stdio: ["ignore", "pipe", "pipe"] })
-    let stdout = ""
-    let stderr = ""
-    const timer = setTimeout(() => {
-      child.kill("SIGKILL")
-      reject(new Error(`adb ${args.join(" ")} timed out`))
-    }, timeoutMs)
-    child.stdout.on("data", (chunk: Buffer) => {
-      stdout += chunk.toString()
-    })
-    child.stderr.on("data", (chunk: Buffer) => {
-      stderr += chunk.toString()
-    })
-    child.on("error", err => {
-      clearTimeout(timer)
-      reject(err)
-    })
-    child.on("close", code => {
-      clearTimeout(timer)
-      resolve({ code: code ?? 1, stdout, stderr })
-    })
-  })
-}
-
 export class ScreenBridgeClient {
   readonly baseUrl: string
   private flavor: ScreenBridgeFlavor | undefined
   private readonly token?: string
   private readonly fetchImpl: typeof fetch
-  private readonly adbPath: string
 
   constructor(options: ScreenBridgeClientOptions) {
     this.baseUrl = options.baseUrl.replace(/\/$/, "")
     this.token = options.token?.trim() || undefined
     this.flavor = options.flavor
     this.fetchImpl = options.fetchImpl ?? fetch
-    this.adbPath = options.adbPath ?? process.env.ADB_PATH ?? "adb"
   }
 
   private headers(json = false): HeadersInit {
@@ -141,7 +110,6 @@ export class ScreenBridgeClient {
           select: "/api/select",
           input: "/api/input",
           frame: "/api/frame" as string | null,
-          wireless: null as string | null,
           previewPath: "/",
         }
       : {
@@ -150,7 +118,6 @@ export class ScreenBridgeClient {
           select: "/api/adb/select",
           input: "/api/adb/input",
           frame: null as string | null,
-          wireless: "/api/adb/wireless",
           previewPath: "/control.html",
         }
   }
@@ -248,59 +215,6 @@ export class ScreenBridgeClient {
 
   async text(text: string): Promise<ScreenBridgeInputResult> {
     return this.input({ action: "text", text })
-  }
-
-  /**
-   * Switch from USB to Wi-Fi ADB.
-   * Signaling exposes `/api/adb/wireless`. adb-remote only does this over Socket.IO,
-   * so we fall back to local `adb tcpip` + `adb connect`.
-   */
-  async connectWireless(options: {
-    host: string
-    port?: number
-    tcpip?: boolean
-    serial?: string
-  }): Promise<{ ok: boolean; error?: string; serial?: string }> {
-    const paths = await this.paths()
-    const port = options.port ?? 5555
-    const wifiSerial = `${options.host}:${port}`
-
-    if (paths.wireless) {
-      const response = await this.fetchImpl(joinUrl(this.baseUrl, paths.wireless), {
-        method: "POST",
-        headers: this.headers(true),
-        body: JSON.stringify({
-          host: options.host,
-          port,
-          tcpip: options.tcpip !== false,
-          serial: options.serial,
-        }),
-      })
-      const body = (await response.json()) as { ok?: boolean; error?: string; serial?: string }
-      if (!response.ok || body.ok === false) {
-        return { ok: false, error: body.error ?? `wireless HTTP ${response.status}` }
-      }
-      return { ok: true, serial: body.serial ?? wifiSerial }
-    }
-
-    try {
-      if (options.tcpip !== false) {
-        if (!options.serial) return { ok: false, error: "USB serial required before enabling tcpip" }
-        const enabled = await runAdb(this.adbPath, ["-s", options.serial, "tcpip", String(port)])
-        if (enabled.code !== 0) {
-          return { ok: false, error: (enabled.stderr || enabled.stdout || "adb tcpip failed").trim() }
-        }
-        await new Promise(r => setTimeout(r, 1200))
-      }
-      const connected = await runAdb(this.adbPath, ["connect", wifiSerial])
-      const text = `${connected.stdout}\n${connected.stderr}`.toLowerCase()
-      if (connected.code !== 0 || /unable|failed|cannot/.test(text)) {
-        return { ok: false, error: (connected.stderr || connected.stdout || "adb connect failed").trim() }
-      }
-      return { ok: true, serial: wifiSerial }
-    } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) }
-    }
   }
 
   /** Latest PNG from adb-remote live screencap (not available on signaling-only servers). */

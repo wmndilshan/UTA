@@ -1,6 +1,6 @@
 import { existsSync, realpathSync } from "node:fs"
 import { isAbsolute, relative, resolve, sep } from "node:path"
-import { chromium, devices, firefox, webkit, type Browser, type BrowserContext, type Dialog, type Frame, type Locator, type Page } from "playwright"
+import { chromium, devices, firefox, webkit, type Browser, type BrowserContext, type Dialog, type Frame, type Locator, type Page, type Request } from "playwright"
 import {
   ACTION_TYPES,
   emptySignals,
@@ -54,6 +54,24 @@ export interface WebDriverOptions {
 
 const UNSUPPORTED = new Set<Action["type"]>(["openDeepLink", "hideKeyboard"])
 const MAX_FRAMES = 8
+
+/** Remembers new tabs and downloads the page asks for, so an action waits for one only when it is coming. */
+const TRACK_SCRIPT = `(() => {
+  const open = window.open
+  window.open = function (...args) { window.__utaOpened = true; return open.apply(this, args) }
+  const click = HTMLAnchorElement.prototype.click
+  // Export buttons click a link that is not in the document, which no event listener sees.
+  HTMLAnchorElement.prototype.click = function () { if (this.hasAttribute("download")) window.__utaDownload = true; return click.call(this) }
+  window.addEventListener("click", event => { if (event.target?.closest?.("a[download]")) window.__utaDownload = true }, true)
+})()`
+/** Before a click: does this element itself open another tab? Also forgets earlier requests. Runs in the browser. */
+function opensTab(element: Element): boolean {
+  Object.assign(window, { __utaOpened: false, __utaDownload: false })
+  const host = element.closest("a[href], area[href], form")
+  if (host?.hasAttribute("download")) return false
+  const target = element.getAttribute("formtarget") || host?.getAttribute("target") || (host && document.querySelector("base[target]")?.getAttribute("target"))
+  return Boolean(target) && !["_self", "_top", "_parent"].includes(target!.toLowerCase())
+}
 
 /** Move the nearest overflow host, or the page, by one scroll step. Runs in the browser. */
 function scrollOverflow(args: { id: string; direction: string; amount: number; attr: string }): boolean {
@@ -125,6 +143,10 @@ export class WebDriver implements DeviceDriver {
   /** Download events can arrive just after observe() snapshots and drains signals. */
   private readonly downloadEvents: string[] = []
   private readonly saved: ArtifactRef[] = []
+  /** What the current action set in motion; settle() waits for exactly that. */
+  private readonly requests = new Set<Request>()
+  private navigation: Request | "done" | "aborted" | undefined
+  private downloadsStarted = 0
 
   constructor(
     private readonly target: WebTarget,
@@ -159,6 +181,9 @@ export class WebDriver implements DeviceDriver {
     this.context.setDefaultNavigationTimeout(this.target.navigationTimeoutMs)
     if (this.options.trace) await this.context.tracing.start({ screenshots: true, snapshots: true })
     await this.guardNavigation(this.context)
+    await this.context.addInitScript(TRACK_SCRIPT)
+    // tsx wraps named functions in __name(), so functions handed to evaluate() need it in the page.
+    await this.context.addInitScript("globalThis.__name ??= fn => fn")
     this.context.on("page", page => this.adopt(page))
     this.adopt(await this.context.newPage())
   }
@@ -215,6 +240,21 @@ export class WebDriver implements DeviceDriver {
       this.pages = this.pages.filter(open => open !== page)
       this.snapshots.invalidate()
     })
+    page.on("request", request => {
+      if (["websocket", "eventsource", "media", "ping"].includes(request.resourceType())) return
+      this.requests.add(request)
+      try {
+        if (request.isNavigationRequest() && request.frame() === page.mainFrame()) this.navigation = request
+      } catch {
+        // Service-worker requests have no frame.
+      }
+    })
+    const ended = (request: Request, next: "done" | "aborted") => {
+      this.requests.delete(request)
+      if (this.navigation === request) this.navigation = next
+    }
+    page.on("requestfinished", request => ended(request, "done"))
+    page.on("requestfailed", request => ended(request, "aborted"))
     page.on("console", message => {
       if (message.type() === "error") this.signals.consoleErrors.push(message.text().slice(0, 500))
     })
@@ -234,7 +274,7 @@ export class WebDriver implements DeviceDriver {
 
         let requestBody = req.postData() || undefined
         let responseBody: string | undefined
-        if (contentType.includes("json") || contentType.includes("text") || contentType.includes("graphql")) {
+        if (/json|text|graphql/.test(contentType) && !/javascript|css/.test(contentType)) {
           responseBody = await response.text().catch(() => undefined)
           if (responseBody && responseBody.length > 5000) {
             responseBody = responseBody.slice(0, 5000) + "... [truncated]"
@@ -313,6 +353,7 @@ export class WebDriver implements DeviceDriver {
     })
     page.on("dialog", dialog => void this.onDialog(dialog))
     page.on("download", download => {
+      this.downloadsStarted++
       const name = download.suggestedFilename()
       // Record the browser event immediately. Saving the artifact is async and
       // must not race the next observation's one-shot signal collection.
@@ -610,17 +651,23 @@ export class WebDriver implements DeviceDriver {
     const started = Date.now()
     const page = this.activePage
     const timeout = 8_000
+    this.requests.clear()
+    this.navigation = undefined
+    const downloadsBefore = this.downloadsStarted
     try {
       switch (action.type) {
         case "tap": {
-          // target=_blank links and window.open fire "popup" right after the click.
-          // 400 ms is shorter than a real popup under load: the click succeeds and the new tab is missed.
-          const popup = page.waitForEvent("popup", { timeout: 2_500 }).catch(() => undefined)
-          await this.locate(action.target.elementId).click({
+          const element = this.locate(action.target.elementId)
+          const frame = this.frameOf(action.target.elementId)
+          const newTab = await element.evaluate(opensTab, undefined, { timeout })
+          // A real popup can take a while under load, so the wait is long — but only when one is coming.
+          const popup = page.waitForEvent("popup", { timeout: 10_000 }).catch(() => undefined)
+          await element.click({
             timeout,
             button: action.button ?? "left",
           })
-          const opened = await popup
+          const expected = newTab || await frame.evaluate("window.__utaOpened === true").catch(() => false)
+          const opened = expected ? await popup : undefined
           if (opened) {
             this.adopt(opened)
             await opened.waitForLoadState("domcontentloaded").catch(() => undefined)
@@ -671,7 +718,6 @@ export class WebDriver implements DeviceDriver {
           break
         case "selectOption": {
           const field = this.locate(action.target.elementId)
-          const navigated = page.waitForEvent("framenavigated", { timeout: 1_200 }).then(() => true).catch(() => false)
           try {
             const tag = await field.evaluate(element => element.tagName.toLowerCase(), undefined, { timeout })
             if (tag === "select") {
@@ -679,7 +725,7 @@ export class WebDriver implements DeviceDriver {
             } else {
               // Custom dropdown: open it, then pick the option by role or visible text.
               await field.click({ timeout })
-              const frame = this.frames.get(action.target.elementId.match(/^(f\d+)e/)?.[1] ?? "") ?? page.mainFrame()
+              const frame = this.frameOf(action.target.elementId)
               const byRole = frame.getByRole("option", { name: action.option, exact: true })
               await (await byRole.count() ? byRole.first() : frame.getByText(action.option, { exact: true }).first()).click({ timeout })
             }
@@ -687,9 +733,6 @@ export class WebDriver implements DeviceDriver {
             if (!isNavigationError(error)) throw error
             await page.waitForLoadState("domcontentloaded", { timeout: 15_000 }).catch(() => undefined)
             return { ...ok(`selected "${action.option}" (navigated)`), durationMs: Date.now() - started }
-          }
-          if (await navigated) {
-            await page.waitForLoadState("domcontentloaded", { timeout: 15_000 }).catch(() => undefined)
           }
           break
         }
@@ -912,15 +955,39 @@ export class WebDriver implements DeviceDriver {
     } finally {
       this.snapshots.invalidate()
     }
-    await this.settle()
+    await this.settle({ page, frame: action.type === "tap" ? this.frameOf(action.target.elementId) : page.mainFrame(), downloadsBefore })
     return { ...ok(action.type), durationMs: Date.now() - started }
   }
 
-  private async settle(): Promise<void> {
+  private frameOf(elementId: string): Frame {
+    return this.frames.get(elementId.match(/^(f\d+)e/)?.[1] ?? "") ?? this.activePage.mainFrame()
+  }
+
+  /**
+   * Waits for what the action started. A new document waits for its network to go idle; otherwise
+   * only the requests made since the action count, so a page that polls forever does not cost the
+   * full wait on every click, and data fetched by a click is waited for.
+   */
+  private async settle(acted?: { page: Page; frame: Frame; downloadsBefore: number }): Promise<void> {
     const page = this.pages.at(-1)
+    const limit = this.options.settleMs ?? 1_500
     if (page) {
+      const started = Date.now()
+      let quietSince = started
+      while (this.navigation !== "done") {
+        await new Promise(resolve => setTimeout(resolve, 25))
+        const now = Date.now()
+        if (this.requests.size) quietSince = now
+        if (now - quietSince >= 75 || now - started >= (typeof this.navigation === "object" ? 10_000 : limit)) break
+      }
       await page.waitForLoadState("domcontentloaded", { timeout: 5_000 }).catch(() => undefined)
-      await page.waitForLoadState("networkidle", { timeout: this.options.settleMs ?? 1_500 }).catch(() => undefined)
+      if ((this.navigation && this.navigation !== "aborted") || (acted && page !== acted.page)) await page.waitForLoadState("networkidle", { timeout: limit }).catch(() => undefined)
+    }
+    if (acted) {
+      // A file served as an attachment aborts the navigation that asked for it.
+      const asked = await acted.frame.evaluate("(() => { const asked = window.__utaDownload === true; window.__utaDownload = false; return asked })()").catch(() => false)
+      const until = Date.now() + (asked ? 5_000 : this.navigation === "aborted" ? 2_500 : 0)
+      while (this.downloadsStarted === acted.downloadsBefore && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 25))
     }
     // A download the action started may still be saving (its event arrives after the click).
     if (this.pendingDownloads.size) {

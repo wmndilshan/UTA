@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto"
+import { mkdirSync } from "node:fs"
+import { dirname } from "node:path"
 import { Command, MemorySaver, type BaseCheckpointSaver } from "@langchain/langgraph"
 import { SqliteSaver } from "@langchain/langgraph-checkpoint-sqlite"
 import {
@@ -57,6 +59,8 @@ export async function runCase(options: RunOptions): Promise<RunReport> {
   const usage: LlmUsage = { calls: 0 }
   const startedAtMs = Date.now()
   const startedAt = new Date(startedAtMs).toISOString()
+  // SQLite creates the file but not its folder, which is missing on a first run.
+  if (options.checkpointPath) mkdirSync(dirname(options.checkpointPath), { recursive: true })
   const checkpointer: BaseCheckpointSaver = options.checkpointPath ? SqliteSaver.fromConnString(options.checkpointPath) : new MemorySaver()
   const stepTransitions = new Map<number, { preObs?: import("@uta/core").Observation; postObs?: import("@uta/core").Observation }>()
   const driver = options.readOnly ? withReadOnlyGuard(options.driver) : options.driver

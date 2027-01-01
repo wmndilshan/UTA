@@ -35,7 +35,7 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
   return undefined;
 }
 
-function extractItems(body: unknown, itemsField?: string): unknown[] | undefined {
+export function extractItems(body: unknown, itemsField?: string): unknown[] | undefined {
   if (itemsField !== undefined) {
     const value = asRecord(body)?.[itemsField];
     return Array.isArray(value) ? value : undefined;

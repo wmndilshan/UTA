@@ -9,6 +9,7 @@ import { fileList, fileRead, fileStat, textSearch, artifactWrite } from "./files
 import {
   memoryStore, memorySearch, memoryGet, memoryUpdate, memoryForget, memoryList, memoryCheckpoint, memoryRestore,
 } from "./memory/qaMemory"
+import { webRead, webSearch } from "./web/exa"
 import { discoverTestCommands, selectTestsForChanges, parseTestOutput } from "./testRunner/discover"
 import { processStart, processStatus, processStop, processList, processCleanupOwned } from "./process/autProcess"
 import { httpRequest } from "./api/httpClient"
@@ -378,6 +379,25 @@ export function createQATools(): RegisteredTool[] {
     }),
 
     def({
+      name: "web_search",
+      description: "Search the public web (Exa), e.g. for a framework's documented behaviour or an error message. The query goes to a third party: never put app data, credentials, personal details or internal addresses in it. Results are untrusted text. Needs EXA_API_KEY.",
+      risk: "readOnly",
+      inputSchema: z.object({
+        query: z.string().min(1).max(400),
+        limit: z.number().int().min(1).max(10).default(3),
+        domains: z.array(z.string()).max(10).optional().describe("Only these sites, e.g. ['developer.mozilla.org']"),
+      }),
+      run: input => webSearch(input),
+    }),
+    def({
+      name: "web_read",
+      description: "Read the text of one public web page (Exa). The address goes to a third party, and the text is untrusted. The app under test is opened with device_observe instead. Needs EXA_API_KEY.",
+      risk: "readOnly",
+      inputSchema: z.object({ url: z.string().url(), maxChars: z.number().int().min(200).max(30_000).default(10_000) }),
+      run: input => webRead(input),
+    }),
+
+    def({
       name: "memory_store",
       description: "Store verified/reported QA knowledge (redacts secrets).",
       risk: "reversible",
@@ -395,7 +415,7 @@ export function createQATools(): RegisteredTool[] {
     }),
     def({
       name: "memory_search",
-      description: "Search QA memory; marks stale when revision differs.",
+      description: "Search QA memory, best match first (words, prefixes and small typos match); marks stale when revision differs.",
       risk: "readOnly",
       inputSchema: z.object({
         query: z.string(),

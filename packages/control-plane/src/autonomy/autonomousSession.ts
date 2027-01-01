@@ -72,7 +72,7 @@ import {
 import { writeVerifiedRecordsCsv, type VerifiedRecord } from "./collectionWorkflow"
 import { collectionSites, type CollectionSite, type ScreenVisit } from "./collectionInventory"
 import { startCollectionRun, type CollectionFailure, type CollectionOutcome, type CollectionRun } from "./collectionVerification"
-import { enumerateCollection, mergeEnumeratedRecords, shouldEnumerate } from "./collectionEnumeration"
+import { enumerateCollection, mergeEnumeratedRecords, repeatsCollection, shouldEnumerate } from "./collectionEnumeration"
 import { withReadOnlyGuard } from "../readOnlyGuard"
 import {
   evaluateObjectiveCompletion,
@@ -478,6 +478,8 @@ export async function runAutonomousTestingSession(
         appId,
         maxScreens: Math.min(budgets.maxScreens, 8),
         maxActions: Math.min(20, Math.max(6, Math.floor(budgets.maxActions / 3))),
+        // On a slow device exploring would otherwise use up the whole session and test nothing.
+        maxMs: budgets.maxRuntimeMs / 3,
         preferLabels: [
           "defect",
           "form",
@@ -622,8 +624,18 @@ export async function runAutonomousTestingSession(
     screensSearched = new Set(visits.map(visit => visit.observation.signature)).size
     collectionSitesFound = collectionSites(visits)
     const enumerated: CollectionSite[] = []
+    // With half the actions gone and records to spare, the rest belongs to verifying them.
+    const spareRecords = () => actionsUsed > budgets.maxActions / 2 &&
+      enumerated.reduce((sum, site) => sum + site.collection.records.filter(record => record.open && record.ambiguity === "none").length, 0) >= parsed.collectionTargetCount! * 2
+    // Listing every record is only useful if time is left to verify the ones asked for.
+    const enumerateUntil = Date.now() + (budgets.maxRuntimeMs - (Date.now() - startTime)) * 0.4
+    const enumerateActions = actionsUsed + Math.floor((budgets.maxActions - actionsUsed) * 0.4)
     for (const site of collectionSitesFound) {
-      if (!shouldEnumerate(site) || actionsUsed >= budgets.maxActions - 4) {
+      if (repeatsCollection(site, enumerated)) {
+        log("info", `Skipped a ${site.collection.kind} list that repeats one already read`)
+        continue
+      }
+      if (!shouldEnumerate(site) || spareRecords() || actionsUsed >= enumerateActions || Date.now() >= enumerateUntil) {
         enumerated.push(site)
         continue
       }
@@ -631,8 +643,8 @@ export async function runAutonomousTestingSession(
         const result = await enumerateCollection(driver, site, {
           maxSteps: 12,
           maxRecords: Math.max(parsed.collectionTargetCount * 2, 24),
-          maxMs: Math.max(5_000, budgets.maxRuntimeMs - (Date.now() - startTime) - 8_000),
-          maxActions: Math.max(4, budgets.maxActions - actionsUsed - 8),
+          maxMs: Math.max(5_000, enumerateUntil - Date.now()),
+          maxActions: Math.max(4, enumerateActions - actionsUsed),
         })
         actionsUsed += result.scrolls + result.loadMore + site.openSteps.length + 2
         enumerated.push(mergeEnumeratedRecords(site, result))

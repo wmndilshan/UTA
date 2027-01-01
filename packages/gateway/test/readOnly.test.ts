@@ -47,6 +47,8 @@ class MutatingDriver implements DeviceDriver {
     const snapshotId = this.snapshots.remember(root)
     return { snapshotId, platform: "web", capturedAt: "", app: await this.appState(), root, signature: screenSignature(root), nodeCount: 4, truncated: false, signals: emptySignals() }
   }
+  async extractData() { return { ok: true, count: 1 } }
+  async detectCaptcha() { return { detected: true, type: "recaptcha" } }
   async perform(action: Action): Promise<ActionResult> {
     const nodes = this.snapshots.check(action)
     if (!Array.isArray(nodes)) return nodes
@@ -89,6 +91,9 @@ describe("MCP/gateway read-only execution", () => {
     expect(acted.ok).toBe(false)
     expect(acted.error).toMatch(/read-only/)
     expect(driver.saved).toBe(false)
+    // Reading stays possible.
+    await expect(gateway.call("extract_data", { fields: { title: "h1" } })).resolves.toMatchObject({ ok: true, count: 1 })
+    await expect(gateway.call("detect_captcha", {})).resolves.toMatchObject({ detected: true })
   })
 
   it("refuses a stored case that taps Save when run_case is asked to stay read-only", async () => {

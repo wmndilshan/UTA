@@ -77,6 +77,8 @@ describe("WebDriver against local fixtures", () => {
     if (!extracted.ok) return
     expect(extracted.count).toBe(5)
     expect(extracted.records[0]).toMatchObject({ title: expect.any(String), id: expect.stringMatching(/^record-/) })
+    // The CLI runs through tsx, whose __name() helper has to exist in the page.
+    await expect(driver.perform({ type: "evaluateScript", script: "__name(() => 'ok', 'f')()" })).resolves.toMatchObject({ ok: true, detail: "ok" })
   })
 
   it("snapshots iframes with prefixed ids and page-relative bounds, and acts inside them", async () => {

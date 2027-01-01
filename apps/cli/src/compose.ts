@@ -1,9 +1,9 @@
 import { resolve } from "node:path"
-import { AdbClient, AndroidDriver } from "@uta/adapter-android"
+import { AdbClient, AndroidDriver, connectWifi, disableWifi } from "@uta/adapter-android"
 import { IdbDriver, idbClientForHost } from "@uta/adapter-ios"
 import { WebDriver } from "@uta/adapter-web"
 import { AppTarget, type ArtifactStore, type DeviceDriver, type Platform } from "@uta/core"
-import { ScreenBridgeAndroidDriver } from "./androidPreview"
+import { PreviewAndroidDriver } from "./androidPreview"
 
 /**
  * Composition root: the only module that knows concrete adapters (≈ iOS
@@ -14,13 +14,12 @@ export function createDriver(target: AppTarget, artifacts: ArtifactStore, option
     case "web":
       return new WebDriver(target, artifacts, { trace: options.trace })
     case "android":
-      if (target.screenBridgeUrl) {
-        return new ScreenBridgeAndroidDriver(target, artifacts, {
+      if (target.screenBridgeUrl || target.preview) {
+        return new PreviewAndroidDriver(target, artifacts, {
           screenBridgeUrl: target.screenBridgeUrl,
           screenBridgeToken: target.screenBridgeToken,
           preview: target.preview,
           bridgeInput: target.bridgeInput,
-          wifi: target.wifi,
           headed: target.preview,
         })
       }
@@ -55,7 +54,8 @@ export interface TargetFlags {
   screenbridgeToken?: string
   preview?: boolean
   bridgeInput?: boolean
-  wifi?: string
+  /** `true` is the bare `--wifi` flag. */
+  wifi?: string | boolean
 }
 
 /** Builds an AppTarget from CLI flags, falling back to UTA_* environment variables. */
@@ -79,14 +79,8 @@ export function targetFrom(flags: TargetFlags, env: NodeJS.ProcessEnv = process.
         uploadsDir: resolve(flags.uploadsDir ?? env.UTA_UPLOADS_DIR ?? "uploads"),
       })
     case "android": {
-      const wantsBridge =
-        Boolean(flags.screenbridge) ||
-        Boolean(flags.wifi) ||
-        flags.preview === true ||
-        flags.bridgeInput === true ||
-        env.UTA_ANDROID_PREVIEW === "1" ||
-        env.UTA_BRIDGE_INPUT === "1" ||
-        Boolean(env.UTA_SCREENBRIDGE_URL || env.SCREENBRIDGE_URL)
+      // Preview and Wi-Fi work over plain adb; only HTTP input implies a ScreenBridge server.
+      const wantsBridge = flags.bridgeInput ?? env.UTA_BRIDGE_INPUT === "1"
       const screenBridgeUrl =
         flags.screenbridge ??
         env.UTA_SCREENBRIDGE_URL ??
@@ -110,7 +104,7 @@ export function targetFrom(flags: TargetFlags, env: NodeJS.ProcessEnv = process.
           flags.bridgeInput !== undefined
             ? flags.bridgeInput
             : env.UTA_BRIDGE_INPUT === "1",
-        wifi: flags.wifi ?? env.UTA_ANDROID_WIFI,
+        wifi: (flags.wifi === true ? "auto" : flags.wifi) || env.UTA_ANDROID_WIFI || undefined,
       })
     }
     case "ios":
@@ -123,3 +117,6 @@ export function targetFrom(flags: TargetFlags, env: NodeJS.ProcessEnv = process.
 export async function listAndroidDevices() {
   return AdbClient.devices()
 }
+
+export const switchToWifi = (serial?: string, address?: string) => connectWifi({ serial, address })
+export const switchToUsb = (serial: string) => disableWifi(serial)

@@ -1,9 +1,11 @@
 import {
   ACTION_TYPES,
   centerOf,
+  drawGroundingMarks,
   emptySignals,
   fail,
   flatten,
+  groundingMarks,
   ok,
   screenSignature,
   SnapshotCache,
@@ -17,11 +19,14 @@ import {
   type CapabilityMatrix,
   type CapabilityStatus,
   type DeviceDriver,
+  type GroundedScreenshot,
   type Observation,
   type UiNode,
 } from "@uta/core"
 import { AdbClient, AdbError } from "./AdbClient"
 import { classifyAdbError } from "./adbErrors"
+import { ScreenReader } from "./screenReader"
+import { connectWifi } from "./wifi"
 import { HIERARCHY_FALLBACK_PATH, parseUiAutomatorDump, readUiHierarchy, type ParsedHierarchy } from "./uiautomator"
 
 type AndroidTarget = Extract<AppTarget, { platform: "android" }>
@@ -55,6 +60,8 @@ export class AndroidDriver implements DeviceDriver {
   private screen?: { width: number; height: number }
   private seenCrashLines = new Set<string>()
   private lastRoot?: UiNode
+  private reader?: ScreenReader
+  private readerRetryAt = 0
   /** Resolved launcher component (null = could not resolve; undefined = not tried yet). */
   private launcher?: string | null
   /** The device's own "stay awake while charging" value, put back on stop. */
@@ -85,15 +92,22 @@ export class AndroidDriver implements DeviceDriver {
     return this.adb
   }
 
+  /** The adb serial in use: `host:port` once the run moved to Wi-Fi. */
+  get serial(): string {
+    return this.client.serial
+  }
+
   /** Re-point the driver at another adb serial (e.g. after USB→Wi-Fi). */
   async reconnect(serial: string): Promise<void> {
+    await this.closeReader()
     this.adb = await AdbClient.connect(serial)
     const size = (await this.client.shell(["wm", "size"])).match(/(\d+)x(\d+)\s*$/m)
     if (size) this.screen = { width: Number(size[1]), height: Number(size[2]) }
   }
 
   async start(): Promise<void> {
-    this.adb = await AdbClient.connect(this.target.serial)
+    const serial = this.target.wifi ? await connectWifi({ serial: this.target.serial, address: this.target.wifi }) : this.target.serial
+    this.adb = await AdbClient.connect(serial)
     const size = (await this.client.shell(["wm", "size"])).match(/(\d+)x(\d+)\s*$/m)
     if (size) this.screen = { width: Number(size[1]), height: Number(size[2]) }
     // Waking the screen is harmless; unlocking is left to a person.
@@ -114,6 +128,7 @@ export class AndroidDriver implements DeviceDriver {
 
   async stop(): Promise<ArtifactRef[]> {
     this.snapshots.invalidate()
+    await this.closeReader()
     if (this.restoreStayOn !== undefined && this.adb) {
       await this.client.shell(["settings", "put", "global", "stay_on_while_plugged_in", this.restoreStayOn]).catch(() => undefined)
       this.restoreStayOn = undefined
@@ -122,11 +137,19 @@ export class AndroidDriver implements DeviceDriver {
   }
 
   async observe(options: { screenshot?: boolean } = {}): Promise<Observation> {
-    // Mid-run display timeout should not look like a lock/blocker to deviceGate.
-    await this.ensureScreenAwake()
     let parsed: ParsedHierarchy
+    // One adb call reads the tree and the device state: each extra call costs 200-400ms over Wi-Fi.
+    let state: string | undefined
     try {
-      parsed = await this.dumpHierarchy()
+      const fast = await this.readerHierarchy()
+      if (fast) state = await this.client.execOut(["sh", "-c", STATE_SCRIPT], 30_000).then(String, () => undefined)
+      // A dark screen or an open shade is put right by the full script, which then reads again.
+      parsed = fast && state && !NEEDS_PREPARING.test(state) ? fast : await this.uiautomatorHierarchy(async () => {
+        const out = (await this.client.execOut(["sh", "-c", LOOK_SCRIPT], 30_000)).toString("utf8")
+        const [xml, after] = out.split(LOOK_MARKER)
+        state = after
+        return xml!
+      })
     } catch (error) {
       const message = String(error instanceof Error ? error.message : error)
       throw new AdbError(message, "ui_hierarchy_unavailable")
@@ -134,7 +157,11 @@ export class AndroidDriver implements DeviceDriver {
     this.lastRoot = parsed.root
     const snapshotId = this.snapshots.remember(parsed.root)
     const signals = emptySignals()
-    const fresh = await this.newSignals()
+    // Without a wakefulness line the state was not read: ask separately rather than assume "in front".
+    const read = state && /mWakefulness=/.test(state) && /ResumedActivity/.test(state) ? state : undefined
+    const [fresh, app] = read !== undefined
+      ? [this.signalsFrom(read), this.appStateFrom(read, blockerFrom(read, read), parsed.packages)]
+      : await Promise.all([this.newSignals(), this.appState(parsed.packages)])
     signals.crashes.push(...fresh.crashes)
     signals.anrs.push(...fresh.anrs)
     if (fresh.crashes.length || fresh.anrs.length) {
@@ -148,7 +175,7 @@ export class AndroidDriver implements DeviceDriver {
       snapshotId,
       platform: "android",
       capturedAt: new Date().toISOString(),
-      app: await this.appState(parsed.packages),
+      app,
       root: parsed.root,
       signature: screenSignature(parsed.root),
       nodeCount: parsed.nodeCount,
@@ -160,11 +187,14 @@ export class AndroidDriver implements DeviceDriver {
   }
 
   async appState(windowPackages?: string[]): Promise<AppState> {
-    const activities = await this.client.shell(["dumpsys", "activity", "activities"])
+    const [activities, blocker] = await Promise.all([this.client.shell(["dumpsys", "activity", "activities"]), this.deviceBlocker()])
+    return this.appStateFrom(activities, blocker, windowPackages)
+  }
+
+  private appStateFrom(activities: string, blocker: string | undefined, windowPackages?: string[]): AppState {
     const resumed = activities.match(/(?:mResumedActivity|topResumedActivity|ResumedActivity)[:=].*?\s([\w.]+)\/([\w.$]+)/)
     const resumedPackage = resumed?.[1]
     const activity = resumed ? `${resumed[1]}/${resumed[2]}` : undefined
-    const blocker = await this.deviceBlocker()
     // The resumed activity can sit behind the lock screen, so the visible window must agree too.
     const visible = windowPackages ? windowPackages.includes(this.target.packageName) : true
     const foreground = !blocker && visible && (resumedPackage ? resumedPackage === this.target.packageName : true)
@@ -173,25 +203,34 @@ export class AndroidDriver implements DeviceDriver {
 
   /** Screen off or keyguard showing: the agent cannot (and must not) get past these itself. */
   private async deviceBlocker(): Promise<string | undefined> {
+    let windowDump = this.client.shell(["dumpsys", "window"]).catch(() => "")
     let power = await this.client.shell(["dumpsys", "power"]).catch(() => "")
     if (/mWakefulness=(Asleep|Dozing|Dreaming)/.test(power)) {
       // The display timed out during a long wait: waking it is harmless (unlocking is not ours to do).
       await this.client.shell(["input", "keyevent", "KEYCODE_WAKEUP"]).catch(() => undefined)
       await sleep(600)
       power = await this.client.shell(["dumpsys", "power"]).catch(() => "")
+      windowDump = this.client.shell(["dumpsys", "window"]).catch(() => "")
     }
-    if (/mWakefulness=(Asleep|Dozing)/.test(power)) return "device screen is off"
-    if (/mWakefulness=Dreaming/.test(power)) return "device is showing its screensaver"
-    const window = await this.client.shell(["dumpsys", "window"]).catch(() => "")
-    // Only a showing keyguard is a lock; mDreamingLockscreen just means one would follow a screensaver.
-    // Android ≤ 9 prints isStatusBarKeyguard / mShowingLockscreen; Android 10+ prints isKeyguardShowing
-    // and the KeyguardServiceDelegate's "showing=" / "mIsShowing=".
-    if (keyguardShowing(window)) return "device is locked"
-    return undefined
+    return blockerFrom(power, await windowDump)
   }
 
   async screenshot(): Promise<Buffer> {
     return this.client.execOut(["screencap", "-p"], 30_000)
+  }
+
+  /**
+   * Numbered boxes over the latest snapshot's interactive elements. UiAutomator bounds and
+   * screencap share one pixel space, so no scaling is involved.
+   */
+  async groundedScreenshot(): Promise<GroundedScreenshot> {
+    const snapshotId = this.snapshots.latestId
+    if (!snapshotId || !this.lastRoot) throw new Error("observe before asking for a grounded screenshot")
+    const png = await this.screenshot()
+    const marks = groundingMarks(this.lastRoot, { width: png.readUInt32BE(16), height: png.readUInt32BE(20) })
+    const image = drawGroundingMarks(png, marks)
+    await this.artifacts.put(`grounding-${snapshotId}.png`, image, "screenshot")
+    return { snapshotId, image, marks: marks.map(({ mark, elementId }) => ({ mark, elementId })) }
   }
 
   async getOrientation(): Promise<"portrait" | "landscape"> {
@@ -219,14 +258,48 @@ export class AndroidDriver implements DeviceDriver {
     }
   }
 
+  private async dumpHierarchy(): Promise<ParsedHierarchy> {
+    return await this.readerHierarchy() ?? this.uiautomatorHierarchy()
+  }
+
+  /** The tree from the screen reader, or undefined when uiautomator has to read it. */
+  private async readerHierarchy(): Promise<ParsedHierarchy | undefined> {
+    if (Date.now() < this.readerRetryAt) return undefined
+    let reason = "no readable window"
+    for (let attempt = 0; attempt < 4; attempt++) {
+      if (attempt) await sleep(300)
+      try {
+        this.reader ??= await ScreenReader.open(this.client)
+        // Empty while a window is only just opening: read again.
+        const xml = await this.reader.read()
+        if (xml) return parseUiAutomatorDump(xml)
+      } catch (error) {
+        reason = String(error instanceof Error ? error.message : error).slice(0, 200)
+        await this.closeReader()
+        if (attempt) break
+      }
+    }
+    this.readerRetryAt = Date.now() + READER_RETRY_MS
+    console.error(`  android: the fast screen reader is unavailable (${reason}); using uiautomator, about 3 s per screen, for now`)
+    return undefined
+  }
+
+  private async closeReader(): Promise<void> {
+    const reader = this.reader
+    this.reader = undefined
+    await reader?.close()
+  }
+
   /**
    * One hierarchy read: `uiautomator dump /dev/tty`, falling back to a file dump and retrying
    * with backoff. A busy or animating UI refuses a dump now and then; that must not fail a case.
    * When every attempt fails it is a driver failure (adb/uiautomator), never the app's.
    */
-  private dumpHierarchy(): Promise<ParsedHierarchy> {
+  private async uiautomatorHierarchy(read?: () => Promise<string>): Promise<ParsedHierarchy> {
+    // Android gives out one automation connection, and uiautomator needs it.
+    await this.closeReader()
     return readUiHierarchy({
-      toTty: async () => (await this.client.execOut(["uiautomator", "dump", "/dev/tty"], 30_000)).toString("utf8"),
+      toTty: read ?? (async () => (await this.client.execOut(["uiautomator", "dump", "/dev/tty"], 30_000)).toString("utf8")),
       toFile: async path => {
         await this.client.shell(["uiautomator", "dump", path], 30_000)
         return (await this.client.execOut(["cat", path], 15_000)).toString("utf8")
@@ -260,7 +333,8 @@ export class AndroidDriver implements DeviceDriver {
   }
 
   /** Collapse notification / quick-settings shade so taps hit the app, not tiles. */
-  private async collapseShade(): Promise<void> {    await this.client.shell(["cmd", "statusbar", "collapse"]).catch(() => undefined)
+  private async collapseShade(): Promise<void> {
+    await this.client.shell(["cmd", "statusbar", "collapse"]).catch(() => undefined)
     // Older / OEM builds without cmd statusbar: Back often dismisses an expanded shade.
     // Only send when shade windows are visible to avoid leaving the app.
     const window = await this.client.shell(["dumpsys", "window", "windows"]).catch(() => "")
@@ -280,9 +354,14 @@ export class AndroidDriver implements DeviceDriver {
 
   /** New crash-buffer lines for the target package, split into crashes vs ANRs. */
   private async newSignals(): Promise<{ crashes: string[]; anrs: string[] }> {
+    return this.signalsFrom((await this.crashLines()).join("\n"))
+  }
+
+  private signalsFrom(log: string): { crashes: string[]; anrs: string[] } {
     const crashes: string[] = []
     const anrs: string[] = []
-    for (const line of await this.crashLines()) {
+    for (const line of log.split("\n")) {
+      if (classifyAndroidLogLine(line) === null) continue
       if (this.seenCrashLines.has(line)) continue
       this.seenCrashLines.add(line)
       if (!line.includes(this.target.packageName)) continue
@@ -483,7 +562,8 @@ export class AndroidDriver implements DeviceDriver {
     } finally {
       this.snapshots.invalidate()
     }
-    await sleep(action.type === "wait" ? 0 : this.options.settleMs ?? (action.type === "launchApp" ? 2_000 : 800))
+    // Short on purpose: `uiautomator dump` itself waits until the screen has been quiet.
+    await sleep(action.type === "wait" ? 0 : this.options.settleMs ?? (action.type === "launchApp" ? 2_000 : 200))
     return { ...ok(action.type), durationMs: Date.now() - started }
   }
 
@@ -530,22 +610,11 @@ export class AndroidDriver implements DeviceDriver {
    */
   private async typeAscii(text: string): Promise<void> {
     const shell = (args: string[]) => this.client.shell(args)
-    let buffer = ""
-    const flush = async () => {
-      if (!buffer) return
-      const payload = buffer.replace(/%/g, "\\%").replace(/ /g, "%s")
-      await shell(["input", "text", payload])
-      buffer = ""
+    for (const part of text.match(/\d+|\D+/g) ?? []) {
+      // Several keycodes in one call: one round trip per run of digits, not per digit.
+      if (/^\d/.test(part)) await shell(["input", "keyevent", ...Array.from(part, digit => String(7 + Number(digit)))])
+      else await shell(["input", "text", part.replace(/%/g, "\\%").replace(/ /g, "%s")])
     }
-    for (const ch of text) {
-      if (ch >= "0" && ch <= "9") {
-        await flush()
-        await shell(["input", "keyevent", String(7 + (ch.charCodeAt(0) - 48))])
-      } else {
-        buffer += ch
-      }
-    }
-    await flush()
   }
 
   private pointOf(node: UiNode): { x: number; y: number } {
@@ -580,6 +649,46 @@ export function partitionAndroidSignals(lines: string[], packageName: string): {
     else if (kind === "crash") crashes.push(trimmed)
   }
   return { crashes, anrs }
+}
+
+/** How long uiautomator stands in before the reader is tried again. */
+const READER_RETRY_MS = 30_000
+
+const LOOK_MARKER = "==UTA-STATE=="
+
+const SHADE_OPEN = "mExpandedVisible=true|mPanelExpanded=true|mIsPanelExpanded=true"
+const NEEDS_PREPARING = new RegExp(`mWakefulness=(Asleep|Dozing|Dreaming)|${SHADE_OPEN}`)
+
+const STATE_SCRIPT = [
+  // Side by side: each query waits on a system service, and each grep writes its lines at once.
+  "dumpsys power | grep mWakefulness= &",
+  `dumpsys window | grep -E 'isStatusBarKeyguard=|mShowingLockscreen=|isKeyguardShowing=|showing=|mIsShowing=|ccluded=|${SHADE_OPEN}' &`,
+  "dumpsys activity activities | grep ResumedActivity &",
+  "wait",
+  "logcat -b crash -d -v threadtime | grep -E 'FATAL EXCEPTION|Process: |ANR in'",
+].join("\n")
+
+/**
+ * Everything one observation needs, in a single device shell call: wake the screen if its timeout
+ * passed, close an open shade, dump the tree, then the state lines the parsers below read.
+ */
+const LOOK_SCRIPT = [
+  "case \"$(dumpsys power | grep mWakefulness=)\" in *Asleep*|*Dozing*|*Dreaming*) input keyevent KEYCODE_WAKEUP; sleep 0.6;; esac",
+  "cmd statusbar collapse >/dev/null 2>&1",
+  "dumpsys window windows | grep -qE '" + SHADE_OPEN + "' && input keyevent 4",
+  "uiautomator dump /dev/tty",
+  `echo; echo ${LOOK_MARKER}`,
+  STATE_SCRIPT,
+].join("\n")
+
+/** Why the agent cannot act on the device, from `dumpsys power` and `dumpsys window`. */
+function blockerFrom(power: string, window: string): string | undefined {
+  if (/mWakefulness=(Asleep|Dozing)/.test(power)) return "device screen is off"
+  if (/mWakefulness=Dreaming/.test(power)) return "device is showing its screensaver"
+  // Only a showing keyguard is a lock; mDreamingLockscreen just means one would follow a screensaver.
+  // Android ≤ 9 prints isStatusBarKeyguard / mShowingLockscreen; Android 10+ prints isKeyguardShowing
+  // and the KeyguardServiceDelegate's "showing=" / "mIsShowing=".
+  return keyguardShowing(window) ? "device is locked" : undefined
 }
 
 /** Is the lock screen showing (and not occluded by an app allowed over it), from `dumpsys window`? */

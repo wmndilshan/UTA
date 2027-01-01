@@ -1,30 +1,40 @@
 import { join } from "node:path"
 import { z } from "zod"
 import {
+  Action,
   ActionSpec,
   AppTarget,
   appIdOf,
   classifyRisk,
+  evaluateAssertion,
+  findNode,
   readOnlyDecision,
   emptySignals,
+  type Signals,
   findAncestors,
+  isCanvasScreen,
   isSensitiveField,
+  labelOf,
   renderTree,
   TestCase,
   type ArtifactStore,
+  type Bounds,
   type DeviceDriver,
   type HumanChannel,
   type Observation,
   type Risk,
   type RunMode,
   type RunReport,
+  type TestStep,
+  type UiNode,
 } from "@uta/core"
 import { analyzeImpact, changedFiles, scanRepository } from "@uta/code-intel"
-import { classifyFailure, exploreApp, investigateDefect, resolveSpec, runAutonomousApiSession, runAutonomousTestingSession, runCase, runFailureInvestigation, SkillStore, summarize, withReadOnlyGuard } from "@uta/control-plane"
+import { classifyFailure, exploreApp, investigateDefect, resolveSpec, runAutonomousApiSession, runAutonomousTestingSession, runCase, runFailureInvestigation, SkillStore, summarize, uniqueQuery, withReadOnlyGuard } from "@uta/control-plane"
 import { tiersFromEnv } from "@uta/llm"
 import { FileArtifactStore, listRuns, newRunDir, writeRunReport } from "@uta/reporting"
 import { buildKnowledgeModel, compileCase, draftCases, FileCaseStore, generateFormCases, generateSmokeSuite, generateStatefulSuite } from "@uta/testgen"
 import { ApiSpecRunSchema, createQATools, type ToolExecutionContext } from "@uta/tools"
+import { findPlaybooks, loadPlaybooks } from "./playbooks"
 
 export interface GatewayTool<I extends z.ZodTypeAny = z.ZodTypeAny> {
   name: string
@@ -45,6 +55,25 @@ export interface GatewayDeps {
   allowInteractiveApproval?: boolean
 }
 
+interface DeviceSession {
+  key: string
+  platform: AppTarget["platform"]
+  appId: string
+  driver: DeviceDriver
+  artifacts: FileArtifactStore
+  last?: Observation
+  readOnly?: boolean
+  /** Numbered boxes are drawn after every observation once the caller asked for them. */
+  grounded?: boolean
+  /** Mark number → element id, valid for `last` only. */
+  marks: Map<number, string>
+  /** What was done in this session, ready to be saved as a test case. */
+  steps: TestStep[]
+}
+
+/** Actions that can open another screen. */
+const MOVES = new Set<Action["type"]>(["tap", "back", "goForward", "navigate", "openDeepLink"])
+
 const tool = <I extends z.ZodTypeAny>(definition: GatewayTool<I>): GatewayTool => definition as unknown as GatewayTool
 
 /**
@@ -52,7 +81,7 @@ const tool = <I extends z.ZodTypeAny>(definition: GatewayTool<I>): GatewayTool =
  * MCP server both expose exactly this list, so what callers see is what is enforced.
  */
 export class Gateway {
-  private session?: { key: string; driver: DeviceDriver; artifacts: FileArtifactStore; last?: Observation; readOnly?: boolean }
+  private session?: DeviceSession
   readonly tools: GatewayTool[]
 
   constructor(private readonly deps: GatewayDeps) {
@@ -76,32 +105,27 @@ export class Gateway {
     this.tools = [
       tool({
         name: "device_observe",
-        description: "Start (or reuse) a session on the target app and return the current screen as an element list with ids for device_act.",
-        inputSchema: z.object({ target: AppTarget, readOnly: z.boolean().optional() }),
+        description: "Start (or reuse) a session on the target app and return the current screen as an element list. With grounded=true it also returns a screenshot with numbered boxes; pass a number to device_act as `mark`. restart=true begins at the app's start screen, which a recorded case needs to replay.",
+        inputSchema: z.object({ target: AppTarget, readOnly: z.boolean().optional(), grounded: z.boolean().optional(), restart: z.boolean().optional() }),
         risk: "readOnly",
-        run: async ({ target, readOnly }) => {
-          const session = await this.sessionFor(target, readOnly)
-          session.last = await session.driver.observe({ screenshot: true })
-          return {
-            snapshotId: session.last.snapshotId,
-            location: session.last.app.location,
-            foreground: session.last.app.foreground,
-            screenshot: session.last.screenshot?.path,
-            signals: session.last.signals,
-            elements: renderTree(session.last.root),
-          }
+        run: async ({ target, readOnly, grounded, restart }) => {
+          if (restart) await this.close()
+          const session = await this.sessionFor(target, readOnly, restart)
+          session.grounded = grounded ?? session.grounded
+          return this.look(session)
         },
       }),
       tool({
         name: "device_act",
-        description: "Perform one action on the current session. Name elements with an element query ({testId|role|name|text}) resolved against the latest device_observe. Runtime risk is classified per action: launchApp{reset}, clearStorage, and destructive labels are refused here — put them in a reviewed test case instead.",
-        inputSchema: z.object({ action: ActionSpec }),
+        description: "Perform one action on the current session. Name the element either by \`mark\` (a number from the latest grounded screenshot: taps it, or types \`text\` into it) or by an \`action\` with an element query ({testId|role|name|text}). Runtime risk is classified per action: launchApp{reset}, clearStorage, and destructive labels are refused here — put them in a reviewed test case instead.",
+        inputSchema: z.object({ action: ActionSpec.optional(), mark: z.number().int().min(1).optional(), text: z.string().optional() }),
         // Catalogue hint: most acts are reversible; run() refuses actions classifyRisk marks destructive.
         risk: "reversible",
-        run: async ({ action }) => {
+        run: async ({ action, mark, text }) => {
           const session = this.session
           if (!session?.last) throw new Error("call device_observe first")
-          const resolved = resolveSpec(action, session.last)
+          if (Boolean(action) === Boolean(mark)) throw new Error("pass exactly one of action or mark")
+          const resolved = mark ? resolveMark(session, mark, text) : resolveSpec(action!, session.last)
           if (!resolved.ok) return { ok: false, error: resolved.detail }
           if (resolved.action.type === "typeText" && isSensitiveField(resolved.element)) {
             return {
@@ -118,9 +142,11 @@ export class Gateway {
             screenLocation: session.last.app.location,
           })
           if (session.readOnly) {
+            // The caller's own readOnly label on a script proves nothing.
+            if (resolved.action.type === "evaluateScript") return { ok: false, risk, error: "read-only session refused evaluateScript: nothing proves what a script does" }
             const allowed = readOnlyDecision(resolved.action, resolved.element, session.last)
             if (!allowed.allow) {
-              return { ok: false, risk, error: `read-only session refused ${action.type}: ${allowed.reason}` }
+              return { ok: false, risk, error: `read-only session refused ${resolved.action.type}: ${allowed.reason}` }
             }
           }
           if (risk === "destructive") {
@@ -136,9 +162,81 @@ export class Gateway {
               error: `refused: ${label} is destructive (${hint}); put it in a reviewed test case with allowDestructive / human approval instead`,
             }
           }
+          // Described before acting: element ids mean nothing on the screen that follows.
+          const summary = summarize(resolved.action, session.last).replace(/\s+/g, " ")
+          const recorded = ActionSpec.parse({ ...resolved.action, ...(resolved.element ? { target: uniqueQuery(session.last.root, resolved.element) } : {}), ...("to" in resolved.action && action && "to" in action ? { to: action.to } : {}) })
+          const before = session.last
           const result = await session.driver.perform(resolved.action)
-          session.last = await session.driver.observe()
-          return { ...result, risk, action: summarize(resolved.action, session.last), elements: renderTree(session.last.root) }
+          if (result.ok) session.steps.push({ action: summary, do: recorded })
+          const screen = await this.look(session)
+          // Navigation that led somewhere joins the learned map, which later runs use to find their way.
+          if (result.ok && MOVES.has(resolved.action.type) && session.last.signature !== before.signature && !isCanvasScreen(before.root) && readOnlyDecision(resolved.action, resolved.element, before).allow) {
+            skills.remember(session.appId, summary, before.root, recorded, undefined, session.last.root)
+          }
+          return { ...result, risk, action: summary, ...screen }
+        },
+      }),
+      tool({
+        name: "device_check",
+        description: "Check that text is on the current screen. A check that holds is recorded as the expectation of the last step, so record_case writes a test that verifies something.",
+        inputSchema: z.object({ text: z.string().min(1) }),
+        risk: "readOnly",
+        run: async ({ text }) => {
+          const session = this.session
+          if (!session?.last) throw new Error("call device_observe first")
+          const expectation = { kind: "textContains" as const, text }
+          const verdict = evaluateAssertion(expectation, session.last)
+          if (verdict.status === "pass") {
+            const step = session.steps.at(-1)
+            if (step) step.expect = [...(step.expect ?? []), expectation]
+            else session.steps.push({ action: `Wait for "${text}"`, do: { type: "waitFor", text }, expect: [expectation] })
+          }
+          return { status: verdict.status, detail: verdict.detail, location: session.last.app.location, recordedSteps: session.steps.length }
+        },
+      }),
+      tool({
+        name: "record_case",
+        description: "Save the actions and checks of the current session as a test case that run_case can replay. Refuses a recording without any check, because it could never fail for the right reason.",
+        inputSchema: z.object({ key: TestCase.shape.key, title: z.string().min(1), overwrite: z.boolean().default(false) }),
+        risk: "reversible",
+        run: async ({ key, title, overwrite }) => {
+          const session = this.session
+          if (!session?.steps.length) throw new Error("nothing recorded yet: use device_act and device_check first")
+          if (!session.steps.some(step => step.expect?.length)) throw new Error("add at least one device_check before saving")
+          if (!overwrite && cases.list().some(entry => entry.key === key)) throw new Error(`case ${key} already exists; pass overwrite=true to replace it`)
+          const file = cases.write({ key, title, platforms: [session.platform], tags: ["recorded"], setup: { launch: true, restart: true }, steps: session.steps, invariants: [{ kind: "noCrash" }], source: "recorded" })
+          return { key, file, steps: session.steps.length }
+        },
+      }),
+      tool({
+        name: "app_route",
+        description: "How to get from the current screen to one with a control or heading named `to`, from steps that worked in earlier runs. Perform them with device_act; a screen may have changed since.",
+        inputSchema: z.object({ to: z.string().min(1) }),
+        risk: "readOnly",
+        run: async ({ to }) => {
+          const session = this.session
+          if (!session?.last) throw new Error("call device_observe first")
+          const route = skills.routeToLabel(session.appId, to, session.last.root)
+          return route ? { known: true, steps: route.map(skill => ({ step: skill.step, actions: skill.actions, lastWorked: skill.updatedAt })) } : { known: false }
+        },
+      }),
+      tool({
+        name: "skill_find",
+        description: "Find testing playbooks for a task (forms, lists, search, sign-in, phones, failures, and the project's own in <state dir>/skills). Read the best one with skill_read before testing.",
+        inputSchema: z.object({ query: z.string().min(1) }),
+        risk: "readOnly",
+        run: async ({ query }) => findPlaybooks(loadPlaybooks(join(deps.stateDir, "skills")), query),
+      }),
+      tool({
+        name: "skill_read",
+        description: "Read one testing playbook. `related` names the playbooks it leads to.",
+        inputSchema: z.object({ name: z.string().min(1) }),
+        risk: "readOnly",
+        run: async ({ name }) => {
+          const playbooks = loadPlaybooks(join(deps.stateDir, "skills"))
+          const playbook = playbooks.find(candidate => candidate.name === name)
+          if (!playbook) throw new Error(`no playbook ${name}; there are: ${playbooks.map(candidate => candidate.name).join(", ")}`)
+          return playbook
         },
       }),
       tool({
@@ -578,7 +676,43 @@ export class Gateway {
     return session ? session.driver.stop() : []
   }
 
-  private async sessionFor(target: AppTarget, readOnly = false) {
+  /** Observes, and draws marks when the session is grounded. */
+  private async look(session: DeviceSession) {
+    session.last = await session.driver.observe({ screenshot: !session.grounded })
+    session.marks.clear()
+    let grounding: { image?: string; marks: { mark: number; elementId: string; role: string; label: string; bounds?: Bounds }[] } | undefined
+    let groundingError: string | undefined
+    if (session.grounded && session.driver.groundedScreenshot) {
+      try {
+        const shot = await session.driver.groundedScreenshot()
+        for (const { mark, elementId } of shot.marks) session.marks.set(mark, elementId)
+        grounding = {
+          image: session.artifacts.pathFor(`grounding-${shot.snapshotId}.png`),
+          marks: shot.marks.map(({ mark, elementId }) => {
+            const node = findNode(session.last!.root, elementId)
+            return { mark, elementId, role: node?.role ?? "", label: node ? labelOf(node) : "", bounds: node?.bounds }
+          }),
+        }
+      } catch (error) {
+        groundingError = String(error instanceof Error ? error.message : error)
+      }
+    } else if (session.grounded) {
+      groundingError = `${session.platform} has no visual grounding; use element queries`
+    }
+    return {
+      snapshotId: session.last.snapshotId,
+      location: session.last.app.location,
+      foreground: session.last.app.foreground,
+      screenshot: session.last.screenshot?.path ?? grounding?.image,
+      ...(grounding ? { grounding } : {}),
+      ...(groundingError ? { groundingError } : {}),
+      elements: renderTree(session.last.root),
+      signals: briefSignals(session.last.signals),
+      recordedSteps: session.steps.length,
+    }
+  }
+
+  private async sessionFor(target: AppTarget, readOnly = false, restart = false): Promise<DeviceSession> {
     const key = JSON.stringify({ target, readOnly })
     if (this.session?.key === key) return this.session
     await this.close()
@@ -587,8 +721,9 @@ export class Gateway {
     const created = this.deps.createDriver(target, artifacts)
     const driver = readOnly ? withReadOnlyGuard(created) : created
     await driver.start()
+    if (restart && target.platform !== "web") await driver.perform({ type: "terminateApp" })
     await driver.perform({ type: "launchApp", reset: false })
-    this.session = { key, driver, artifacts, readOnly }
+    this.session = { key, platform: target.platform, appId: appIdOf(target), driver, artifacts, readOnly, marks: new Map(), steps: [] }
     return this.session
   }
 
@@ -612,6 +747,24 @@ export class Gateway {
     writeRunReport(report, dir)
     return report
   }
+}
+
+/** Problems in full, requests as one line each: bodies are mostly page source and can hold personal data. */
+function briefSignals({ networkActivity, webSocketEvents: _, ...problems }: Signals) {
+  const requests = networkActivity
+    .filter(event => event.error || (event.status ?? 0) >= 400 || !/\/_next\/|[?&]_rsc=|\.(js|mjs|css|map|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf)(\?|$)/i.test(event.url))
+    .slice(-20)
+    .map(event => `${event.method} ${event.url.slice(0, 200)} ${event.error ?? event.status ?? "pending"}`)
+  return { ...Object.fromEntries(Object.entries(problems).filter(([, list]) => list.length)), ...(requests.length ? { requests } : {}) }
+}
+
+/** A mark is only meaningful on the screenshot it was drawn on, which is always the latest one. */
+function resolveMark(session: DeviceSession, mark: number, text?: string): { ok: true; action: Action; element: UiNode } | { ok: false; detail: string } {
+  const elementId = session.marks.get(mark)
+  const element = elementId ? findNode(session.last!.root, elementId) : undefined
+  if (!element) return { ok: false, detail: `no mark ${mark} on the current screen; call device_observe with grounded=true` }
+  const target = { snapshotId: session.last!.snapshotId, elementId: element.id }
+  return { ok: true, element, action: Action.parse(text === undefined ? { type: "tap", target } : { type: "typeText", target, text }) }
 }
 
 function summarizeReport(report: RunReport) {

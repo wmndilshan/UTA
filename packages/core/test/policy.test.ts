@@ -26,6 +26,33 @@ describe("read-only execution policy", () => {
     id: "e", role, name, enabled: true, children: [], ...extra,
   })
 
+  it("allows choosing in a filter panel, but not the same control elsewhere or a saving one", () => {
+    const decide = (heading: string, role: string, name: string) => {
+      const control = node(role, name)
+      const box = { id: "box", role: "listbox", name: "Bank", enabled: true, children: [control] }
+      const title = { id: "h", role: "heading", name: heading, enabled: true, children: [] }
+      const root = { id: "root", role: "document", enabled: true, children: [{ id: "side", role: "complementary", enabled: true, children: [{ id: "top", role: "generic", enabled: true, children: [title] }, box] }] }
+      return readOnlyDecision(tap, control, { snapshotId: "s", platform: "web", capturedAt: "", app: { appId: "a", foreground: true }, root, signature: "", nodeCount: 5, truncated: false, signals: emptySignals() }).allow
+    }
+    expect(decide("Filters", "option", "Sampath Bank")).toBe(true)
+    expect(decide("Filters", "combobox", "Category")).toBe(true)
+    expect(decide("Filters", "option", "Save as default")).toBe(false)
+    expect(decide("Filters", "checkbox", "Sampath Bank")).toBe(false)
+    expect(decide("Payment", "option", "Sampath Bank")).toBe(false)
+    expect(decide("Filter settings", "option", "Sampath Bank")).toBe(false)
+  })
+
+  it("allows Enter only while a search field has the focus", () => {
+    const press = (role: string, name: string, focused: boolean) => readOnlyDecision({ type: "pressKey", key: "Enter" }, undefined, {
+      snapshotId: "s", platform: "web", capturedAt: "", app: { appId: "a", foreground: true }, root: { id: "root", role: "document", enabled: true, children: [node(role, name, { focused })] },
+      signature: "", nodeCount: 2, truncated: false, signals: emptySignals(),
+    }).allow
+    expect(press("searchbox", "Search offers", true)).toBe(true)
+    expect(press("searchbox", "Search offers", false)).toBe(false)
+    expect(press("textbox", "Comment", true)).toBe(false)
+    expect(press("button", "Search and replace", true)).toBe(false)
+  })
+
   it("allows navigation, record opening, search typing and scrolling", () => {
     expect(readOnlyDecision({ type: "scroll", direction: "down", amount: 0.5 }).allow).toBe(true)
     expect(readOnlyDecision({ type: "back" }).allow).toBe(true)
